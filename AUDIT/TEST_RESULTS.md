@@ -13,7 +13,7 @@ Only commands actually executed are listed. A successful build is not runtime au
 
 The workspace command excludes the `mellogram` Tauri application crate, as in the repository's baseline procedure. Windows Tauri IPC and login runtime remain separately assigned for isolated-profile testing.
 
-The PR's first GitHub Actions dependency-audit run failed because transitive `curve25519-dalek 5.0.0` matched `RUSTSEC-2026-0620`. `Cargo.lock` was updated to patched `5.1.0`; all workspace tests then passed on the new lock. `cargo audit` is not installed in the local environment, so CI must confirm the new lock is clear before merge/deploy.
+The PR's first GitHub Actions dependency-audit run failed because transitive `curve25519-dalek 5.0.0` matched `RUSTSEC-2026-0620`. `Cargo.lock` was updated to patched `5.1.0`; all workspace tests passed on the new lock. Local `cargo audit` then passed with six allowed upstream warnings. `npm audit --omit=dev --audit-level=high` passed in both services with zero vulnerabilities. The updated GitHub Actions PR run is queued behind the previous native package run.
 
 ## Browser and public site
 
