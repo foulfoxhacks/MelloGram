@@ -39,6 +39,18 @@ pub enum TgError {
 
 pub type Result<T> = std::result::Result<T, TgError>;
 
+fn resend_unavailable_message() -> &'static str {
+    "Telegram did not offer another delivery method for this login. Use the code already sent to a signed-in Telegram app, or choose a different number."
+}
+
+fn ensure_resend_available(delivery: &CodeDelivery) -> Result<()> {
+    if delivery.next.is_some() {
+        Ok(())
+    } else {
+        Err(TgError::Login(resend_unavailable_message().into()))
+    }
+}
+
 fn session_err(e: impl std::fmt::Debug) -> TgError {
     TgError::Session(format!("{e:?}"))
 }
@@ -138,6 +150,7 @@ fn login_rpc(error: grammers_client::InvocationError) -> TgError {
         "API_ID_INVALID" => "Telegram rejected the API ID. Check the API ID and hash from my.telegram.org.".to_owned(),
         "API_ID_PUBLISHED_FLOOD" => "Telegram blocked this API ID because it was published. Create your own API ID at my.telegram.org.".to_owned(),
         "AUTH_RESTART" => "Telegram asked to restart the login. Try again.".to_owned(),
+        "SEND_CODE_UNAVAILABLE" => resend_unavailable_message().to_owned(),
         "SMS_CODE_CREATE_FAILED" => "Telegram could not create an SMS code for that number. Try again, or use another number.".to_owned(),
         "UPDATE_APP_TO_LOGIN" => "Telegram requires a newer client for this login. Update MelloGram and try again.".to_owned(),
         "PHONE_CODE_INVALID" | "PHONE_CODE_EMPTY" | "PHONE_CODE_EXPIRED" => "That login code is not valid or has expired.".to_owned(),
@@ -472,13 +485,19 @@ impl Telegram {
 
     /// Resend the code through the method Telegram nominated as `next_type`.
     pub async fn resend_code(&self) -> Result<LoginState> {
-        let (phone, hash) = {
+        let (phone, hash, delivery) = {
             let pending = self.pending.lock().await;
-            let Pending::Code { phone, hash, .. } = &*pending else {
+            let Pending::Code {
+                phone,
+                hash,
+                delivery,
+            } = &*pending
+            else {
                 return Err(TgError::Login("no login code was requested".into()));
             };
-            (phone.clone(), hash.clone())
+            (phone.clone(), hash.clone(), delivery.clone())
         };
+        ensure_resend_available(&delivery)?;
         let sent = self
             .client
             .invoke(&tl::functions::auth::ResendCode {
@@ -1331,6 +1350,19 @@ mod tests {
             },
         )));
         assert_eq!(setup.via, "email-setup");
+    }
+
+    #[test]
+    fn does_not_offer_resend_when_telegram_has_no_next_delivery_method() {
+        let mut sent = sent_code(tl::enums::auth::SentCodeType::App(
+            tl::types::auth::SentCodeTypeApp { length: 5 },
+        ));
+        sent.next_type = None;
+        sent.timeout = None;
+        let delivery = delivery_from(&sent);
+
+        let error = ensure_resend_available(&delivery).unwrap_err();
+        assert_eq!(error.to_string(), resend_unavailable_message());
     }
 }
 

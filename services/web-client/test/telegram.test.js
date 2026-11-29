@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { tl } from "@mtcute/web";
-import { downloadMedia, listChats, relaySocketUrl, resumeSession, sessionExpired } from "../browser/telegram.js";
+import { downloadMedia, listChats, relaySocketUrl, resumeSession, sessionExpired, telegramError } from "../browser/telegram.js";
 
 test("MTProto transport always uses the page origin and validated DC number", () => {
   assert.equal(relaySocketUrl("https://wc.example.com/?external=https://elsewhere.example", 3), "wss://wc.example.com/relay/dc/3");
@@ -33,6 +33,13 @@ test("a stored session resumes only when Telegram still accepts the key", async 
   const flood = new tl.RpcError(420, "FLOOD_WAIT_30");
   assert.equal(sessionExpired(flood), false);
   await assert.rejects(resumeSession({ getMe: async () => { throw flood; } }), /FLOOD_WAIT_30/);
+});
+
+test("unavailable code resends explain Telegram's delivery limit", () => {
+  assert.equal(
+    telegramError(new tl.RpcError(406, "SEND_CODE_UNAVAILABLE"), "fallback"),
+    "Telegram did not offer another delivery method for this login. Use the code already sent to a signed-in Telegram app, or choose a different number.",
+  );
 });
 
 test("media downloads are opaque and reject truncated or oversized bytes", async () => {

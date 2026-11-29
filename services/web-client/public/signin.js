@@ -254,7 +254,16 @@ form.addEventListener("submit", async (event) => {
       }
       attempt.codeHash = sent.phoneCodeHash;
       field(attempt, "code", "Telegram verification code", "text", "one-time-code");
-      note.textContent = "Enter the code Telegram sent you.";
+      if (sent.type === "app") {
+        note.textContent = "Telegram sent the code as a service message to your other signed-in Telegram apps—not by SMS. Open Telegram on another device to read it."
+          + (sent.nextType === "none" ? " Telegram did not offer another delivery method for this login." : "");
+      } else if (sent.type === "sms" || sent.type === "sms_word" || sent.type === "sms_phrase") {
+        note.textContent = "Telegram sent the code by SMS. Wait for the message, then enter it here.";
+      } else if (sent.type === "email") {
+        note.textContent = "Telegram sent the code to your configured login email. Check that inbox, including spam.";
+      } else {
+        note.textContent = "Enter the code Telegram sent using the delivery method shown for your account.";
+      }
     } else {
       const user = step === "code"
         ? await client.signIn({ phone: attempt.phone, phoneCodeHash: attempt.codeHash, phoneCode: value.trim(), abortSignal })
