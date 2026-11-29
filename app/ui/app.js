@@ -199,7 +199,13 @@
 
   function showLoginError(err) {
     const line = $("login-error");
-    line.textContent = String(err?.message || err);
+    const detail = String(err?.message || err);
+    if (/SEND_CODE_UNAVAILABLE|did not offer another delivery method/i.test(detail)) {
+      $("login-resend").hidden = true;
+      line.textContent = "Telegram has no more delivery methods for this login. Check the code sent to another signed-in Telegram app, or choose a different number.";
+    } else {
+      line.textContent = detail;
+    }
     line.hidden = false;
     // On a phone the keyboard can push this below the fold; show it.
     line.scrollIntoView?.({ block: "nearest" });
