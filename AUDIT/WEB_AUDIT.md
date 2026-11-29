@@ -1,0 +1,9 @@
+# Web audit
+
+`services/web-client` is an independent Cloudflare Worker/browser Telegram client. It signs in with its own mtcute instance, stores its session in browser IndexedDB, and connects to Telegram through the same-origin relay. No post-login redirect into a MelloGram desktop web shell was found. `app/ui` contains the desktop/Tauri experience; it includes customization, settings, plugins and workspaces not present in the two-pane browser preview.
+
+Therefore the authenticated desktop-equivalent web experience is a missing product capability, not a redirect/CSS bug. Reuse potential is high at the UI/data-model and presentation level, but Tauri IPC and local SQLite/OS APIs require browser adapters. Preserve the public site and the web client's current relay/security boundaries.
+
+The resend error mapper now explains Telegram `SEND_CODE_UNAVAILABLE`; `services/web-client/test/telegram.test.js` has a regression case. Phone sign-in now explains that Telegram's `app` delivery arrives as a service message in another signed-in Telegram app, so users do not mistake it for SMS. On mobile widths the conversation list and conversation use separate full-height views with a back control; desktop keeps the two-pane layout. Desktop and mobile visual previews used clearly labeled synthetic data in an isolated browser context. Layout checks at 1440px and 390px showed no horizontal overflow, and the mobile back control returned to the chat list. `npm.cmd run check` passes 40 tests and builds the browser bundle. Live browser authentication, deployment, refresh/session behavior, and full desktop feature parity remain unverified.
+
+See [WEB_APPLICATION_BLUEPRINT.md](WEB_APPLICATION_BLUEPRINT.md) for feature/capability inventory, architecture, milestones, and acceptance checks when complete. Do not mark parity done until the browser features work at runtime.

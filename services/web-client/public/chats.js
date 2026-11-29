@@ -9,6 +9,7 @@ const heading = byId("chats-heading");
 const reload = byId("reload-messages");
 const older = byId("older-messages");
 const reloadChats = byId("reload-chats");
+const backToChats = byId("back-to-chats");
 const composer = byId("compose");
 const draft = byId("compose-text");
 const send = byId("send-message");
@@ -36,6 +37,7 @@ export function openChats(client, sdk, user, onExit) {
   const selected = () => conversations.get(selectedId);
 
   panel.hidden = false;
+  panel.classList.remove("has-selection");
   byId("account-name").textContent = user.displayName;
   byId("account-avatar").textContent = initials(user.displayName);
   // Move focus into the console without ringing the conversation heading.
@@ -219,6 +221,7 @@ export function openChats(client, sdk, user, onExit) {
     view = new AbortController();
     selectedId = conversations.has(id) ? id : "";
     const chat = selected();
+    panel.classList.toggle("has-selection", Boolean(chat));
     typingAt = -Infinity;
     loading = false;
     offset = undefined;
@@ -296,6 +299,10 @@ export function openChats(client, sdk, user, onExit) {
     const button = event.target.closest("button[data-id]");
     if (!button || button.disabled || button.dataset.id === selectedId) return;
     choose(button.dataset.id);
+  }, { signal });
+  backToChats.addEventListener("click", () => {
+    panel.classList.remove("has-selection");
+    chatsEl.querySelector(`button[data-id="${CSS.escape(selectedId)}"]`)?.focus();
   }, { signal });
   reloadChats.addEventListener("click", () => void loadChats(), { signal });
   reload.addEventListener("click", () => void loadMessages(), { signal });

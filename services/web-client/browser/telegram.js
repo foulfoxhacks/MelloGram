@@ -95,6 +95,7 @@ export function telegramError(error, fallback) {
     ["PHONE_NUMBER_INVALID", "Enter your phone number in international format."],
     ["PHONE_CODE_INVALID", "Telegram rejected that code. Try again."],
     ["PHONE_CODE_EXPIRED", "The code expired. Cancel and request a new code."],
+    ["SEND_CODE_UNAVAILABLE", "Telegram did not offer another delivery method for this login. Use the code already sent to a signed-in Telegram app, or choose a different number."],
     ["PASSWORD_HASH_INVALID", "Telegram rejected that password. Try again."],
     ["FLOOD_WAIT_%d", "Telegram is limiting requests. Try again later."],
     ["AUTH_KEY_UNREGISTERED", "Your Telegram session ended. Sign out locally, then sign in again."],

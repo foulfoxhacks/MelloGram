@@ -76,7 +76,7 @@
     const digits = d.length ? ` (${d.length} digits)` : "";
     switch (d.via) {
       case "app":
-        return `Telegram sent the code${digits} as a message from “Telegram” to your other signed-in Telegram apps — not by SMS. Open Telegram on another device to read it.`;
+        return `Telegram sent the code${digits} as a message from “Telegram” to your other signed-in Telegram apps — not by SMS. Open Telegram on another device to read it.${d.next ? ` If it does not arrive, Telegram may offer ${methodName(d.next)} after the wait.` : " Telegram did not offer another delivery method for this login."}`;
       case "sms":
         return `Telegram sent the code${digits} by SMS to ${phone}. It can take a minute; the message comes from Telegram, not MelloGram.`;
       case "call":
@@ -178,6 +178,7 @@
   }
   function startResendCountdown(delivery) {
     const btn = $("login-resend");
+    btn.hidden = !delivery?.next;
     const label = delivery?.next ? `Resend via ${methodName(delivery.next)}` : "Resend code";
     let left = Number(delivery?.timeout) || 0;
     btn.textContent = label;
