@@ -14,6 +14,7 @@ const canvas = byId("qr-code");
 const form = byId("signin-form");
 const input = byId("signin-value");
 const submit = byId("signin-submit");
+const resend = byId("signin-resend");
 const cancel = byId("signin-cancel");
 
 const READY_NOTE = "Sign in with Telegram. This browser keeps the session until you sign out.";
@@ -32,9 +33,49 @@ function setButtons() {
 }
 
 function clearCode(attempt) {
-  if (attempt) clearTimeout(attempt.qrTimer);
+  if (attempt) {
+    clearTimeout(attempt.qrTimer);
+    clearInterval(attempt.resendTimer);
+    attempt.resendTimer = undefined;
+  }
+  resend.hidden = true;
+  resend.disabled = true;
+  resend.textContent = "Resend code";
   canvas.width = 0;
   qrPanel.hidden = true;
+}
+
+function updateResend(attempt, sent) {
+  clearInterval(attempt.resendTimer);
+  attempt.resendTimer = undefined;
+  attempt.nextType = sent.nextType;
+  if (!attempt.nextType || attempt.nextType === "none") {
+    resend.hidden = true;
+    resend.disabled = true;
+    return;
+  }
+  const method = ({ app: "Telegram app", sms: "SMS", email: "email", call: "phone call", flash_call: "flash call", missed_call: "missed call", firebase: "SMS", fragment: "Fragment", sms_word: "SMS", sms_phrase: "SMS" })[attempt.nextType] || "another method";
+  let left = Math.max(0, Number(sent.timeout) || 0);
+  const render = () => {
+    resend.disabled = left > 0;
+    resend.textContent = left > 0 ? `Resend via ${method} in ${left}s` : `Resend via ${method}`;
+  };
+  resend.hidden = false;
+  render();
+  if (left > 0) {
+    attempt.resendTimer = setInterval(() => {
+      if (active !== attempt) {
+        clearInterval(attempt.resendTimer);
+        return;
+      }
+      left -= 1;
+      render();
+      if (left <= 0) {
+        clearInterval(attempt.resendTimer);
+        attempt.resendTimer = undefined;
+      }
+    }, 1000);
+  }
 }
 
 // Builds (or rebuilds) the client and restores a session left by an earlier
@@ -98,8 +139,9 @@ function signedInAs(user) {
 // signed out, cleared this browser, or Telegram revoked the key.
 function ended(message) {
   signedIn = false;
+  const previousAttempt = active;
   active = undefined;
-  clearCode(active);
+  clearCode(previousAttempt);
   form.reset();
   form.hidden = true;
   cancel.hidden = true;
@@ -254,6 +296,7 @@ form.addEventListener("submit", async (event) => {
       }
       attempt.codeHash = sent.phoneCodeHash;
       field(attempt, "code", "Telegram verification code", "text", "one-time-code");
+      updateResend(attempt, sent);
       if (sent.type === "app") {
         note.textContent = "Telegram sent the code as a service message to your other signed-in Telegram apps—not by SMS. Open Telegram on another device to read it."
           + (sent.nextType === "none" ? " Telegram did not offer another delivery method for this login." : "");
@@ -281,6 +324,42 @@ form.addEventListener("submit", async (event) => {
     }
   } finally {
     if (active === attempt && step !== "qr-password") submit.disabled = false;
+  }
+});
+
+resend.addEventListener("click", async () => {
+  const attempt = active;
+  if (!attempt || attempt.step !== "code" || !attempt.nextType || resend.disabled) return;
+  resend.disabled = true;
+  note.textContent = "Asking Telegram for the next delivery method…";
+  try {
+    const abortSignal = AbortSignal.any([attempt.abort.signal, AbortSignal.timeout(30000)]);
+    const sent = await attempt.client.resendCode({
+      phone: attempt.phone,
+      phoneCodeHash: attempt.codeHash,
+      abortSignal,
+    });
+    if (active !== attempt) return;
+    if (!sent.phoneCodeHash) return signedInAs(sent);
+    attempt.codeHash = sent.phoneCodeHash;
+    updateResend(attempt, sent);
+    note.textContent = sent.type === "app"
+      ? "Telegram sent a new code to your other signed-in Telegram apps—not by SMS."
+      : sent.type === "email"
+        ? "Telegram sent a new code to your configured login email."
+        : "Telegram sent a new code using the delivery method shown for your account.";
+  } catch (error) {
+    if (active !== attempt) return;
+    const message = attempt.sdk.telegramError(error, "Telegram could not resend this code. Check the original delivery method or try QR sign-in.");
+    if (/SEND_CODE_UNAVAILABLE/i.test(String(error?.message || error)) || /did not offer another delivery method/i.test(message)) {
+      attempt.nextType = "none";
+      clearInterval(attempt.resendTimer);
+      attempt.resendTimer = undefined;
+      resend.hidden = true;
+    }
+    note.textContent = message;
+  } finally {
+    if (active === attempt && !resend.hidden && attempt.resendTimer == null) resend.disabled = false;
   }
 });
 
