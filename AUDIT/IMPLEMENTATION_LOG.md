@@ -58,6 +58,12 @@ All timestamps are local workstation time (America/New_York), 2026-11-29. No cre
 - Rendered the web shell at 1440px and at an emulated 390x844 mobile viewport in an isolated browser context using synthetic sample data. The desktop screenshot showed the two-pane layout; mobile showed the list and conversation as separate views. The mobile back control returned to the list, and the document had no horizontal overflow. No account, Telegram messages, or OTPs were accessed.
 - `npm.cmd run check` passed after these changes: 40 tests and the browser bundle build.
 
+## Dependency audit follow-up
+
+- GitHub Actions dependency audit for the PR found `RUSTSEC-2026-0620` on transitive `curve25519-dalek 5.0.0`.
+- Updated the lockfile to patched `curve25519-dalek 5.1.0`; repository does not set AVX-512 or `target-cpu=native` flags. The advisory is backend-specific.
+- `cargo test --workspace --exclude mellogram --quiet` passed with the updated lock. Local `cargo audit` is unavailable; the PR CI rerun is required before merge/deploy.
+
 ## Files modified by the targeted fix
 
 - `crates/mellogram-telegram/src/lib.rs`
@@ -68,5 +74,6 @@ All timestamps are local workstation time (America/New_York), 2026-11-29. No cre
 - `services/web-client/public/styles.css`
 - `services/web-client/public/chats.js`
 - `services/web-client/public/signin.js`
+- `Cargo.lock`
 
 No application services were deployed, published, or contacted through a MelloGram SMS gateway.
