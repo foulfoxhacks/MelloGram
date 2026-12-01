@@ -243,13 +243,40 @@ jobs:
         run: python3 scripts/configure-android-firebase.py
       - name: Build debug APKs (arm64, armv7 and x86_64)
         working-directory: app/src-tauri
-        run: cargo tauri android build --apk --debug --target aarch64 --target armv7 --target x86_64
+        shell: bash
+        # Gradle's plugin repository occasionally drops a request on hosted
+        # runners ("Repository ... is disabled due to earlier error"); retry.
+        run: |
+          for attempt in 1 2 3; do
+            cargo tauri android build --apk --debug --target aarch64 --target armv7 --target x86_64 && exit 0
+            echo "::warning::Android build attempt $attempt failed; retrying in 30s"
+            sleep 30
+          done
+          exit 1
       - name: Build release APKs (arm64 and armv7)
         working-directory: app/src-tauri
-        run: cargo tauri android build --apk --target aarch64 --target armv7
+        shell: bash
+        # Gradle's plugin repository occasionally drops a request on hosted
+        # runners ("Repository ... is disabled due to earlier error"); retry.
+        run: |
+          for attempt in 1 2 3; do
+            cargo tauri android build --apk --target aarch64 --target armv7 && exit 0
+            echo "::warning::Android build attempt $attempt failed; retrying in 30s"
+            sleep 30
+          done
+          exit 1
       - name: Build release Android App Bundle
         working-directory: app/src-tauri
-        run: cargo tauri android build --aab --target aarch64 --target armv7
+        shell: bash
+        # Gradle's plugin repository occasionally drops a request on hosted
+        # runners ("Repository ... is disabled due to earlier error"); retry.
+        run: |
+          for attempt in 1 2 3; do
+            cargo tauri android build --aab --target aarch64 --target armv7 && exit 0
+            echo "::warning::Android build attempt $attempt failed; retrying in 30s"
+            sleep 30
+          done
+          exit 1
       - name: Sign, validate and collect Android packages
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
