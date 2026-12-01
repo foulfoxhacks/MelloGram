@@ -35,3 +35,22 @@ test("the sender line says You for outgoing messages", () => {
   assert.match(senderLine({ isOutgoing: false, date, sender: { displayName: "Ada" } }), /^Ada · 14:04$/);
   assert.match(senderLine({ isOutgoing: false, sender: {} }), /^Unknown$/);
 });
+
+test("desktop-parity helpers: avatar colour, list time, day label, subtitle, preview", async () => {
+  const { avatarColor, AVATAR_COLORS, chatTime, dayLabel, chatSubtitle, chatPreview } = await import("../public/chat-format.js");
+  assert.equal(avatarColor(9), AVATAR_COLORS[1]);
+  assert.equal(avatarColor(-9), AVATAR_COLORS[1]);
+  const now = new Date(2026, 10, 30, 18, 0);
+  assert.equal(chatTime(new Date(2026, 10, 30, 9, 5), now), "09:05");
+  assert.equal(chatTime(new Date(2026, 10, 28, 9, 5), now), "Sat");
+  assert.equal(chatTime(new Date(2026, 9, 3), now), "3 Oct");
+  assert.equal(chatTime(null, now), "");
+  assert.equal(dayLabel(new Date(2026, 10, 30, 1), now), "Today");
+  assert.equal(dayLabel(new Date(2026, 10, 29, 23), now), "Yesterday");
+  assert.equal(chatSubtitle({ kind: "group", members: 48 }), "48 members");
+  assert.equal(chatSubtitle({ kind: "group", members: null }), "Group");
+  assert.equal(chatSubtitle({ kind: "user", status: "online", username: "ada" }), "online · @ada");
+  assert.equal(chatSubtitle({ kind: "user" }), "Private chat");
+  assert.equal(chatPreview({ lastText: "hi\n there", lastOutgoing: true }), "You: hi there");
+  assert.equal(chatPreview({ lastText: "" }), "");
+});

@@ -4,37 +4,116 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>MelloID Dashboard</title>
+  <link rel="icon" href="/mark.png" type="image/png">
   <link rel="stylesheet" href="/app.css">
+  <link rel="stylesheet" href="/dashboard.css">
+  <script src="/profile-card.js" defer></script>
   <script src="/dashboard.js" defer></script>
 </head>
-<body>
-  <main class="shell">
-    <header class="brand"><img class="mark" src="/mark.png" alt="" width="42" height="42"><div><strong>MelloID Dashboard</strong><span>Manage your hosted profile</span></div><button id="logout" class="button ghost">Sign out</button></header>
-    <section class="panel">
-      <h1>Publish from MelloGram</h1>
-      <p class="lead">Export your profile as JSON from MelloGram → MelloID Studio, then import that file here. The service validates the file and removes untrusted verification claims before publishing.</p>
-      <label class="file-picker">Choose MelloGram profile JSON<input id="profile-file" type="file" accept="application/json,.json"></label>
-      <p id="file-status" class="muted" role="status">No profile file selected.</p>
-      <div id="profile-summary" class="summary" hidden></div>
-      <div class="actions">
-        <button id="publish" class="button primary" disabled>Publish profile</button>
-        <button id="delete" class="button danger" disabled>Delete hosted profile</button>
-      </div>
-      <div id="result" class="result" role="status"></div>
+<body class="dash-body">
+  <header class="dash-top">
+    <a class="dash-brand" href="/"><img src="/mark.png" alt="" width="34" height="34"><span>MelloID</span></a>
+    <div class="dash-me" id="me" hidden>
+      <a class="button ghost-link" id="view-public" href="#" target="_blank" rel="noopener" hidden>View public page ↗</a>
+      <span class="dash-me-avatar" id="me-avatar" aria-hidden="true"></span>
+      <span class="dash-me-text"><strong id="me-name"></strong><small id="me-handle"></small></span>
+      <button id="logout" class="button" type="button">Sign out</button>
+    </div>
+  </header>
+
+  <!-- Signed out -->
+  <main class="dash-signin" id="signed-out" hidden>
+    <section class="dash-signin-card">
+      <img src="/mark.png" alt="" width="88" height="88">
+      <h1>Your MelloID dashboard</h1>
+      <p class="lead">Sign in with Telegram to create, style and publish your public profile.</p>
+      <a class="button primary dash-cta" href="/auth/telegram/start">Continue with Telegram</a>
+      <p class="muted">MelloID receives your Telegram id, name, username and photo — never your phone number, login code or session.</p>
     </section>
-    <section class="panel">
-      <h1>Verified account connections</h1>
-      <p class="lead">Connect accounts through their official authorization pages. MelloID requests GitHub profile access, Discord identity, and a Steam OpenID assertion. Provider tokens are not stored.</p>
-      <div class="actions">
-        <a id="connect-github" class="button" href="/auth/connections/github/start">Connect GitHub</a>
-        <a id="connect-discord" class="button" href="/auth/connections/discord/start">Connect Discord</a>
-        <a id="connect-steam" class="button" href="/auth/connections/steam/start">Connect Steam</a>
-      </div>
-      <div id="connections-list" class="connection-list" aria-live="polite">
-        <p class="muted">Loading linked accounts…</p>
-      </div>
-    </section>
-    <footer><a href="/">MelloID home</a> · <a href="https://github.com/foulfoxhacks/MelloGram">MelloGram source</a></footer>
+  </main>
+
+  <p class="dash-loading" id="loading" role="status">Loading your dashboard…</p>
+
+  <!-- Signed in -->
+  <main class="dash" id="signed-in" hidden>
+    <div class="dash-banner" id="result" role="status" hidden></div>
+
+    <div class="dash-grid">
+      <form class="dash-editor" id="editor" novalidate>
+        <section class="dash-card">
+          <header class="dash-card-head">
+            <h2>Profile</h2>
+            <span class="dash-pill" id="publish-state">Not published</span>
+          </header>
+          <div class="dash-fields two">
+            <label>Display name<input name="display_name" maxlength="64" required autocomplete="name"></label>
+            <label>Handle
+              <span class="dash-prefix"><span>@</span><input name="slug" maxlength="32" required pattern="[a-z0-9-]{1,32}" autocomplete="off" spellcheck="false"></span>
+            </label>
+          </div>
+          <label>Headline<input name="headline" maxlength="120" placeholder="Designer, gamer, night owl…"></label>
+          <label>About you<textarea name="about" maxlength="2000" rows="5" placeholder="A few lines about you. Links and emoji welcome."></textarea></label>
+          <p class="dash-hint"><span id="slug-url"></span></p>
+        </section>
+
+        <section class="dash-card">
+          <header class="dash-card-head"><h2>Look</h2></header>
+          <div class="dash-fields three">
+            <label>Theme<select name="profile_theme">
+              <option value="midnight">Midnight</option><option value="aurora">Aurora</option><option value="ocean">Ocean</option>
+              <option value="ember">Ember</option><option value="rose">Rose</option><option value="mint">Mint</option>
+            </select></label>
+            <label>Avatar frame<select name="avatar_frame">
+              <option value="none">None</option><option value="glow">Glow</option><option value="neon">Neon</option>
+              <option value="orbit">Orbit</option><option value="paw">Paw</option>
+            </select></label>
+            <label>Effect<select name="profile_effect">
+              <option value="none">None</option><option value="aurora">Aurora</option><option value="stars">Stars</option>
+              <option value="pawprints">Paw prints</option><option value="glow">Glow</option>
+            </select></label>
+          </div>
+          <div class="dash-swatches" role="radiogroup" aria-label="Accent colour" id="swatches"></div>
+          <div class="dash-fields two">
+            <label>Avatar image URL<input name="avatar_url" type="url" placeholder="https://…"></label>
+            <label>Banner image URL<input name="banner_url" type="url" placeholder="https://…"></label>
+          </div>
+        </section>
+
+        <section class="dash-card">
+          <header class="dash-card-head"><h2>Links</h2><button class="button small" type="button" id="add-link">Add link</button></header>
+          <div class="dash-links" id="links"></div>
+          <p class="dash-hint" id="links-empty">Add your site, socials or anything else you want people to find.</p>
+        </section>
+
+        <section class="dash-card">
+          <header class="dash-card-head"><h2>Publishing</h2></header>
+          <div class="dash-visibility" role="radiogroup" aria-label="Visibility">
+            <label><input type="radio" name="visibility" value="public"><span><strong>Public</strong><small>Anyone with the link, and discoverable.</small></span></label>
+            <label><input type="radio" name="visibility" value="unlisted"><span><strong>Unlisted</strong><small>Only people with the link.</small></span></label>
+            <label><input type="radio" name="visibility" value="private"><span><strong>Private</strong><small>Saved, but nobody can view it.</small></span></label>
+          </div>
+          <div class="actions">
+            <button id="publish" class="button primary" type="submit">Publish profile</button>
+            <button id="export" class="button" type="button">Export JSON</button>
+            <label class="button" for="profile-file">Import from MelloGram</label>
+            <input id="profile-file" type="file" accept="application/json,.json" hidden>
+            <button id="delete" class="button danger" type="button" disabled>Delete hosted profile</button>
+          </div>
+          <p class="dash-hint">Import takes the JSON exported by MelloGram → MelloID Studio. The server removes any verification claims it did not issue itself.</p>
+        </section>
+
+        <section class="dash-card">
+          <header class="dash-card-head"><h2>Verified connections</h2></header>
+          <p class="dash-hint">Linked through each provider's official sign-in. Provider tokens are not stored.</p>
+          <div id="connections-list" class="dash-connections" aria-live="polite"><p class="muted">Loading linked accounts…</p></div>
+        </section>
+      </form>
+
+      <aside class="dash-preview" aria-label="Live preview">
+        <div class="dash-preview-head"><span>Live preview</span><small id="preview-note">Updates as you type</small></div>
+        <div id="preview"></div>
+      </aside>
+    </div>
   </main>
 </body>
 </html>

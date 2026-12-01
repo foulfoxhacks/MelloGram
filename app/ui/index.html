@@ -7,6 +7,8 @@
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="mobile.css">
   <link rel="stylesheet" href="phone.css">
+  <link rel="stylesheet" href="mello-tokens.css">
+  <link rel="stylesheet" href="mello.css">
   <!-- Themes, plugin CSS and QuickCSS are composed by the backend and land here. -->
   <style id="mg-user-css"></style>
 </head>
@@ -21,6 +23,7 @@
     </header>
 
     <aside class="mg-sidebar">
+      <div class="mg-sidebar-head"><h2>Messages <span class="mg-count" id="chat-count"></span></h2></div>
       <input class="mg-search" id="chat-search" type="search" placeholder="Search chats">
       <ul class="mg-chat-list" id="chat-list"></ul>
     </aside>
@@ -33,7 +36,8 @@
       <section class="mg-chat" id="chat-view" hidden>
         <div class="mg-chat-header">
           <button class="mg-icon-btn mg-back" id="chat-back" title="Back to chats">←</button>
-          <div>
+          <span class="mg-chat-avatar" id="chat-avatar" aria-hidden="true"></span>
+          <div class="mg-chat-heading">
             <div class="mg-chat-title" id="chat-title"></div>
             <div class="mg-chat-sub" id="chat-sub"></div>
           </div>
@@ -61,6 +65,10 @@
     <form class="mg-card mg-login" id="login-form">
       <img src="logo.png" alt="" class="mg-login-logo">
       <h1>Welcome to MelloGram</h1>
+      <div class="mg-login-tabs" id="login-methods" role="tablist" hidden>
+        <button type="button" role="tab" data-method="qr">QR code</button>
+        <button type="button" role="tab" data-method="phone">Phone number</button>
+      </div>
       <p class="mg-muted" id="login-help"></p>
       <div id="login-fields"></div>
       <p class="mg-error" id="login-error" hidden></p>
@@ -68,6 +76,7 @@
       <div class="mg-login-actions" id="login-actions" hidden>
         <button class="mg-btn" type="button" id="login-resend">Resend code</button>
         <button class="mg-btn" type="button" id="login-change">Use a different number</button>
+        <button class="mg-btn" type="button" id="login-use-qr">Use QR code instead</button>
       </div>
     </form>
   </div>
@@ -107,6 +116,7 @@
   <div class="mg-context-menu" id="context-menu" hidden></div>
   <div class="mg-toasts" id="toasts"></div>
 
+  <script src="vendor/qrcode-generator-2.0.4.js"></script>
   <script src="mg.js"></script>
   <script src="settings.js"></script>
   <script src="studio.js"></script>

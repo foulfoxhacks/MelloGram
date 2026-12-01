@@ -235,6 +235,9 @@ pub struct CodeDelivery {
 pub enum LoginState {
     NeedPhone,
     NeedCode { phone: String, delivery: CodeDelivery },
+    /// QR login: show `url` as a QR code and scan it from a signed-in Telegram
+    /// app (Settings -> Devices -> Link Desktop Device). `expires` is a Unix time.
+    NeedQr { url: String, expires: i64 },
     NeedPassword { hint: Option<String> },
     Ready { me: Me },
 }
@@ -385,7 +388,44 @@ pub struct SendResult {
 enum Pending {
     None,
     Code { phone: String, hash: String, delivery: CodeDelivery },
+    Qr { url: String, expires: i64 },
     Password(grammers_client::client::PasswordToken),
+}
+
+/// `tg://login?token=<base64url>` as Telegram's apps expect it (no padding).
+fn qr_login_url(token: &[u8]) -> String {
+    const A: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    let mut out = String::with_capacity(token.len() * 4 / 3 + 20);
+    out.push_str("tg://login?token=");
+    for chunk in token.chunks(3) {
+        let b = [chunk[0], *chunk.get(1).unwrap_or(&0), *chunk.get(2).unwrap_or(&0)];
+        let n = (u32::from(b[0]) << 16) | (u32::from(b[1]) << 8) | u32::from(b[2]);
+        for i in 0..=chunk.len() {
+            out.push(A[((n >> (18 - 6 * i)) & 63) as usize] as char);
+        }
+    }
+    out
+}
+
+fn unix_now() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+/// True when a raw update batch carries `updateLoginToken`, i.e. someone just
+/// scanned (and accepted) the QR code shown for this session.
+fn has_login_token_update(updates: &grammers_client::session::updates::UpdatesLike) -> bool {
+    use grammers_client::session::updates::UpdatesLike;
+    let UpdatesLike::Updates(u) = updates else { return false };
+    let is_token = |u: &tl::enums::Update| matches!(u, tl::enums::Update::LoginToken);
+    match u {
+        tl::enums::Updates::UpdateShort(s) => is_token(&s.update),
+        tl::enums::Updates::Updates(s) => s.updates.iter().any(is_token),
+        tl::enums::Updates::Combined(s) => s.updates.iter().any(is_token),
+        _ => false,
+    }
 }
 
 impl Pending {
@@ -443,8 +483,117 @@ impl Telegram {
                 phone: phone.clone(),
                 delivery: delivery.clone(),
             },
+            Pending::Qr { url, expires } => LoginState::NeedQr { url: url.clone(), expires: *expires },
             Pending::Password(t) => LoginState::NeedPassword { hint: t.hint().map(str::to_owned) },
         })
+    }
+
+    /// Start or continue a QR-code login.
+    ///
+    /// This is the fallback for accounts where Telegram only delivers the
+    /// phone code to another signed-in Telegram app (the usual case for
+    /// third-party API IDs) and the user cannot read it there. Call it
+    /// repeatedly (every couple of seconds) while the QR is on screen: it keeps
+    /// the same token until it expires or the code is scanned, then returns
+    /// `Ready` (or `NeedPassword` when the account has two-step verification).
+    pub async fn qr_login(&self) -> Result<LoginState> {
+        if self.client.is_authorized().await? {
+            return Ok(LoginState::Ready { me: self.me().await? });
+        }
+        let scanned = self.drain_login_token_updates().await;
+        {
+            let pending = self.pending.lock().await;
+            match &*pending {
+                Pending::Qr { url, expires } if !scanned && *expires > unix_now() + 2 => {
+                    return Ok(LoginState::NeedQr { url: url.clone(), expires: *expires });
+                }
+                Pending::Password(t) => return Ok(LoginState::NeedPassword { hint: t.hint().map(str::to_owned) }),
+                _ => {}
+            }
+        }
+        let exported = self
+            .client
+            .invoke(&tl::functions::auth::ExportLoginToken {
+                api_id: self.api_id,
+                api_hash: self.api_hash.clone(),
+                except_ids: Vec::new(),
+            })
+            .await;
+        let token = match exported {
+            Ok(t) => t,
+            Err(e) if e.is("SESSION_PASSWORD_NEEDED") => return self.need_password().await,
+            Err(e) => return Err(login_rpc(e)),
+        };
+        self.handle_login_token(token).await
+    }
+
+    /// Leave QR login (the user chose phone login instead).
+    pub async fn cancel_qr(&self) {
+        let mut pending = self.pending.lock().await;
+        if matches!(&*pending, Pending::Qr { .. }) {
+            *pending = Pending::None;
+        }
+    }
+
+    async fn handle_login_token(&self, token: tl::enums::auth::LoginToken) -> Result<LoginState> {
+        match token {
+            tl::enums::auth::LoginToken::Token(t) => Ok(self.store_qr(&t.token, t.expires).await),
+            tl::enums::auth::LoginToken::MigrateTo(m) => {
+                // The account lives on another data centre: switch to it and
+                // import the token there, as Telegram's QR-login docs require.
+                let old_dc = self.session.home_dc_id().map_err(session_err)?;
+                if old_dc != m.dc_id {
+                    self.sender.disconnect_from_dc(old_dc);
+                    self.session.set_home_dc_id(m.dc_id).await.map_err(session_err)?;
+                }
+                let imported = self
+                    .client
+                    .invoke(&tl::functions::auth::ImportLoginToken { token: m.token })
+                    .await;
+                match imported {
+                    Ok(tl::enums::auth::LoginToken::Success(done)) => self.finish_sent_code(done.authorization).await,
+                    Ok(tl::enums::auth::LoginToken::Token(t)) => Ok(self.store_qr(&t.token, t.expires).await),
+                    Ok(tl::enums::auth::LoginToken::MigrateTo(_)) => Err(TgError::Login(
+                        "Telegram redirected the QR login twice. Try again.".into(),
+                    )),
+                    Err(e) if e.is("SESSION_PASSWORD_NEEDED") => self.need_password().await,
+                    Err(e) => Err(login_rpc(e)),
+                }
+            }
+            tl::enums::auth::LoginToken::Success(done) => self.finish_sent_code(done.authorization).await,
+        }
+    }
+
+    async fn store_qr(&self, token: &[u8], expires: i32) -> LoginState {
+        let url = qr_login_url(token);
+        let expires = i64::from(expires);
+        *self.pending.lock().await = Pending::Qr { url: url.clone(), expires };
+        LoginState::NeedQr { url, expires }
+    }
+
+    async fn need_password(&self) -> Result<LoginState> {
+        let password: tl::types::account::Password = self
+            .client
+            .invoke(&tl::functions::account::GetPassword {})
+            .await
+            .map_err(login_rpc)?
+            .into();
+        let token = grammers_client::client::PasswordToken::new(password);
+        let hint = token.hint().map(str::to_owned);
+        *self.pending.lock().await = Pending::Password(token);
+        Ok(LoginState::NeedPassword { hint })
+    }
+
+    /// Pre-login updates are only useful for spotting `updateLoginToken`;
+    /// drain them so the check is cheap and the queue cannot grow.
+    async fn drain_login_token_updates(&self) -> bool {
+        let mut guard = self.updates.lock().await;
+        let Some(rx) = guard.as_mut() else { return false };
+        let mut seen = false;
+        while let Ok(u) = rx.try_recv() {
+            seen |= has_login_token_update(&u);
+        }
+        seen
     }
 
     /// Ask Telegram for a login code and remember how it chose to deliver it.
@@ -1293,6 +1442,14 @@ mod tests {
             next_type: Some(tl::enums::auth::CodeType::Sms),
             timeout: Some(60),
         }
+    }
+
+    #[test]
+    fn qr_url_is_unpadded_base64url() {
+        assert_eq!(qr_login_url(&[0xfb, 0xff]), "tg://login?token=-_8");
+        assert_eq!(qr_login_url(b"Man"), "tg://login?token=TWFu");
+        assert_eq!(qr_login_url(b"Ma"), "tg://login?token=TWE");
+        assert_eq!(qr_login_url(b"M"), "tg://login?token=TQ");
     }
 
     #[test]

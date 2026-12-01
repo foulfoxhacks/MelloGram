@@ -111,11 +111,23 @@ export async function listChats(client) {
     const peer = dialog.peer;
     // Broadcast channels require a separate sponsored message integration.
     if (peer.type !== "user" && (!["group", "supergroup"].includes(peer.chatType) || peer.raw?.forum)) continue;
+    const last = dialog.lastMessage ?? null;
     chats.push({
       id: peer.id,
       displayName: peer.displayName,
       inputPeer: peer.inputPeer,
       unreadCount: dialog.unreadCount,
+      // The extra fields mirror the desktop chat list: kind, pin, preview, time
+      // and the header subtitle. All are optional so older peers still list.
+      kind: peer.type === "user" ? "user" : "group",
+      pinned: Boolean(dialog.isPinned),
+      username: peer.username ?? null,
+      members: peer.type === "user" ? null : (peer.membersCount ?? null),
+      status: peer.type === "user" ? (peer.status ?? null) : null,
+      bot: Boolean(peer.isBot),
+      lastText: last ? (last.text || (last.media ? "Attachment" : "")).slice(0, 120) : "",
+      lastOutgoing: Boolean(last?.isOutgoing),
+      lastDate: last?.date instanceof Date ? last.date.getTime() : null,
     });
   }
   return chats;

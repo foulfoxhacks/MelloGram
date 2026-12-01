@@ -1,0 +1,40 @@
+/* MelloGram design tokens — shared by the desktop/Android app (app/ui) and the
+   web client (services/web-client copies this file at build time; a test keeps
+   the copies identical). Change colours here, not in either client. */
+
+:root {
+  /* brand */
+  --mello-purple: #8c6cf7;
+  --mello-violet: #5736b8;
+  --mello-blue: #368bff;
+  --mello-cyan: #51bfef;
+  --mello-pink: #d97cf2;
+
+  /* surfaces */
+  --mello-bg-rail: #13121c;
+  --mello-bg-list: #1b1a27;
+  --mello-bg-panel: #1d1c2a;
+  --mello-surface: #272638;
+  --mello-surface-2: #2f2e44;
+  --mello-border: rgba(255, 255, 255, 0.07);
+
+  /* text */
+  --mello-text: #f5f3ff;
+  --mello-text-2: #a9a6bc;
+  --mello-online: #3ecf6e;
+  --mello-danger: #ef5b6a;
+
+  /* conversation */
+  --mello-chat-gradient:
+    radial-gradient(90% 70% at 72% 72%, rgba(206, 70, 214, 0.55) 0%, transparent 60%),
+    radial-gradient(80% 60% at 18% 12%, rgba(74, 52, 190, 0.65) 0%, transparent 65%),
+    linear-gradient(165deg, #241a55 0%, #33207a 45%, #4b2290 75%, #5a2596 100%);
+  --mello-bubble-in: linear-gradient(135deg, #7656f2 0%, #8d68f6 100%);
+  --mello-bubble-out: linear-gradient(135deg, #e48af3 0%, #c672f5 100%);
+  --mello-bubble-shadow: 0 6px 18px rgba(20, 8, 60, 0.35);
+  --mello-composer-bg: rgba(22, 19, 40, 0.72);
+
+  --mello-radius: 12px;
+  --mello-radius-lg: 18px;
+  --mello-font: "Poppins", "Segoe UI", system-ui, -apple-system, Roboto, Ubuntu, sans-serif;
+}

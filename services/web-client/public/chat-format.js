@@ -30,3 +30,54 @@ export function senderLine(message) {
   const time = messageTime(message?.date);
   return time ? `${name} · ${time}` : name;
 }
+
+/** The desktop app's avatar palette, picked by chat id so colours match across clients. */
+export const AVATAR_COLORS = ["#e17076", "#7bc862", "#e5ca77", "#65aadd", "#a695e7", "#ee7aae", "#6ec9cb", "#faa774"];
+export function avatarColor(id) {
+  const n = Math.abs(Number(id)) || 0;
+  return AVATAR_COLORS[n % AVATAR_COLORS.length];
+}
+
+/** Chat-list time: clock for today, weekday this week, otherwise "3 Nov". */
+export function chatTime(value, now = new Date()) {
+  if (value == null) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  if (date.toDateString() === now.toDateString()) return messageTime(date);
+  const days = (now - date) / 86400000;
+  if (days >= 0 && days < 6) return date.toLocaleDateString("en-GB", { weekday: "short" });
+  return date.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+}
+
+/** Day divider text in a conversation, as the desktop app shows it. */
+export function dayLabel(value, now = new Date()) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  if (date.toDateString() === now.toDateString()) return "Today";
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  if (date.toDateString() === yesterday.toDateString()) return "Yesterday";
+  return date.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
+}
+
+/** Header subtitle under the chat name. */
+export function chatSubtitle(chat) {
+  if (!chat) return "";
+  if (chat.kind === "group") {
+    return Number.isInteger(chat.members) ? `${chat.members.toLocaleString("en-GB")} member${chat.members === 1 ? "" : "s"}` : "Group";
+  }
+  if (chat.bot) return "bot";
+  const status = {
+    online: "online", offline: "last seen recently", recently: "last seen recently",
+    within_week: "last seen within a week", within_month: "last seen within a month", long_time_ago: "last seen a long time ago",
+  }[chat.status];
+  const handle = chat.username ? `@${chat.username}` : "";
+  return [status, handle].filter(Boolean).join(" · ") || "Private chat";
+}
+
+/** One-line preview under the chat name: "You: …" for your own last message. */
+export function chatPreview(chat) {
+  const text = String(chat?.lastText ?? "").replace(/\s+/g, " ").trim();
+  if (!text) return "";
+  return chat.lastOutgoing ? `You: ${text}` : text;
+}

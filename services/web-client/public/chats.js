@@ -1,4 +1,4 @@
-import { initials, senderLine, unreadBadge } from "./chat-format.js";
+import { avatarColor, chatPreview, chatSubtitle, chatTime, dayLabel, initials, messageTime, unreadBadge } from "./chat-format.js";
 
 const byId = (id) => document.getElementById(id);
 const panel = byId("chats-panel");
@@ -15,6 +15,11 @@ const draft = byId("compose-text");
 const send = byId("send-message");
 const signOut = byId("signout");
 const forget = byId("forget-session");
+const search = byId("chat-search");
+const count = byId("chat-count");
+const subtitle = byId("chat-sub");
+const convAvatar = byId("conv-avatar");
+const convEmpty = byId("conv-empty");
 const PAGE_SIZE = 30;
 const MAX_HISTORY = 120;
 
@@ -56,15 +61,28 @@ export function openChats(client, sdk, user, onExit) {
     chatsEl.setAttribute("aria-busy", String(loadingChats));
   }
 
+  function avatarFor(name, id, className = "tg-chat-avatar") {
+    const avatar = document.createElement("span");
+    avatar.className = className;
+    avatar.setAttribute("aria-hidden", "true");
+    avatar.textContent = initials(name);
+    avatar.style.background = avatarColor(id);
+    return avatar;
+  }
+
   function renderChats() {
-    if (!conversations.size) {
+    count.textContent = conversations.size ? `(${conversations.size})` : "";
+    const query = search.value.trim().toLowerCase();
+    const shown = [...conversations.values()].filter((chat) => !query
+      || chat.displayName.toLowerCase().includes(query) || (chat.username || "").toLowerCase().includes(query));
+    if (!shown.length) {
       const empty = document.createElement("li");
       empty.className = "tg-sidebar-empty";
-      empty.textContent = "No supported chats found.";
+      empty.textContent = conversations.size ? "No chats match your search." : "No supported chats found.";
       chatsEl.replaceChildren(empty);
       return;
     }
-    const rows = [...conversations.values()].map((chat) => {
+    const rows = shown.map((chat) => {
       const item = document.createElement("li");
       const button = document.createElement("button");
       button.type = "button";
@@ -72,22 +90,32 @@ export function openChats(client, sdk, user, onExit) {
       button.dataset.id = String(chat.id);
       if (String(chat.id) === selectedId) button.setAttribute("aria-current", "true");
 
-      const avatar = document.createElement("span");
-      avatar.className = "tg-chat-avatar";
-      avatar.setAttribute("aria-hidden", "true");
-      avatar.textContent = initials(chat.displayName);
-
+      const meta = document.createElement("span");
+      meta.className = "tg-chat-meta";
+      const top = document.createElement("span");
+      top.className = "tg-chat-top";
       const name = document.createElement("span");
       name.className = "tg-chat-name";
       name.textContent = chat.displayName;
-
+      if (chat.pinned) name.classList.add("is-pinned");
+      const time = document.createElement("span");
+      time.className = "tg-chat-time";
+      time.textContent = chatTime(chat.lastDate);
+      top.append(name, time);
+      const bottom = document.createElement("span");
+      bottom.className = "tg-chat-bottom";
+      const last = document.createElement("span");
+      last.className = "tg-chat-last";
+      last.textContent = chatPreview(chat);
       const badge = document.createElement("span");
       badge.className = "tg-unread";
       badge.textContent = unreadBadge(chat);
       badge.hidden = !badge.textContent;
       badge.setAttribute("aria-label", badge.textContent ? `${badge.textContent} unread` : "");
+      bottom.append(last, badge);
+      meta.append(top, bottom);
 
-      button.append(avatar, name, badge);
+      button.append(avatarFor(chat.displayName, chat.id), meta);
       item.append(button);
       return item;
     });
@@ -97,20 +125,37 @@ export function openChats(client, sdk, user, onExit) {
   function renderHistory({ previous = false } = {}) {
     const nearBottom = messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight < 80;
     const before = messagesEl.scrollHeight;
+    const group = selected()?.kind === "group";
+    let lastDay = "";
     const rows = history.slice().reverse().flatMap((message) => {
       // Ephemeral content and service events need dedicated presentation.
       if (message.isService || message.ttlPeriod || message.raw.media?.ttlSeconds) return [];
+      const out = [];
+      const day = dayLabel(message.date);
+      if (day && day !== lastDay) {
+        const divider = document.createElement("li");
+        divider.className = "tg-day";
+        divider.textContent = day;
+        out.push(divider);
+        lastDay = day;
+      }
       const item = document.createElement("li");
       item.className = message.isOutgoing ? "tg-msg is-out" : "tg-msg is-in";
       const bubble = document.createElement("div");
       bubble.className = "tg-bubble";
-      const meta = document.createElement("span");
-      meta.className = "tg-msg-meta";
-      meta.textContent = senderLine(message);
-      const body = document.createElement("p");
-      body.textContent = message.text;
-      bubble.append(meta);
-      if (message.text) bubble.append(body);
+      const senderName = message.sender?.displayName || "Unknown";
+      if (group && !message.isOutgoing) {
+        const sender = document.createElement("span");
+        sender.className = "tg-msg-meta";
+        sender.textContent = senderName;
+        bubble.append(sender);
+        item.append(avatarFor(senderName, message.sender?.id, "tg-msg-avatar"));
+      }
+      if (message.text) {
+        const body = document.createElement("p");
+        body.textContent = message.text;
+        bubble.append(body);
+      }
 
       const media = sdk.mediaFor(message);
       if (media) {
@@ -125,8 +170,15 @@ export function openChats(client, sdk, user, onExit) {
         fallback.textContent = "Attachment unavailable in the web client.";
         bubble.append(fallback);
       }
+      const time = document.createElement("time");
+      time.className = "tg-msg-time";
+      time.textContent = messageTime(message.date);
+      if (message.date instanceof Date) time.dateTime = message.date.toISOString();
+      bubble.append(time);
+      item.setAttribute("aria-label", `${message.isOutgoing ? "You" : senderName}, ${time.textContent}`);
       item.append(bubble);
-      return [item];
+      out.push(item);
+      return out;
     });
     if (!rows.length) {
       const empty = document.createElement("li");
@@ -230,6 +282,14 @@ export function openChats(client, sdk, user, onExit) {
     composer.reset();
     composer.hidden = !chat;
     heading.textContent = chat ? chat.displayName : "Choose a chat";
+    subtitle.textContent = chatSubtitle(chat);
+    convAvatar.hidden = !chat;
+    if (chat) {
+      convAvatar.textContent = initials(chat.displayName);
+      convAvatar.style.background = avatarColor(chat.id);
+    }
+    convEmpty.hidden = Boolean(chat);
+    messagesEl.hidden = !chat;
     renderChats();
     buttons();
     if (chat) void loadMessages();
@@ -247,6 +307,7 @@ export function openChats(client, sdk, user, onExit) {
       if (signal.aborted || leaving) return;
       conversations = new Map(chats.map((chat) => [String(chat.id), chat]));
       if (conversations.has(wanted)) {
+        subtitle.textContent = chatSubtitle(selected());
         renderChats();
         if (!quiet && !history.length) status.textContent = "";
       } else {
@@ -305,6 +366,22 @@ export function openChats(client, sdk, user, onExit) {
     chatsEl.querySelector(`button[data-id="${CSS.escape(selectedId)}"]`)?.focus();
   }, { signal });
   reloadChats.addEventListener("click", () => void loadChats(), { signal });
+  search.addEventListener("input", renderChats, { signal });
+  search.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") { search.value = ""; renderChats(); }
+    if (event.key === "Enter") chatsEl.querySelector("button[data-id]")?.click();
+  }, { signal });
+  // Desktop parity: Ctrl+K (or /) jumps to chat search; Escape leaves a chat on phones.
+  document.addEventListener("keydown", (event) => {
+    const typing = event.target.closest?.("input, textarea");
+    if ((event.key === "k" && (event.ctrlKey || event.metaKey)) || (event.key === "/" && !typing)) {
+      event.preventDefault();
+      search.focus();
+      search.select();
+    } else if (event.key === "Escape" && panel.classList.contains("has-selection") && !typing) {
+      backToChats.click();
+    }
+  }, { signal });
   reload.addEventListener("click", () => void loadMessages(), { signal });
   older.addEventListener("click", () => void loadMessages({ previous: true }), { signal });
   draft.addEventListener("input", () => {
@@ -356,6 +433,12 @@ export function openChats(client, sdk, user, onExit) {
     messagesEl.replaceChildren();
     composer.reset();
     heading.textContent = "Choose a chat";
+    subtitle.textContent = "";
+    convAvatar.hidden = true;
+    convEmpty.hidden = false;
+    messagesEl.hidden = true;
+    search.value = "";
+    count.textContent = "";
     panel.hidden = true;
     onExit(message);
   }

@@ -92,6 +92,52 @@ async function getSession(request, env) {
   }
   return { telegramId: row.owner_telegram_id, sessionHash };
 }
+/**
+ * The display identity Telegram vouched for at sign-in, cleaned for storage:
+ * a name (<= 64 chars), a valid @username and an https photo URL, each or null.
+ */
+export function sessionIdentity({ name, username, photo } = {}) {
+  const cleanName = typeof name === "string" ? [...name.replace(/\s+/g, " ").trim()].slice(0, 64).join("") : "";
+  const cleanUser = typeof username === "string" && /^[A-Za-z0-9_]{4,32}$/.test(username) ? username : null;
+  let cleanPhoto = null;
+  if (typeof photo === "string" && photo.length <= 512) {
+    try { const url = new URL(photo); if (url.protocol === "https:") cleanPhoto = url.href; } catch {}
+  }
+  return { name: cleanName || null, username: cleanUser, photo: cleanPhoto };
+}
+async function storeSessionIdentity(env, sessionHash, identity) {
+  // Best effort: before migration 0004 the columns do not exist, and sign-in
+  // must still succeed without them.
+  try {
+    await env.DB.prepare("UPDATE sessions SET tg_name = ?1, tg_username = ?2, tg_photo_url = ?3 WHERE session_hash = ?4")
+      .bind(identity.name, identity.username, identity.photo, sessionHash).run();
+  } catch (error) {
+    console.warn("MelloID could not store the session identity", error?.message);
+  }
+}
+async function getMe(request, env) {
+  const session = await getSession(request, env);
+  if (!session) return json({ error: "Sign in with Telegram first." }, 401);
+  let identity = { tg_name: null, tg_username: null, tg_photo_url: null };
+  try {
+    identity = await env.DB.prepare("SELECT tg_name, tg_username, tg_photo_url FROM sessions WHERE session_hash = ?1")
+      .bind(session.sessionHash).first() || identity;
+  } catch {}
+  const profile = await env.DB.prepare("SELECT slug, visibility, updated_at FROM profiles WHERE owner_telegram_id = ?1")
+    .bind(session.telegramId).first();
+  return json({
+    telegram_id: session.telegramId,
+    name: identity.tg_name,
+    username: identity.tg_username,
+    photo_url: identity.tg_photo_url,
+    profile: profile ? {
+      slug: profile.slug,
+      visibility: profile.visibility,
+      updated_at: profile.updated_at,
+      public_url: new URL(`/@/${profile.slug}`, env.PUBLIC_BASE_URL).toString(),
+    } : null,
+  });
+}
 async function requireSession(request, env) {
   const session = await getSession(request, env);
   return session || null;
@@ -175,10 +221,14 @@ async function finishTelegramLogin(request, env) {
   }
 
   const sessionId = randomToken();
+  const sessionHash = await sha256(sessionId);
   const expiresAt = Math.floor(Date.now() / 1000) + SESSION_TTL_SECONDS;
   await env.DB.prepare(
     "INSERT INTO sessions (session_hash, owner_telegram_id, expires_at, created_at) VALUES (?1, ?2, ?3, ?4)"
-  ).bind(await sha256(sessionId), telegramId, expiresAt, Math.floor(Date.now() / 1000)).run();
+  ).bind(sessionHash, telegramId, expiresAt, Math.floor(Date.now() / 1000)).run();
+  await storeSessionIdentity(env, sessionHash, sessionIdentity({
+    name: payload.name, username: payload.preferred_username, photo: payload.picture,
+  }));
   return redirect(new URL("/dashboard", env.PUBLIC_BASE_URL).toString(), [
     ...clearOAuth,
     cookieHeader("melloid_session", sessionId, SESSION_TTL_SECONDS),
@@ -335,6 +385,12 @@ async function finishWidgetLogin(request, env, state) {
   if (claim.meta.changes !== 1) {
     return errorPage("This Telegram sign-in was already used. Start again from MelloID.", 401, "used");
   }
+  const params = url.searchParams;
+  await storeSessionIdentity(env, sessionHash, sessionIdentity({
+    name: [params.get("first_name"), params.get("last_name")].filter(Boolean).join(" "),
+    username: params.get("username"),
+    photo: params.get("photo_url"),
+  }));
   return redirect(new URL("/dashboard", env.PUBLIC_BASE_URL).toString(), [
     expiredCookie(WIDGET_STATE_COOKIE),
     cookieHeader("melloid_session", sessionId, SESSION_TTL_SECONDS),
@@ -820,6 +876,7 @@ export default {
         if (!session) return json({ error: "Sign in with Telegram first." }, 401);
         return setSecurityHeaders(await unlinkConnection(request, env, session, connectionVisibility[1]));
       }
+      if (path === "/api/v1/me" && request.method === "GET") return setSecurityHeaders(await getMe(request, env));
       if (path === "/api/v1/me/profile" && request.method === "GET") return setSecurityHeaders(await getOwnProfile(request, env));
       if (path === "/api/v1/me/profile" && request.method === "PUT") return setSecurityHeaders(await saveOwnProfile(request, env));
       if (path === "/api/v1/me/profile" && request.method === "DELETE") {
