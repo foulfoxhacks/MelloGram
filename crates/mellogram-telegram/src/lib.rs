@@ -259,6 +259,12 @@ pub struct ChatSummary {
     pub pinned: bool,
     pub last_text: Option<String>,
     pub last_date: Option<i64>,
+    /// The last message is yours.
+    #[serde(default)]
+    pub last_out: bool,
+    /// Your last message has been read by the other side (✓✓).
+    #[serde(default)]
+    pub last_read: bool,
     /// For one-to-one chats: the other person's online status.
     pub presence: Option<Presence>,
     pub verified: bool,
@@ -444,6 +450,10 @@ pub struct Telegram {
     updates: Mutex<Option<mpsc::Receiver<grammers_client::session::updates::UpdatesLike>>>,
     /// Your own user id once known (0 until then).
     self_id: std::sync::atomic::AtomicI64,
+    /// Data centre of each profile photo seen in the chat list. Profile photos
+    /// live on their own DC; downloading from the home DC relies on a redirect
+    /// that left most avatars as initials.
+    photo_dcs: std::sync::Mutex<std::collections::HashMap<i64, i32>>,
 }
 
 impl Telegram {
@@ -464,6 +474,7 @@ impl Telegram {
             pending: Mutex::new(Pending::None),
             updates: Mutex::new(Some(updates)),
             self_id: std::sync::atomic::AtomicI64::new(0),
+            photo_dcs: std::sync::Mutex::new(std::collections::HashMap::new()),
         }))
     }
 
@@ -879,10 +890,12 @@ impl Telegram {
         let mut out = Vec::new();
         while out.len() < limit {
             let Some(dialog) = iter.next().await? else { break };
-            let (unread, pinned) = match &dialog.raw {
-                tl::enums::Dialog::Dialog(d) => (d.unread_count, d.pinned),
-                _ => (0, false),
+            let (unread, pinned, read_outbox) = match &dialog.raw {
+                tl::enums::Dialog::Dialog(d) => (d.unread_count, d.pinned, d.read_outbox_max_id),
+                _ => (0, false, 0),
             };
+            let last_out = dialog.last_message.as_ref().is_some_and(|m| m.outgoing());
+            let last_read = last_out && dialog.last_message.as_ref().is_some_and(|m| m.id() <= read_outbox);
             let peer = dialog.peer();
             out.push(ChatSummary {
                 id: dialog.peer_id().bot_api_dialog_id_unchecked(),
@@ -893,10 +906,15 @@ impl Telegram {
                 pinned,
                 last_text: dialog.last_message.as_ref().map(|m| preview(m.text(), m.media().is_some())),
                 last_date: dialog.last_message.as_ref().map(|m| m.date().as_second()),
+                last_out,
+                last_read,
                 presence: match peer { Peer::User(u) => Some(user_presence(u)), _ => None },
                 verified: match peer { Peer::User(u) => u.verified(), _ => false },
                 bot: matches!(peer, Peer::User(u) if u.is_bot()),
-                photo: peer_photo_id(peer).map(|id| id.to_string()),
+                photo: peer_photo(peer).map(|(id, dc)| {
+                    self.photo_dcs.lock().unwrap().insert(id, dc);
+                    id.to_string()
+                }),
             });
         }
         Ok(out)
@@ -1673,11 +1691,32 @@ pub enum MediaVariant {
 
 /// The id of a peer's current profile photo, if it has one.
 pub fn peer_photo_id(peer: &Peer) -> Option<i64> {
+    peer_photo(peer).map(|(id, _)| id)
+}
+
+/// A peer's current profile photo id and the data centre that stores it.
+pub fn peer_photo(peer: &Peer) -> Option<(i64, i32)> {
     match peer {
-        Peer::User(u) => u.photo().map(|p| p.photo_id),
-        Peer::Group(g) => g.photo().map(|p| p.photo_id),
-        Peer::Channel(c) => c.photo().map(|p| p.photo_id),
+        Peer::User(u) => u.photo().map(|p| (p.photo_id, p.dc_id)),
+        Peer::Group(g) => g.photo().map(|p| (p.photo_id, p.dc_id)),
+        Peer::Channel(c) => c.photo().map(|p| (p.photo_id, p.dc_id)),
         _ => None,
+    }
+}
+
+/// A profile photo location that knows its data centre, so grammers asks the
+/// right DC first instead of the home DC.
+struct ProfilePhotoAt {
+    raw: tl::enums::InputFileLocation,
+    dc: Option<i32>,
+}
+
+impl grammers_client::media::Downloadable for ProfilePhotoAt {
+    fn to_raw_input_location(&self) -> Option<tl::enums::InputFileLocation> {
+        Some(self.raw.clone())
+    }
+    fn dc_id(&self) -> Option<i32> {
+        self.dc
     }
 }
 
@@ -1687,12 +1726,14 @@ impl Telegram {
     pub async fn download_profile_photo(&self, chat_id: i64, photo_id: i64, big: bool, dest: &std::path::Path) -> Result<bool> {
         let max_bytes: u64 = if big { 4 * 1024 * 1024 } else { 512 * 1024 };
         let peer = self.peer_ref(chat_id).await?;
-        let photo = grammers_client::media::ChatPhoto {
+        let dc = self.photo_dcs.lock().unwrap().get(&photo_id).copied();
+        let photo = ProfilePhotoAt {
             raw: tl::enums::InputFileLocation::InputPeerPhotoFileLocation(tl::types::InputPeerPhotoFileLocation {
                 big,
                 peer: peer.into(),
                 photo_id,
             }),
+            dc,
         };
         let tmp = dest.with_extension("part");
         self.client.download_media(&photo, &tmp).await?;

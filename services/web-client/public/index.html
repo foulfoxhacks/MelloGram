@@ -107,6 +107,12 @@
           </button>
         </header>
         <input class="mw-search" id="chat-search" type="search" placeholder="Search chats" aria-label="Search chats" autocomplete="off" />
+        <nav class="mw-filters" id="chat-filters" aria-label="Chat filters">
+          <button type="button" data-filter="all" class="is-active">All</button>
+          <button type="button" data-filter="unread">Unread</button>
+          <button type="button" data-filter="personal">Personal</button>
+          <button type="button" data-filter="groups">Groups</button>
+        </nav>
         <ul class="mw-chat-list" id="chat-list" aria-label="Recent conversations"></ul>
         <p class="mw-status" id="chat-status" role="status"></p>
       </aside>

@@ -452,9 +452,28 @@
       : d.toLocaleDateString([], { month: "short", day: "numeric" });
   }
 
+  // Desktop chat filters, matching the phone layout's tabs (phone.js filters
+  // its own rows, so these only apply when the phone layout is not mounted).
+  const CHAT_FILTERS = {
+    all: () => true,
+    unread: (c) => c.unread > 0,
+    personal: (c) => c.kind === "user" && !c.bot,
+    groups: (c) => c.kind === "group" || c.kind === "supergroup",
+    channels: (c) => c.kind === "channel",
+  };
+  let chatFilter = "all";
+  for (const b of document.querySelectorAll("#chat-filters [data-filter]")) {
+    b.addEventListener("click", () => {
+      chatFilter = b.dataset.filter;
+      for (const o of document.querySelectorAll("#chat-filters [data-filter]")) o.classList.toggle("mg-active", o === b);
+      renderChats();
+    });
+  }
+
   function renderChats() {
     const q = $("chat-search").value.trim().toLowerCase();
-    let chats = state.chats.filter((c) => !q || c.title.toLowerCase().includes(q) || (c.username || "").toLowerCase().includes(q));
+    const keep = document.body.classList.contains("mg-phone") ? CHAT_FILTERS.all : (CHAT_FILTERS[chatFilter] || CHAT_FILTERS.all);
+    let chats = state.chats.filter((c) => keep(c) && (!q || c.title.toLowerCase().includes(q) || (c.username || "").toLowerCase().includes(q)));
     const sorters = [...Hooks.chatSorters];
     if (sorters.length) {
       chats = chats.map((c, i) => [c, i]).sort(([a, ia], [b, ib]) => {
@@ -473,8 +492,10 @@
       },
       avatar(c.title, c.id, c.photo),
       h("div", { class: "mg-chat-meta" },
-        h("div", { class: "mg-chat-top" }, h("span", { class: "mg-chat-name", text: c.title }), h("span", { class: "mg-chat-time", text: shortTime(c.last_date) })),
-        h("div", { class: "mg-chat-last", text: c.last_text || "" })),
+        h("div", { class: "mg-chat-top" }, h("span", { class: "mg-chat-name", text: c.title }),
+          c.last_out ? h("span", { class: `mg-receipt${c.last_read ? " mg-read" : ""}`, title: c.last_read ? "Read" : "Sent", text: c.last_read ? "✓✓" : "✓" }) : null,
+          h("span", { class: "mg-chat-time", text: shortTime(c.last_date) })),
+        h("div", { class: "mg-chat-last" }, c.last_out && c.last_text ? h("span", { class: "mg-you", text: "You: " }) : null, c.last_text || "")),
       c.unread ? h("span", { class: "mg-unread", text: c.unread > 999 ? "999+" : c.unread }) : null);
       for (const fn of Hooks.chatRender) { try { fn(c, el); } catch (e) { console.error(e); } }
       return el;

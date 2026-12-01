@@ -92,3 +92,11 @@ The Rust library for `aarch64-linux-android` compiles with the QR-login changes 
     cd app\src-tauri
     $env:NDK_HOME = "$env:ANDROID_HOME\ndk\28.2.13676358"
     cargo tauri android build --apk --debug --target aarch64 --target x86_64
+
+## Follow-up 3 — avatars, receipts, filters (2026-12-01)
+
+- **Profile photos (desktop/Android):** the media cache held only 3 avatars ever, so most chats showed initials. Photos were requested from the home DC because `ChatPhoto` carries no DC. The chat list now records each photo's DC (`peer_photo`) and downloads through a `Downloadable` that names it; failures are logged (`chat_photo … failed`) instead of being swallowed. **Unverified against a live account** — confirm avatars appear after updating.
+- **Read receipts:** `ChatSummary.last_out` / `last_read` (from `read_outbox_max_id`); desktop and web show ✓ / green ✓✓ and a "You:" preview prefix.
+- **Filters:** All / Unread / Personal / Groups / Channels chips on the desktop layout (phone keeps its own tabs); web gets All / Unread / Personal / Groups.
+- **Web profile photos:** lazily downloaded small photos via mtcute (`downloadAvatar`, 256 KiB cap, JPEG blob, 3 at a time); CSP `img-src` now allows `blob:`.
+- Tests: Telegram crate 8/8, web 44/44. Preview-verified with mock data.

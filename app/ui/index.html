@@ -25,6 +25,13 @@
     <aside class="mg-sidebar">
       <div class="mg-sidebar-head"><h2>Messages <span class="mg-count" id="chat-count"></span></h2></div>
       <input class="mg-search" id="chat-search" type="search" placeholder="Search chats">
+      <nav class="mg-filters" id="chat-filters" aria-label="Chat filters">
+        <button type="button" data-filter="all" class="mg-active">All</button>
+        <button type="button" data-filter="unread">Unread</button>
+        <button type="button" data-filter="personal">Personal</button>
+        <button type="button" data-filter="groups">Groups</button>
+        <button type="button" data-filter="channels">Channels</button>
+      </nav>
       <ul class="mg-chat-list" id="chat-list"></ul>
     </aside>
 
