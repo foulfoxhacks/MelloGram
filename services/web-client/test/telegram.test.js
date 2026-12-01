@@ -58,3 +58,22 @@ test("media downloads are opaque and reject truncated or oversized bytes", async
   const oversize = { async *downloadAsIterable() { yield new Uint8Array(limit); yield new Uint8Array(1); } };
   await assert.rejects(downloadMedia(oversize, {}, signal), /limit/);
 });
+
+test("read receipts and avatars come from the dialog", async () => {
+  const { listChats, downloadAvatar } = await import("../browser/telegram.js");
+  const photo = { fake: "location" };
+  const dialogs = [
+    { peer: { id: 1, type: "user", displayName: "Ada", inputPeer: {}, photo: { small: photo } }, unreadCount: 0,
+      raw: { readOutboxMaxId: 10 }, lastMessage: { id: 10, isOutgoing: true, text: "hi", date: new Date() } },
+    { peer: { id: 2, type: "user", displayName: "Bo", inputPeer: {} }, unreadCount: 0,
+      raw: { readOutboxMaxId: 4 }, lastMessage: { id: 5, isOutgoing: true, text: "yo", date: new Date() } },
+  ];
+  const chats = await listChats({ async *iterDialogs() { yield* dialogs; } });
+  assert.deepEqual(chats.map((c) => c.lastRead), [true, false]);
+  assert.equal(chats[0].photo, photo);
+  assert.equal(chats[1].photo, null);
+  const blob = await downloadAvatar({ downloadAsBuffer: async () => new Uint8Array([1, 2, 3]) }, photo);
+  assert.equal(blob.type, "image/jpeg");
+  assert.equal(await downloadAvatar({ downloadAsBuffer: async () => new Uint8Array(300 * 1024) }, photo), null);
+  assert.equal(await downloadAvatar({}, null), null);
+});

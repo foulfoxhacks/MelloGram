@@ -20,6 +20,13 @@ const count = byId("chat-count");
 const subtitle = byId("chat-sub");
 const convAvatar = byId("conv-avatar");
 const convEmpty = byId("conv-empty");
+const filtersEl = byId("chat-filters");
+const FILTERS = {
+  all: () => true,
+  unread: (chat) => chat.unreadCount > 0,
+  personal: (chat) => chat.kind === "user" && !chat.bot,
+  groups: (chat) => chat.kind === "group",
+};
 const PAGE_SIZE = 30;
 const MAX_HISTORY = 120;
 
@@ -38,6 +45,38 @@ export function openChats(client, sdk, user, onExit) {
   let downloading = false;
   let refreshTimer;
   let typingAt = -Infinity;
+  let filter = "all";
+  // Profile photos: object URLs by chat id, at most three downloads at a time.
+  const photoUrls = new Map();
+  const photoQueue = [];
+  let photoRunning = 0;
+  function pumpPhotos() {
+    while (photoRunning < 3 && photoQueue.length) {
+      const { chat, resolve } = photoQueue.shift();
+      photoRunning++;
+      sdk.downloadAvatar?.(client, chat.photo, signal)
+        .then((blob) => (blob && !signal.aborted ? URL.createObjectURL(blob) : null))
+        .catch(() => null)
+        .then((url) => { photoRunning--; resolve(url); pumpPhotos(); });
+    }
+  }
+  function photoFor(chat) {
+    const key = String(chat.id);
+    if (!chat.photo) return Promise.resolve(null);
+    if (!photoUrls.has(key)) photoUrls.set(key, new Promise((resolve) => { photoQueue.push({ chat, resolve }); pumpPhotos(); }));
+    return photoUrls.get(key);
+  }
+  function attachPhoto(avatar, chat) {
+    if (!chat?.photo) return;
+    photoFor(chat).then((url) => {
+      if (!url || !avatar.isConnected) return;
+      const img = document.createElement("img");
+      img.alt = "";
+      img.src = url;
+      img.addEventListener("error", () => img.remove());
+      avatar.append(img);
+    });
+  }
 
   const selected = () => conversations.get(selectedId);
 
@@ -73,12 +112,14 @@ export function openChats(client, sdk, user, onExit) {
   function renderChats() {
     count.textContent = conversations.size ? `(${conversations.size})` : "";
     const query = search.value.trim().toLowerCase();
-    const shown = [...conversations.values()].filter((chat) => !query
+    const keep = FILTERS[filter] || FILTERS.all;
+    const shown = [...conversations.values()].filter((chat) => keep(chat)).filter((chat) => !query
       || chat.displayName.toLowerCase().includes(query) || (chat.username || "").toLowerCase().includes(query));
     if (!shown.length) {
       const empty = document.createElement("li");
       empty.className = "tg-sidebar-empty";
-      empty.textContent = conversations.size ? "No chats match your search." : "No supported chats found.";
+      empty.textContent = !conversations.size ? "No supported chats found."
+        : query ? "No chats match your search." : "Nothing here right now.";
       chatsEl.replaceChildren(empty);
       return;
     }
@@ -101,7 +142,15 @@ export function openChats(client, sdk, user, onExit) {
       const time = document.createElement("span");
       time.className = "tg-chat-time";
       time.textContent = chatTime(chat.lastDate);
-      top.append(name, time);
+      top.append(name);
+      if (chat.lastOutgoing) {
+        const receipt = document.createElement("span");
+        receipt.className = chat.lastRead ? "tg-receipt is-read" : "tg-receipt";
+        receipt.textContent = chat.lastRead ? "✓✓" : "✓";
+        receipt.title = chat.lastRead ? "Read" : "Sent";
+        top.append(receipt);
+      }
+      top.append(time);
       const bottom = document.createElement("span");
       bottom.className = "tg-chat-bottom";
       const last = document.createElement("span");
@@ -115,7 +164,9 @@ export function openChats(client, sdk, user, onExit) {
       bottom.append(last, badge);
       meta.append(top, bottom);
 
-      button.append(avatarFor(chat.displayName, chat.id), meta);
+      const avatar = avatarFor(chat.displayName, chat.id);
+      attachPhoto(avatar, chat);
+      button.append(avatar, meta);
       item.append(button);
       return item;
     });
@@ -287,6 +338,7 @@ export function openChats(client, sdk, user, onExit) {
     if (chat) {
       convAvatar.textContent = initials(chat.displayName);
       convAvatar.style.background = avatarColor(chat.id);
+      attachPhoto(convAvatar, chat);
     }
     convEmpty.hidden = Boolean(chat);
     messagesEl.hidden = !chat;
@@ -367,6 +419,13 @@ export function openChats(client, sdk, user, onExit) {
   }, { signal });
   reloadChats.addEventListener("click", () => void loadChats(), { signal });
   search.addEventListener("input", renderChats, { signal });
+  filtersEl.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-filter]");
+    if (!button) return;
+    filter = button.dataset.filter;
+    for (const other of filtersEl.querySelectorAll("[data-filter]")) other.classList.toggle("is-active", other === button);
+    renderChats();
+  }, { signal });
   search.addEventListener("keydown", (event) => {
     if (event.key === "Escape") { search.value = ""; renderChats(); }
     if (event.key === "Enter") chatsEl.querySelector("button[data-id]")?.click();
@@ -439,6 +498,9 @@ export function openChats(client, sdk, user, onExit) {
     messagesEl.hidden = true;
     search.value = "";
     count.textContent = "";
+    for (const url of photoUrls.values()) url.then((u) => u && URL.revokeObjectURL(u));
+    photoUrls.clear();
+    photoQueue.length = 0;
     panel.hidden = true;
     onExit(message);
   }

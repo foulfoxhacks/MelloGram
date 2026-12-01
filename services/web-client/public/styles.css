@@ -242,3 +242,18 @@ input:focus, textarea:focus { border-color: var(--mello-purple); }
 }
 
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; transition: none !important; } }
+
+/* ---- filters, receipts, profile photos (desktop parity) ---- */
+.mw-filters { display: flex; gap: 6px; padding: 0 14px 10px; overflow-x: auto; scrollbar-width: none; }
+.mw-filters::-webkit-scrollbar { display: none; }
+.mw-filters button {
+  flex: none; border: 0; border-radius: 999px; padding: 5px 12px; cursor: pointer;
+  background: var(--mello-surface); color: var(--mello-text-2); font-size: .85em; font-weight: 600;
+}
+.mw-filters button:hover { color: var(--mello-text); }
+.mw-filters button.is-active { background: var(--mello-purple); color: #fff; }
+.tg-receipt { color: var(--mello-text-2); font-size: .78em; letter-spacing: -2px; margin-left: auto; }
+.tg-receipt.is-read { color: var(--mello-online); }
+.tg-receipt + .tg-chat-time { margin-left: 4px; }
+.tg-chat-avatar, .mw-conv-avatar { position: relative; overflow: hidden; }
+.tg-chat-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }

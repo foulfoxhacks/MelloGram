@@ -132,3 +132,21 @@
 }
 .mg-empty img { filter: drop-shadow(0 10px 30px rgba(20, 8, 60, .5)); }
 body.mg-phone #chat-avatar { display: none; } /* phone.js draws its own */
+
+/* ---- chat filters + read receipts (desktop; phone.js has its own tabs) ---- */
+.mg-filters { display: flex; gap: 6px; padding: 0 14px 10px; overflow-x: auto; scrollbar-width: none; }
+.mg-filters::-webkit-scrollbar { display: none; }
+.mg-filters button {
+  flex: none; border: 0; border-radius: 999px; padding: 5px 12px; cursor: pointer;
+  background: var(--mello-surface); color: var(--mello-text-2); font-size: .85em; font-weight: 600;
+}
+.mg-filters button:hover { color: var(--mello-text); }
+.mg-filters button.mg-active { background: var(--mello-purple); color: #fff; }
+body.mg-phone .mg-filters { display: none; }
+.mg-receipt { color: var(--mello-text-2); font-size: .78em; letter-spacing: -2px; margin-left: auto; padding-right: 2px; }
+.mg-receipt.mg-read { color: var(--mello-online); }
+.mg-receipt + .mg-chat-time { margin-left: 4px; }
+.mg-you { color: var(--mello-text); }
+.mg-sidebar .mg-search { width: auto !important; align-self: stretch; margin: 10px 14px; }
+.mg-filters { gap: 4px; }
+.mg-filters button { padding: 4px 10px; font-size: .8em; }

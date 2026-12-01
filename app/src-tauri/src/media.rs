@@ -145,6 +145,11 @@ pub async fn chat_photo(state: S<'_>, chat_id: i64, photo_id: String, big: Optio
         }
     };
     state.media.inflight.lock().unwrap().remove(&stem);
+    if let Err(e) = &result {
+        // Previously swallowed by the UI, which is how most avatars silently
+        // stayed as initials. Chat ids are not secret; photo bytes are not logged.
+        tracing::warn!("chat_photo {chat_id} failed: {e}");
+    }
     let ok = result?;
     if ok && !cached {
         state.traffic.record("in", "telegram", "upload.getFile", std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0), "profile photo");

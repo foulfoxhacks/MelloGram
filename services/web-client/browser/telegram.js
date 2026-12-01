@@ -127,10 +127,24 @@ export async function listChats(client) {
       bot: Boolean(peer.isBot),
       lastText: last ? (last.text || (last.media ? "Attachment" : "")).slice(0, 120) : "",
       lastOutgoing: Boolean(last?.isOutgoing),
+      // ✓✓ once the other side has read up to our last message.
+      lastRead: Boolean(last?.isOutgoing && last.id <= (dialog.raw?.readOutboxMaxId ?? 0)),
+      // Small (160px) profile photo location, downloaded lazily by the page.
+      photo: peer.photo?.small ?? null,
       lastDate: last?.date instanceof Date ? last.date.getTime() : null,
     });
   }
   return chats;
+}
+
+const MAX_AVATAR = 256 * 1024;
+// A chat's small profile photo as an image Blob, or null.
+export async function downloadAvatar(client, photo, signal) {
+  if (!photo) return null;
+  const bytes = await client.downloadAsBuffer(photo, { abortSignal: signal });
+  if (!bytes?.byteLength || bytes.byteLength > MAX_AVATAR) return null;
+  // Profile photos are always JPEG; a fixed type keeps the blob inert.
+  return new Blob([bytes], { type: "image/jpeg" });
 }
 
 export function mediaFor(message) {

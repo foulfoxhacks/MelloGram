@@ -18,7 +18,7 @@ const DEFAULT_API = "https://wc-api.mellogram.foulfoxhacks.dev";
 
 const csp = (apiOrigin) => [
   "default-src 'self'",
-  "img-src 'self' data:",
+  "img-src 'self' data: blob:",
   "style-src 'self'",
   "script-src 'self' 'wasm-unsafe-eval'",
   // The relay is a WebSocket; the page may only open it on our own API host.
