@@ -20,6 +20,10 @@ test("only supported user and group chats are listed, with their unread count", 
   assert.deepEqual(chats.map((chat) => chat.id), [1, -2]);
   assert.deepEqual(chats.map((chat) => chat.unreadCount), [3, 0]);
   assert.equal(chats[0].displayName, "Ada");
+  assert.equal(chats[0].kind, "user");
+  assert.equal(chats[1].kind, "group");
+  assert.equal(chats[0].lastText, "");
+  assert.equal(chats[0].lastDate, null);
 });
 
 test("a stored session resumes only when Telegram still accepts the key", async () => {

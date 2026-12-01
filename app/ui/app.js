@@ -76,7 +76,7 @@
     const digits = d.length ? ` (${d.length} digits)` : "";
     switch (d.via) {
       case "app":
-        return `Telegram sent the code${digits} as a message from “Telegram” to your other signed-in Telegram apps — not by SMS. Open Telegram on another device to read it.${d.next ? ` If it does not arrive, Telegram may offer ${methodName(d.next)} after the wait.` : " Telegram did not offer another delivery method for this login."}`;
+        return `Telegram sent the code${digits} as a message from “Telegram” to your other signed-in Telegram apps — not by SMS. Open Telegram on another device to read it, or switch to QR code login.${d.next ? ` If it does not arrive, Telegram may offer ${methodName(d.next)} after the wait.` : " Telegram did not offer another delivery method for this login."}`;
       case "sms":
         return `Telegram sent the code${digits} by SMS to ${phone}. It can take a minute; the message comes from Telegram, not MelloGram.`;
       case "call":
@@ -140,6 +140,16 @@
         return withDeadline(Bridge.invoke("request_code", { phone }), UNREACHABLE);
       },
     },
+    // QR login: the fallback when Telegram only delivers the phone code to
+    // another signed-in Telegram app. Scanning that app's "Link Desktop
+    // Device" camera at this code signs in without any code at all.
+    "need-qr": {
+      busy: "Waiting for the scan…",
+      noSubmit: true,
+      help: "On a phone where Telegram is signed in, open Settings → Devices → Link Desktop Device and scan this code. It refreshes automatically.",
+      fields: (s) => [qrField(s.url)],
+      submit: () => withDeadline(Bridge.invoke("qr_login"), UNREACHABLE),
+    },
     "need-code": {
       busy: "Signing in…",
       help: deliveryHelp,
@@ -163,6 +173,63 @@
       submit: (f) => withDeadline(Bridge.invoke("submit_password", { password: f.password.value }), UNREACHABLE),
     },
   };
+
+  function qrField(url) {
+    const canvas = h("canvas", { class: "mg-login-qr", role: "img", "aria-label": "Telegram login QR code" });
+    if (url && typeof qrcode === "function") {
+      const code = qrcode(0, "M");
+      code.addData(url);
+      code.make();
+      const n = code.getModuleCount(), scale = 6, pad = 4;
+      canvas.width = canvas.height = (n + pad * 2) * scale;
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = "#111";
+      for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+        if (code.isDark(r, c)) ctx.fillRect((c + pad) * scale, (r + pad) * scale, scale, scale);
+      }
+    }
+    return h("div", { class: "mg-login-qr-wrap" }, canvas);
+  }
+
+  // Poll while the QR is on screen: the backend keeps the same token until it
+  // expires or is scanned, then answers ready / need-password.
+  let qrTimer = null;
+  let qrUrl = null;
+  function stopQrPolling() { if (qrTimer) { clearTimeout(qrTimer); qrTimer = null; } }
+  function pollQr() {
+    stopQrPolling();
+    qrTimer = setTimeout(async () => {
+      qrTimer = null;
+      if (loginStep?.key !== "need-qr") return;
+      try {
+        const next = await withDeadline(Bridge.invoke("qr_login"), UNREACHABLE);
+        if (loginStep?.key !== "need-qr") return;
+        if (next.state === "need-qr" && next.url === qrUrl) pollQr();
+        else showLogin(next);
+      } catch (err) {
+        if (loginStep?.key !== "need-qr") return;
+        showLoginError(err);
+        pollQr();
+      }
+    }, 2000);
+  }
+
+  async function chooseMethod(method) {
+    $("login-error").hidden = true;
+    try {
+      if (method === "qr") showLogin(await withDeadline(Bridge.invoke("qr_login"), UNREACHABLE));
+      else {
+        await Bridge.invoke("cancel_qr").catch(() => {});
+        showLogin({ state: "need-phone" });
+      }
+    } catch (err) {
+      showLoginError(err);
+    }
+  }
+  for (const b of document.querySelectorAll("#login-methods [data-method]")) {
+    b.addEventListener("click", () => chooseMethod(b.dataset.method));
+  }
 
   function field(label, input) {
     return h("label", {}, label, input);
@@ -217,7 +284,18 @@
     loginStep = { key, s: s || {} };
     const step = loginSteps[key];
     $("login-help").textContent = typeof step.help === "function" ? step.help(s) : step.help;
-    $("login-fields").replaceChildren(...step.fields());
+    $("login-fields").replaceChildren(...step.fields(s || {}));
+    const picking = key === "need-phone" || key === "need-qr";
+    $("login-methods").hidden = !picking;
+    for (const b of document.querySelectorAll("#login-methods [data-method]")) {
+      const on = (b.dataset.method === "qr") === (key === "need-qr");
+      b.classList.toggle("mg-active", on);
+      b.setAttribute("aria-selected", String(on));
+    }
+    $("login-submit").hidden = Boolean(step.noSubmit);
+    stopQrPolling();
+    qrUrl = key === "need-qr" ? s.url : null;
+    if (key === "need-qr") pollQr();
     $("login-error").hidden = true;
     $("login").hidden = false;
     // Resending only makes sense while a code is pending.
@@ -260,6 +338,11 @@
       btn.disabled = Boolean(resendTimer);
       showLoginError(err);
     }
+  });
+
+  $("login-use-qr").addEventListener("click", async () => {
+    await Bridge.invoke("cancel_code").catch(() => {});
+    chooseMethod("qr");
   });
 
   $("login-change").addEventListener("click", async () => {
@@ -379,6 +462,8 @@
         return ia - ib;
       }).map(([c]) => c);
     }
+    const count = $("chat-count");
+    if (count) count.textContent = state.chats.length ? `(${state.chats.length})` : "";
     $("chat-list").replaceChildren(...chats.map((c) => {
       const el = h("li", {
         class: `mg-chat-item${c.pinned ? " mg-pinned" : ""}${state.current?.id === c.id ? " mg-selected" : ""}`,
@@ -417,6 +502,8 @@
     $("chat-view").dataset.chatId = chat.id;
     $("app").classList.add("mg-show-chat");
     $("chat-title").textContent = chat.title;
+    // Same header avatar as MelloGram Web: initials in the shared palette, photo when available.
+    $("chat-avatar").replaceChildren(avatar(chat.title, chat.id, chat.photo));
     $("chat-sub").textContent = [chat.username && `@${chat.username}`, chat.kind].filter(Boolean).join(" · ");
     window.MelloGram.E2E?.sync(chat);
     renderChats();
@@ -810,6 +897,10 @@
       }
       if (login || failure) break;
       await new Promise((r) => setTimeout(r, 250));
+    }
+    const coarse = window.matchMedia?.("(pointer: coarse)").matches;
+    if (login?.state === "need-phone" && !coarse) {
+      try { login = await withDeadline(Bridge.invoke("qr_login"), UNREACHABLE); } catch { /* keep the phone form */ }
     }
     showLogin(login ?? (failure ? { state: "offline", reason: failure } : null));
     window.MelloGram.Extras?.afterBoot(await Bridge.invoke("startup_status"));

@@ -30,3 +30,6 @@ await build({
 for (const name of ["mtcute.wasm", "mtcute-simd.wasm"]) {
   await copyFile(fileURLToPath(import.meta.resolve(`@mtcute/wasm/${name}`)), new URL(name, output));
 }
+// One design system: the desktop/Android app owns the colour tokens and the
+// web client ships an identical copy (test/design-tokens.test.js checks it).
+await copyFile(new URL("../../../app/ui/mello-tokens.css", import.meta.url), new URL("../public/mello-tokens.css", import.meta.url));

@@ -366,15 +366,18 @@ test("widget confirmation requires browser state and creates exactly one session
   const { readFileSync } = await import("node:fs");
   const db = new DatabaseSync(":memory:");
   try {
-    for (const name of ["0001_init.sql", "0003_widget_confirmations.sql"]) {
+    for (const name of ["0001_init.sql", "0003_widget_confirmations.sql", "0004_session_identity.sql"]) {
       db.exec(readFileSync(new URL(`../migrations/${name}`, import.meta.url), "utf8"));
     }
     // D1's numbered placeholders map to SQLite's named parameter binding.
     const DB = {
-      prepare: (sql) => ({ bind: (...values) => () => {
+      prepare: (sql) => ({ bind: (...values) => {
         const bindings = Object.fromEntries(values.map((value, i) => [`?${i + 1}`, value]));
-        const { changes } = db.prepare(sql).run(bindings);
-        return { meta: { changes } };
+        // Batched statements are called; single ones use D1's run()/first().
+        const statement = () => ({ meta: { changes: db.prepare(sql).run(bindings).changes } });
+        statement.run = async () => statement();
+        statement.first = async () => db.prepare(sql).get(bindings) ?? null;
+        return statement;
       } }),
       batch: async (statements) => {
         db.exec("BEGIN");
@@ -412,6 +415,8 @@ test("widget confirmation requires browser state and creates exactly one session
     assert.equal(duplicate.status, 401);
     assert.match(await duplicate.text(), /Reference: <code>used<\/code>/);
     assert.equal(db.prepare("SELECT count(*) AS count FROM sessions WHERE owner_telegram_id = '42'").get().count, 1);
+    const identity = db.prepare("SELECT tg_name, tg_username FROM sessions WHERE owner_telegram_id = '42'").get();
+    assert.ok(identity.tg_name, "the verified Telegram name is kept for the dashboard");
   } finally {
     db.close();
   }
@@ -425,7 +430,7 @@ test("OIDC stores Telegram's verified profile id rather than the OIDC subject", 
     PUBLIC_BASE_URL: "https://id.example.com",
     TELEGRAM_CLIENT_ID: "123456",
     TELEGRAM_CLIENT_SECRET: "synthetic",
-    DB: { prepare: () => ({ bind: (...values) => ({ run: async () => { stored = values; } }) }) },
+    DB: { prepare: (sql) => ({ bind: (...values) => ({ run: async () => { if (sql.startsWith("INSERT")) stored = values; } }) }) },
   };
   let stored;
   const start = await worker.fetch(new Request(`${env.PUBLIC_BASE_URL}/auth/telegram/start`), env);
@@ -453,4 +458,39 @@ test("OIDC stores Telegram's verified profile id rather than the OIDC subject", 
   ), env);
   assert.equal(response.status, 303, await response.text());
   assert.equal(stored[1], "987654321");
+});
+
+test("session identity keeps only clean, displayable fields", async () => {
+  const { sessionIdentity } = await import("../src/worker.js");
+  assert.deepEqual(sessionIdentity({ name: "  Mello   Fox ", username: "mello_fox", photo: "https://t.me/i/userpic/320/x.jpg" }),
+    { name: "Mello Fox", username: "mello_fox", photo: "https://t.me/i/userpic/320/x.jpg" });
+  assert.deepEqual(sessionIdentity({ name: "", username: "no spaces!", photo: "javascript:alert(1)" }),
+    { name: null, username: null, photo: null });
+  assert.deepEqual(sessionIdentity({ photo: "http://t.me/x.jpg" }).photo, null);
+  assert.equal([...sessionIdentity({ name: "x".repeat(100) }).name].length, 64);
+});
+
+test("/api/v1/me requires a session", async () => {
+  const { default: worker } = await import("../src/worker.js");
+  const env = { PUBLIC_BASE_URL: "https://id.example.com", DB: { prepare: () => ({ bind: () => ({ first: async () => null }) }) } };
+  const response = await worker.fetch(new Request("https://id.example.com/api/v1/me"), env);
+  assert.equal(response.status, 401);
+});
+
+test("a profile built by the dashboard editor passes server validation", () => {
+  // Captured from public/dashboard.js after editing name, headline, about and one link.
+  const fromDashboard = {
+    schema_version: 1, slug: "sammy-fox", display_name: "Sammy Fox", headline: "Designer, gamer, night owl",
+    visibility: "public", profile_theme: "aurora", avatar_frame: "glow", profile_effect: "pawprints",
+    accent_color: "#8c6cf7", avatar_url: null, banner_url: null,
+    bio_sections: [{ heading: "About", body: "Building MelloGram with friends.", visible: true }],
+    connections: [], badges: [],
+    widgets: [{ id: "link-0", kind: "custom_link", title: "GitHub", enabled: true, position: 0, config: { url: "https://github.com/foulfoxhacks" } }],
+    show_presence: false,
+  };
+  const clean = validateAndSanitizeProfile(fromDashboard);
+  assert.equal(clean.widgets[0].config.url, "https://github.com/foulfoxhacks");
+  const projected = publicProfileProjection(clean);
+  assert.equal(projected.bio_sections.length, 1);
+  assert.equal(projected.widgets.length, 1);
 });

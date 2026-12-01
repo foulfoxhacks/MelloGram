@@ -31,6 +31,10 @@ Recover the repository with a safe Git baseline, reproduce the Android Telegram 
 - Build and runtime-test the full authenticated web client against the desktop feature inventory.
 - Finish only live authentication checks that can be conducted with user-authorized accounts and no secret capture.
 
+## Phase 5 update (2026-11-30)
+
+QR-code login added to the shared Rust Telegram backend and the desktop/Android UI (the fallback for AUTH-01, where Telegram only delivers the phone code to another signed-in Telegram app). Desktop and web now share one design system (`app/ui/mello-tokens.css`). See [PHASE_5_LOGIN_AND_DESIGN.md](PHASE_5_LOGIN_AND_DESIGN.md).
+
 ## Reports
 
 - Plan, recovery, implementation, and ownership: [PHASE_4_IMPLEMENTATION_PLAN.md](PHASE_4_IMPLEMENTATION_PLAN.md), [IMPLEMENTATION_LOG.md](IMPLEMENTATION_LOG.md), [AGENT_HANDOFF.md](AGENT_HANDOFF.md), [OUTSTANDING_ISSUES.md](OUTSTANDING_ISSUES.md)

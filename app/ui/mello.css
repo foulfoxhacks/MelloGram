@@ -1,0 +1,134 @@
+/* MelloGram design skin (desktop + Android app).
+   Loaded after style.css / mobile.css / phone.css and before the user's
+   themes (#mg-user-css), so themes and QuickCSS still win. It maps the shared
+   tokens in mello-tokens.css onto the --mg-* variables and gives the desktop
+   window the three-column look shared with MelloGram Web: icon rail, chat
+   list, gradient conversation. */
+
+:root {
+  --mg-bg: var(--mello-bg-rail);
+  --mg-bg-2: var(--mello-bg-list);
+  --mg-surface: var(--mello-surface);
+  --mg-text: var(--mello-text);
+  --mg-muted: var(--mello-text-2);
+  --mg-accent: var(--mello-purple);
+  --mg-border: #2b2a3e;
+  --mg-danger: var(--mello-danger);
+  --mg-success: var(--mello-online);
+  --mg-radius: var(--mello-radius);
+  --mg-font: var(--mello-font);
+  --mg-sidebar-width: 300px;
+}
+
+/* ---- conversation look (all sizes) ---------------------------------------- */
+.mg-main { background: var(--mello-chat-gradient); }
+.mg-chat-header {
+  background: transparent; border-bottom: 1px solid var(--mello-border);
+  padding: 14px 22px; min-height: 64px;
+}
+.mg-chat-title { font-size: 1.12em; font-weight: 700; }
+.mg-chat-sub { color: rgba(255, 255, 255, .68); }
+.mg-chat-sub .mg-online, .mg-presence.mg-online { color: var(--mello-pink); }
+.mg-messages { padding: 18px 26px; }
+.mg-day {
+  align-self: stretch; display: flex; align-items: center; gap: 14px;
+  color: rgba(255, 255, 255, .8); font-size: .85em;
+}
+.mg-day::before, .mg-day::after { content: ""; flex: 1; height: 1px; background: rgba(255, 255, 255, .22); }
+
+.mg-message {
+  background: var(--mello-bubble-in); color: #fff;
+  border-radius: 14px; padding: 9px 14px;
+  box-shadow: var(--mello-bubble-shadow);
+}
+.mg-message.mg-out { background: var(--mello-bubble-out); color: #fff; }
+.mg-message .mg-sender { color: #fff; opacity: .95; }
+.mg-message .mg-meta { color: rgba(255, 255, 255, .78); }
+.mg-message a { color: #fff; }
+
+.mg-composer { background: transparent; border-top: 0; padding: 10px 22px 16px; }
+.mg-composer-row {
+  background: var(--mello-composer-bg); border: 1px solid var(--mello-border);
+  border-radius: 14px; padding: 6px 8px; align-items: center;
+  backdrop-filter: blur(10px);
+}
+.mg-composer-row #composer { background: transparent; border: 0; padding: 8px 6px; }
+.mg-send { border-radius: 12px; width: 40px; height: 40px; background: var(--mello-bg-rail); color: #fff; }
+.mg-send:hover { background: var(--mello-purple); }
+
+.mg-empty { color: rgba(255, 255, 255, .8); }
+
+/* ---- chat list ----------------------------------------------------------- */
+.mg-sidebar { background: var(--mello-bg-list); border-right: 0; }
+.mg-sidebar-head { padding: 18px 18px 4px; }
+.mg-sidebar-head h2 { margin: 0; font-size: 1.05em; font-weight: 600; }
+.mg-count { color: var(--mello-purple); }
+.mg-search {
+  margin: 10px 14px; width: calc(100% - 28px); background: var(--mello-bg-rail); border-color: transparent; border-radius: 10px;
+}
+.mg-chat-list { padding: 0 10px 12px; }
+.mg-chat-item { border-radius: 12px; padding: 10px; }
+.mg-chat-item:hover { background: rgba(255, 255, 255, .04); }
+.mg-chat-item.mg-selected { background: var(--mello-surface-2); }
+.mg-chat-name { font-weight: 600; }
+.mg-unread { background: var(--mello-purple); }
+
+/* ---- cards, buttons, inputs ---------------------------------------------- */
+.mg-card { background: var(--mello-bg-panel); border-color: var(--mello-border); border-radius: var(--mello-radius-lg); }
+.mg-btn { border-radius: 10px; }
+.mg-btn.mg-primary { background: linear-gradient(135deg, #7656f2, #a66cf6); }
+.mg-drawer { background: var(--mello-bg-panel); border-left: 0; }
+
+/* ---- login ---------------------------------------------------------------- */
+#login { background: var(--mello-chat-gradient); }
+.mg-login { padding: 32px 30px; gap: 14px; }
+.mg-login-tabs {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px;
+  background: var(--mello-bg-rail); border-radius: 12px;
+}
+.mg-login-tabs button {
+  border: 0; background: transparent; color: var(--mello-text-2);
+  padding: 8px 10px; border-radius: 9px; cursor: pointer; font-weight: 600;
+}
+.mg-login-tabs button.mg-active { background: var(--mello-surface-2); color: var(--mello-text); }
+.mg-login-qr-wrap { display: grid; place-items: center; padding: 6px 0; }
+.mg-login-qr { width: min(240px, 70vw); height: auto; border-radius: 14px; image-rendering: pixelated; }
+.mg-login-actions { flex-wrap: wrap; }
+
+/* ---- desktop: icon rail on the left ---------------------------------------- */
+@media (min-width: 761px) {
+  body:not(.mg-phone) .mg-app {
+    grid-template: "title side main" 1fr / 72px var(--mg-sidebar-width) 1fr;
+  }
+  body:not(.mg-phone) .mg-titlebar {
+    flex-direction: column; justify-content: flex-start; gap: 14px;
+    padding: 18px 0; border-bottom: 0; background: var(--mello-bg-rail);
+  }
+  body:not(.mg-phone) .mg-brand { flex: none; }
+  body:not(.mg-phone) .mg-brand img { width: 40px; height: 40px; border-radius: 50%; }
+  body:not(.mg-phone) .mg-brand span { display: none; }
+  body:not(.mg-phone) .mg-brand::after {
+    content: ""; display: block; width: 28px; height: 1px; margin: 16px auto 0;
+    background: var(--mello-border);
+  }
+  body:not(.mg-phone) .mg-header-buttons { flex-direction: column; gap: 10px; }
+  body:not(.mg-phone) .mg-titlebar .mg-icon-btn {
+    width: 40px; height: 40px; display: grid; place-items: center; font-size: 17px; border-radius: 12px;
+  }
+  body:not(.mg-phone) .mg-titlebar .mg-icon-btn:hover,
+  body:not(.mg-phone) .mg-titlebar .mg-icon-btn.mg-active { color: var(--mello-purple); background: var(--mello-surface); }
+  body:not(.mg-phone) #open-palette { margin-top: auto; }
+  body:not(.mg-phone) .mg-workspace-chip { writing-mode: vertical-rl; padding: 8px 2px; }
+  body:not(.mg-phone) .mg-drawer { top: 0; }
+  body:not(.mg-phone) .mg-banner { top: 12px; }
+}
+
+/* ---- parity with MelloGram Web: header avatar, empty-state pill ---- */
+.mg-chat-avatar:empty { display: none; }
+.mg-chat-avatar .mg-avatar { --mg-avatar: 40px; }
+.mg-chat-heading { min-width: 0; flex: 1; }
+.mg-empty p {
+  margin: 0; padding: 6px 14px; border-radius: 999px; background: rgba(19, 18, 28, .45);
+}
+.mg-empty img { filter: drop-shadow(0 10px 30px rgba(20, 8, 60, .5)); }
+body.mg-phone #chat-avatar { display: none; } /* phone.js draws its own */

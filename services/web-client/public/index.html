@@ -2,124 +2,141 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#faf9fe" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#13121c" />
     <title>MelloGram Web</title>
-    <meta name="description" content="MelloGram in your browser, with optional Telegram sign-in and chat beta." />
+    <meta name="description" content="MelloGram in your browser: sign in with Telegram and chat." />
     <link rel="icon" href="/mark.png" type="image/png" />
+    <link rel="stylesheet" href="/mello-tokens.css" />
     <link rel="stylesheet" href="/styles.css" />
     <script src="/app.js" type="module"></script>
   </head>
   <body>
-    <header class="topbar">
-      <a class="home-link" href="https://mellogram.foulfoxhacks.dev/"><img src="/mark.png" alt="" width="24" height="24"> MelloGram home</a>
-      <span class="badge">Web · <span id="stage">checking</span></span>
-    </header>
-    <main class="page">
-      <header class="signin-head">
-        <div class="signin-mark"><img src="/mark.png" alt="" width="96" height="96"></div>
-        <h1>MelloGram Web</h1>
-        <p class="lede">Your chats, in the browser.</p>
-      </header>
+    <!-- Sign-in: the same gradient + card as the desktop app's login. -->
+    <main class="mw-login" id="signin" aria-labelledby="signin-heading">
+      <section class="mw-card">
+        <img class="mw-logo" src="/mark.png" alt="" width="64" height="64" />
+        <h1 id="signin-heading">Welcome to MelloGram</h1>
+        <p class="mw-muted">Sign in with your Telegram account.</p>
 
-      <section class="signin" id="signin" aria-labelledby="signin-heading">
-        <h2 id="signin-heading">Sign in to MelloGram</h2>
-        <p class="muted">Connect with your Telegram account.</p>
-        <div class="stack signin-options" id="signin-options">
-          <button class="primary" id="signin-qr" type="button" disabled>Log in by QR code</button>
-          <button class="secondary" id="signin-phone" type="button" disabled>Log in by phone number</button>
+        <div class="mw-options" id="signin-options">
+          <button class="mw-btn mw-primary" id="signin-qr" type="button" disabled>Log in by QR code</button>
+          <button class="mw-btn" id="signin-phone" type="button" disabled>Log in by phone number</button>
         </div>
-        <div id="qr-panel" hidden>
-          <p>In Telegram, open Settings → Devices → Link Desktop Device and scan this code.</p>
+
+        <div class="mw-qr" id="qr-panel" hidden>
+          <p class="mw-muted">On a phone where Telegram is signed in, open Settings → Devices → Link Desktop Device and scan this code.</p>
           <canvas id="qr-code" role="img" aria-label="Telegram sign-in QR code"></canvas>
         </div>
-        <form class="stack" id="signin-form" hidden>
+
+        <form class="mw-form" id="signin-form" hidden>
           <label id="signin-label" for="signin-value"></label>
           <input id="signin-value" required maxlength="256" />
-          <button class="primary" id="signin-submit" type="submit">Continue</button>
-          <button class="secondary" id="signin-resend" type="button" hidden>Resend code</button>
+          <button class="mw-btn mw-primary" id="signin-submit" type="submit">Continue</button>
+          <button class="mw-btn" id="signin-resend" type="button" hidden>Resend code</button>
         </form>
-        <button class="secondary" id="signin-cancel" type="button" hidden>Cancel sign-in</button>
-        <p class="muted" id="signin-note" role="status">Checking sign-in availability…</p>
-        <a class="app-link" href="https://mellogram.foulfoxhacks.dev/download/">Get the MelloGram app <span aria-hidden="true">→</span></a>
-        <a class="official-link" href="https://web.telegram.org/" rel="noreferrer">Open official Telegram Web <span aria-hidden="true">↗</span></a>
-      </section>
+        <button class="mw-btn mw-ghost" id="signin-cancel" type="button" hidden>Cancel sign-in</button>
+        <p class="mw-muted mw-note" id="signin-note" role="status">Checking sign-in availability…</p>
 
-      <section class="tg-app" id="chats-panel" aria-labelledby="chats-heading" hidden>
-        <aside class="tg-sidebar">
-          <div class="tg-account">
-            <span class="tg-avatar" id="account-avatar" aria-hidden="true">M</span>
-            <span class="tg-account-name">
-              <strong id="account-name"></strong>
-              <span class="tg-account-note">Signed in · this browser</span>
-            </span>
-            <button class="tg-icon-btn" id="signout" type="button" title="Sign out of Telegram" aria-label="Sign out of Telegram">
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 4h4v16h-4"/><path d="M11 8l-4 4 4 4"/><path d="M7 12h9"/></svg>
-            </button>
-          </div>
-          <div class="tg-sidebar-actions">
-            <button class="tg-btn-ghost" id="reload-chats" type="button">Refresh chats</button>
-            <button class="tg-btn-ghost" id="forget-session" type="button">Forget this browser</button>
-          </div>
-          <ul class="tg-chat-list" id="chat-list" aria-label="Recent conversations"></ul>
-          <p class="tg-sidebar-status" id="chat-status" role="status"></p>
-        </aside>
-        <div class="tg-conversation">
-          <header class="tg-conv-head">
-            <button class="tg-btn-ghost tg-back-chats" id="back-to-chats" type="button" aria-label="Back to conversations">← Chats</button>
-            <h2 id="chats-heading" tabindex="-1">Choose a chat</h2>
-            <div class="tg-conv-actions">
-              <button class="tg-btn-ghost" id="older-messages" type="button" disabled>Older messages</button>
-              <button class="tg-btn-ghost" id="reload-messages" type="button" disabled>Refresh</button>
-            </div>
-          </header>
-          <ol class="tg-messages" id="messages" aria-label="Messages" aria-live="polite"></ol>
-          <form class="tg-composer" id="compose" hidden>
-            <textarea id="compose-text" aria-label="Message" aria-describedby="compose-note" rows="1" maxlength="4096" required placeholder="Write a message"></textarea>
-            <button class="primary" id="send-message" type="submit">Send</button>
-            <p class="tg-compose-note" id="compose-note">Messages go through Telegram; MelloGram’s end-to-end overlay is not available in the browser.</p>
-          </form>
+        <div class="mw-links">
+          <a href="https://mellogram.foulfoxhacks.dev/download/">Get the MelloGram app <span aria-hidden="true">→</span></a>
+          <a href="https://web.telegram.org/" rel="noreferrer">Open official Telegram Web <span aria-hidden="true">↗</span></a>
         </div>
+        <nav class="mw-links mw-links-small" aria-label="MelloGram">
+          <a href="https://mellogram.foulfoxhacks.dev/">MelloGram home</a>
+          <a href="https://mellogram.foulfoxhacks.dev/faq/">Help &amp; FAQ</a>
+          <a href="https://id.mellogram.foulfoxhacks.dev/">MelloID</a>
+          <a href="https://mellogram.foulfoxhacks.dev/privacy/">Privacy</a>
+          <a href="https://github.com/foulfoxhacks/MelloGram" rel="noopener">GitHub</a>
+        </nav>
       </section>
 
-      <details class="preview-details">
-        <summary>Technical preview details</summary>
-        <section class="panel" aria-labelledby="status-heading">
-          <div class="panel-head">
-            <h2 id="status-heading">What works today</h2>
-            <span class="muted" id="version"></span>
-          </div>
-          <ul class="capabilities" id="capabilities">
-            <li class="muted">Loading status…</li>
-          </ul>
-          <p class="muted" id="status-note"></p>
+      <details class="mw-details">
+        <summary>Web · <span id="stage">checking</span> — technical details</summary>
+        <section aria-labelledby="status-heading">
+          <h2 id="status-heading">What works today <span class="mw-muted" id="version"></span></h2>
+          <ul class="mw-capabilities" id="capabilities"><li class="mw-muted">Loading status…</li></ul>
+          <p class="mw-muted" id="status-note"></p>
         </section>
-
-        <section class="panel" aria-labelledby="overlay-heading">
-          <div class="panel-head">
-            <h2 id="overlay-heading">End-to-end overlay demo</h2>
-            <span class="muted">In memory only</span>
-          </div>
-          <p class="muted">Try the Rust overlay protocol in WebAssembly. The demo creates two temporary identities, shows their safety number and sends a sample message and reply. It does not use your account or chats.</p>
-          <button class="action" id="overlay-run" type="button">Run the protocol</button>
-          <dl class="result" id="overlay-out" hidden>
+        <section aria-labelledby="overlay-heading">
+          <h2 id="overlay-heading">End-to-end overlay demo <span class="mw-muted">In memory only</span></h2>
+          <p class="mw-muted">Runs the Rust overlay protocol in WebAssembly with two temporary identities. It does not use your account or chats.</p>
+          <button class="mw-btn" id="overlay-run" type="button">Run the protocol</button>
+          <dl class="mw-result" id="overlay-out" hidden>
             <div><dt>Safety number</dt><dd id="overlay-safety"></dd></div>
             <div><dt>Ciphertext</dt><dd id="overlay-cipher"></dd></div>
             <div><dt>Round trip</dt><dd id="overlay-roundtrip"></dd></div>
           </dl>
-          <p class="muted" id="overlay-note" role="status"></p>
+          <p class="mw-muted" id="overlay-note" role="status"></p>
         </section>
+        <p class="mw-muted">MelloGram is an independent client and is not affiliated with Telegram.</p>
       </details>
-
-      <footer class="page-footer">
-        <nav aria-label="MelloGram">
-          <a href="https://mellogram.foulfoxhacks.dev/faq/">Help &amp; FAQ</a>
-          <a href="https://mellogram.foulfoxhacks.dev/privacy/">Privacy</a>
-          <a href="https://id.mellogram.foulfoxhacks.dev/">MelloID</a>
-          <a href="https://github.com/foulfoxhacks/MelloGram" rel="noopener">GitHub</a>
-        </nav>
-        <p>MelloGram is an independent client and is not affiliated with Telegram.</p>
-      </footer>
     </main>
+
+    <!-- Signed in: icon rail, chat list, gradient conversation (same layout as desktop). -->
+    <section class="mw-app" id="chats-panel" aria-labelledby="chats-heading" hidden>
+      <nav class="mw-rail" aria-label="MelloGram">
+        <span class="mw-rail-avatar" id="account-avatar" aria-hidden="true">M</span>
+        <span class="mw-rail-sep" aria-hidden="true"></span>
+        <a class="mw-rail-btn mw-active" href="#" aria-current="page" title="Messages" aria-label="Messages">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 0 1-11.6 7.1L4 20l1-4.1A8 8 0 1 1 20 12z"/></svg>
+        </a>
+        <a class="mw-rail-btn" href="https://id.mellogram.foulfoxhacks.dev/" title="MelloID profile" aria-label="MelloID profile">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>
+        </a>
+        <a class="mw-rail-btn" href="https://mellogram.foulfoxhacks.dev/download/" title="Get the desktop and Android apps" aria-label="Get the apps">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 21h14"/></svg>
+        </a>
+        <span class="mw-rail-spacer"></span>
+        <button class="mw-rail-btn" id="forget-session" type="button" title="Forget this browser (keeps the Telegram session listed in Devices)" aria-label="Forget this browser">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/></svg>
+        </button>
+        <button class="mw-rail-btn" id="signout" type="button" title="Sign out of Telegram" aria-label="Sign out of Telegram">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 4h4v16h-4"/><path d="M11 8l-4 4 4 4"/><path d="M7 12h9"/></svg>
+        </button>
+      </nav>
+
+      <aside class="mw-sidebar">
+        <header class="mw-sidebar-head">
+          <div>
+            <h2>Messages <span class="mw-count" id="chat-count"></span></h2>
+            <span class="mw-muted mw-small"><span id="account-name"></span> · Signed in · this browser</span>
+          </div>
+          <button class="mw-icon-btn" id="reload-chats" type="button" title="Refresh chats" aria-label="Refresh chats">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>
+          </button>
+        </header>
+        <input class="mw-search" id="chat-search" type="search" placeholder="Search chats" aria-label="Search chats" autocomplete="off" />
+        <ul class="mw-chat-list" id="chat-list" aria-label="Recent conversations"></ul>
+        <p class="mw-status" id="chat-status" role="status"></p>
+      </aside>
+
+      <div class="mw-conversation">
+        <header class="mw-conv-head">
+          <button class="mw-icon-btn mw-back" id="back-to-chats" type="button" aria-label="Back to conversations">←</button>
+          <span class="tg-chat-avatar mw-conv-avatar" id="conv-avatar" aria-hidden="true" hidden></span>
+          <div class="mw-conv-title">
+            <h2 id="chats-heading" tabindex="-1">Choose a chat</h2>
+            <span class="mw-conv-sub" id="chat-sub"></span>
+          </div>
+          <div class="mw-conv-actions">
+            <button class="mw-btn mw-ghost" id="older-messages" type="button" disabled>Older</button>
+            <button class="mw-btn mw-ghost" id="reload-messages" type="button" disabled>Refresh</button>
+          </div>
+        </header>
+        <div class="mw-empty" id="conv-empty">
+          <img src="/mark.png" alt="" width="84" height="84" />
+          <p>Select a chat to start messaging</p>
+        </div>
+        <ol class="mw-messages" id="messages" aria-label="Messages" aria-live="polite"></ol>
+        <form class="mw-composer" id="compose" hidden>
+          <textarea id="compose-text" aria-label="Message" aria-describedby="compose-note" rows="1" maxlength="4096" required placeholder="Your message"></textarea>
+          <button class="mw-send" id="send-message" type="submit" aria-label="Send">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M3 20l18-8L3 4l2 7 9 1-9 1z"/></svg>
+          </button>
+          <p class="mw-compose-note" id="compose-note">Messages go through Telegram; MelloGram's end-to-end overlay is not available in the browser.</p>
+        </form>
+      </div>
+    </section>
   </body>
 </html>

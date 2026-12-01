@@ -62,3 +62,5 @@ h1,h2,h3{letter-spacing:-.035em}h1{font-weight:850;letter-spacing:-.05em}
 .profile-page .profile-content{text-align:left}
 @media(max-width:860px){.tg-why-id .feature-grid{grid-template-columns:1fr 1fr}}
 @media(max-width:520px){.tg-why-id .feature-grid{grid-template-columns:1fr}}
+.effect-pawprints .profile-banner:after{content:"🐾   🐾     🐾";position:absolute;right:22px;top:26px;font-size:26px;opacity:.55;letter-spacing:4px;pointer-events:none}
+.profile-avatar{position:relative;z-index:1}

@@ -247,6 +247,26 @@ pub async fn resend_code(state: S<'_>) -> R<LoginState> {
     after_login(&state, login.map_err(err)?).await
 }
 
+/// Start or poll a QR-code login. The UI calls this every couple of seconds
+/// while the QR is visible; it answers `need-qr` until the code is scanned.
+#[tauri::command]
+pub async fn qr_login(state: S<'_>) -> R<LoginState> {
+    let login = state.telegram().await?.qr_login().await;
+    match &login {
+        Ok(LoginState::NeedQr { .. }) => {}
+        Ok(LoginState::NeedPassword { .. }) => tracing::info!("qr_login: scanned; two-step password required"),
+        Ok(_) => tracing::info!("qr_login: signed in"),
+        Err(e) => tracing::warn!("qr_login failed: {e}"),
+    }
+    after_login(&state, login.map_err(err)?).await
+}
+
+#[tauri::command]
+pub async fn cancel_qr(state: S<'_>) -> R<()> {
+    state.telegram().await?.cancel_qr().await;
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn cancel_code(state: S<'_>) -> R<()> {
     state.telegram().await?.cancel_code().await.map_err(err)
