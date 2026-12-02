@@ -375,6 +375,7 @@
       .then((u) => { if (u?.update_available) UI.toast(`MelloGram ${u.name || u.tag} is available — Settings → About & Updates`, "info"); })
       .catch(() => {});
     await refreshChats();
+    loadFolders();
   }
 
   // ---- chats ------------------------------------------------------------------
@@ -462,18 +463,62 @@
     channels: (c) => c.kind === "channel",
   };
   let chatFilter = "all";
-  for (const b of document.querySelectorAll("#chat-filters [data-filter]")) {
-    b.addEventListener("click", () => {
-      chatFilter = b.dataset.filter;
-      for (const o of document.querySelectorAll("#chat-filters [data-filter]")) o.classList.toggle("mg-active", o === b);
-      renderChats();
-    });
+  $("chat-filters").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-filter]");
+    if (!b) return;
+    chatFilter = b.dataset.filter;
+    for (const o of $("chat-filters").querySelectorAll("[data-filter]")) o.classList.toggle("mg-active", o === b);
+    renderChats();
+  });
+
+  // ---- Telegram chat folders -------------------------------------------------------
+  // Telegram's rules: listed and pinned chats are always in; excluded chats are
+  // always out; otherwise the type flags decide, then muted/read exclusions.
+  const Folders = {
+    list: [],
+    match(f, c) {
+      if (!f || !c) return false;
+      const id = Number(c.id);
+      if (f.pinned.includes(id) || f.include.includes(id)) return true;
+      if (f.exclude.includes(id)) return false;
+      const typed = c.kind === "user"
+        ? (c.bot ? f.bots : (c.contact ? f.contacts : f.non_contacts))
+        : c.kind === "channel" ? f.broadcasts : f.groups;
+      if (!typed) return false;
+      if (f.exclude_muted && c.muted) return false;
+      if (f.exclude_read && !c.unread) return false;
+      return true;
+    },
+    // Pinned chats of a folder come first, in the folder's order.
+    order(f, chats) {
+      const rank = (c) => { const i = f.pinned.indexOf(Number(c.id)); return i < 0 ? Infinity : i; };
+      return chats.map((c, i) => [c, i]).sort(([a, ia], [b, ib]) => (rank(a) - rank(b)) || (ia - ib)).map(([c]) => c);
+    },
+    label: (f) => (f.emoticon ? `${f.emoticon} ${f.title}` : f.title),
+  };
+  window.MelloGram.Folders = Folders;
+  async function loadFolders() {
+    try { Folders.list = await Bridge.invoke("chat_folders"); } catch { Folders.list = []; }
+    const nav = $("chat-filters");
+    for (const old of nav.querySelectorAll("[data-folder]")) old.remove();
+    for (const f of Folders.list) {
+      nav.append(h("button", { type: "button", "data-filter": `folder:${f.id}`, "data-folder": f.id, text: Folders.label(f) }));
+    }
+    if (chatFilter.startsWith("folder:") && !Folders.list.some((f) => `folder:${f.id}` === chatFilter)) {
+      chatFilter = "all";
+      nav.querySelector('[data-filter="all"]')?.classList.add("mg-active");
+    }
+    document.dispatchEvent(new CustomEvent("mg:folders", { detail: Folders.list }));
+    renderChats();
   }
 
   function renderChats() {
     const q = $("chat-search").value.trim().toLowerCase();
-    const keep = document.body.classList.contains("mg-phone") ? CHAT_FILTERS.all : (CHAT_FILTERS[chatFilter] || CHAT_FILTERS.all);
+    const phone = document.body.classList.contains("mg-phone");
+    const folder = !phone && chatFilter.startsWith("folder:") ? Folders.list.find((f) => `folder:${f.id}` === chatFilter) : null;
+    const keep = phone ? CHAT_FILTERS.all : folder ? (c) => Folders.match(folder, c) : (CHAT_FILTERS[chatFilter] || CHAT_FILTERS.all);
     let chats = state.chats.filter((c) => keep(c) && (!q || c.title.toLowerCase().includes(q) || (c.username || "").toLowerCase().includes(q)));
+    if (folder) chats = Folders.order(folder, chats);
     const sorters = [...Hooks.chatSorters];
     if (sorters.length) {
       chats = chats.map((c, i) => [c, i]).sort(([a, ia], [b, ib]) => {

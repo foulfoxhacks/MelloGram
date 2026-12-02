@@ -230,6 +230,75 @@ pub struct CodeDelivery {
     pub timeout: Option<i32>,
 }
 
+/// A Telegram chat folder (`dialogFilter`), with peers as Bot-API chat ids
+/// so the UI can match them against the chat list.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct ChatFolder {
+    pub id: i32,
+    pub title: String,
+    pub emoticon: Option<String>,
+    pub contacts: bool,
+    pub non_contacts: bool,
+    pub groups: bool,
+    pub broadcasts: bool,
+    pub bots: bool,
+    pub exclude_muted: bool,
+    pub exclude_read: bool,
+    pub include: Vec<i64>,
+    pub exclude: Vec<i64>,
+    pub pinned: Vec<i64>,
+}
+
+/// Bot-API style chat id for a folder's peer reference.
+fn input_peer_chat_id(peer: &tl::enums::InputPeer, self_id: i64) -> Option<i64> {
+    use tl::enums::InputPeer as P;
+    match peer {
+        P::User(u) => Some(u.user_id),
+        P::UserFromMessage(u) => Some(u.user_id),
+        P::PeerSelf => (self_id != 0).then_some(self_id),
+        P::Chat(c) => Some(-c.chat_id),
+        P::Channel(c) => Some(-1_000_000_000_000 - c.channel_id),
+        P::ChannelFromMessage(c) => Some(-1_000_000_000_000 - c.channel_id),
+        P::Empty => None,
+    }
+}
+
+fn folder_from(filter: &tl::enums::DialogFilter, self_id: i64) -> Option<ChatFolder> {
+    let ids = |peers: &[tl::enums::InputPeer]| peers.iter().filter_map(|p| input_peer_chat_id(p, self_id)).collect::<Vec<_>>();
+    let title = |t: &tl::enums::TextWithEntities| {
+        let tl::enums::TextWithEntities::Entities(t) = t;
+        t.text.clone()
+    };
+    match filter {
+        tl::enums::DialogFilter::Filter(f) => Some(ChatFolder {
+            id: f.id,
+            title: title(&f.title),
+            emoticon: f.emoticon.clone(),
+            contacts: f.contacts,
+            non_contacts: f.non_contacts,
+            groups: f.groups,
+            broadcasts: f.broadcasts,
+            bots: f.bots,
+            exclude_muted: f.exclude_muted,
+            exclude_read: f.exclude_read,
+            include: ids(&f.include_peers),
+            exclude: ids(&f.exclude_peers),
+            pinned: ids(&f.pinned_peers),
+        }),
+        tl::enums::DialogFilter::Chatlist(f) => Some(ChatFolder {
+            id: f.id,
+            title: title(&f.title),
+            emoticon: f.emoticon.clone(),
+            contacts: false, non_contacts: false, groups: false, broadcasts: false, bots: false,
+            exclude_muted: false, exclude_read: false,
+            include: ids(&f.include_peers),
+            exclude: Vec::new(),
+            pinned: ids(&f.pinned_peers),
+        }),
+        tl::enums::DialogFilter::Default => None,
+    }
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "state", rename_all = "kebab-case")]
 pub enum LoginState {
@@ -265,6 +334,12 @@ pub struct ChatSummary {
     /// Your last message has been read by the other side (✓✓).
     #[serde(default)]
     pub last_read: bool,
+    /// One-to-one chat with someone in your contacts (for folder rules).
+    #[serde(default)]
+    pub contact: bool,
+    /// Notifications are muted for this chat (for folder rules).
+    #[serde(default)]
+    pub muted: bool,
     /// For one-to-one chats: the other person's online status.
     pub presence: Option<Presence>,
     pub verified: bool,
@@ -885,14 +960,26 @@ impl Telegram {
         self.session.peer_ref(id).await.map_err(session_err)?.ok_or(TgError::UnknownChat(chat_id))
     }
 
+    /// Your Telegram chat folders, in the order Telegram shows them.
+    pub async fn chat_folders(&self) -> Result<Vec<ChatFolder>> {
+        let tl::enums::messages::DialogFilters::Filters(list) =
+            self.client.invoke(&tl::functions::messages::GetDialogFilters {}).await?;
+        let self_id = self.ensure_self_id().await.unwrap_or(0);
+        Ok(list.filters.iter().filter_map(|f| folder_from(f, self_id)).collect())
+    }
+
     pub async fn dialogs(&self, limit: usize) -> Result<Vec<ChatSummary>> {
         let mut iter = self.client.iter_dialogs();
         let mut out = Vec::new();
         while out.len() < limit {
             let Some(dialog) = iter.next().await? else { break };
-            let (unread, pinned, read_outbox) = match &dialog.raw {
-                tl::enums::Dialog::Dialog(d) => (d.unread_count, d.pinned, d.read_outbox_max_id),
-                _ => (0, false, 0),
+            let (unread, pinned, read_outbox, muted) = match &dialog.raw {
+                tl::enums::Dialog::Dialog(d) => {
+                    let tl::enums::PeerNotifySettings::Settings(n) = &d.notify_settings;
+                    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|t| t.as_secs() as i64).unwrap_or(0);
+                    (d.unread_count, d.pinned, d.read_outbox_max_id, n.mute_until.is_some_and(|u| i64::from(u) > now))
+                }
+                _ => (0, false, 0, false),
             };
             let last_out = dialog.last_message.as_ref().is_some_and(|m| m.outgoing());
             let last_read = last_out && dialog.last_message.as_ref().is_some_and(|m| m.id() <= read_outbox);
@@ -908,6 +995,8 @@ impl Telegram {
                 last_date: dialog.last_message.as_ref().map(|m| m.date().as_second()),
                 last_out,
                 last_read,
+                contact: matches!(peer, Peer::User(u) if u.contact()),
+                muted,
                 presence: match peer { Peer::User(u) => Some(user_presence(u)), _ => None },
                 verified: match peer { Peer::User(u) => u.verified(), _ => false },
                 bot: matches!(peer, Peer::User(u) if u.is_bot()),
@@ -1460,6 +1549,31 @@ mod tests {
             next_type: Some(tl::enums::auth::CodeType::Sms),
             timeout: Some(60),
         }
+    }
+
+    #[test]
+    fn folders_map_peers_to_chat_ids() {
+        let filter = tl::enums::DialogFilter::Filter(tl::types::DialogFilter {
+            contacts: true, non_contacts: false, groups: true, broadcasts: false, bots: false,
+            exclude_muted: true, exclude_read: false, exclude_archived: false, title_noanimate: false,
+            id: 7,
+            title: tl::types::TextWithEntities { text: "Mello Zone".into(), entities: vec![] }.into(),
+            emoticon: Some("🦊".into()),
+            color: None,
+            pinned_peers: vec![tl::types::InputPeerUser { user_id: 5, access_hash: 0 }.into()],
+            include_peers: vec![
+                tl::types::InputPeerChat { chat_id: 42 }.into(),
+                tl::types::InputPeerChannel { channel_id: 99, access_hash: 0 }.into(),
+                tl::enums::InputPeer::PeerSelf,
+            ],
+            exclude_peers: vec![],
+        });
+        let folder = folder_from(&filter, 1234).unwrap();
+        assert_eq!(folder.title, "Mello Zone");
+        assert_eq!(folder.include, vec![-42, -1_000_000_000_099, 1234]);
+        assert_eq!(folder.pinned, vec![5]);
+        assert!(folder.contacts && folder.groups && folder.exclude_muted);
+        assert!(folder_from(&tl::enums::DialogFilter::Default, 1).is_none());
     }
 
     #[test]

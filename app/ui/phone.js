@@ -45,16 +45,39 @@
   ];
   let filter = "all";
   const kinds = new Map(); // chat id -> kind, filled by the chatRender hook
+  const chatsById = new Map(); // chat id -> chat, for Telegram folder rules
   const kindOf = (el) => kinds.get(el.dataset.chatId);
-  window.MelloGram.Hooks.chatRender.add((chat, el) => { kinds.set(String(chat.id), chat.kind); applyFilterTo(el); });
+  window.MelloGram.Hooks.chatRender.add((chat, el) => {
+    kinds.set(String(chat.id), chat.kind);
+    chatsById.set(String(chat.id), chat);
+    applyFilterTo(el);
+  });
 
   const tabs = h("nav", { class: "mg-ph-tabs", "aria-label": "Chat filters" },
     ...filters.map(([key, label]) => h("button", {
       class: key === filter ? "mg-active" : "", "data-filter": key, text: label,
       onclick: () => { filter = key; for (const b of tabs.children) b.classList.toggle("mg-active", b.dataset.filter === key); applyFilter(); },
     })));
+  // Telegram folders become extra tabs after the built-in ones.
+  const BUILT_IN = filters.length;
+  document.addEventListener("mg:folders", (e) => {
+    const Folders = window.MelloGram.Folders;
+    filters.splice(BUILT_IN);
+    for (const b of [...tabs.querySelectorAll("[data-folder]")]) b.remove();
+    for (const f of e.detail || []) {
+      const key = `folder:${f.id}`;
+      filters.push([key, Folders.label(f), (el) => Folders.match(f, chatsById.get(el.dataset.chatId))]);
+      tabs.append(h("button", {
+        "data-filter": key, "data-folder": f.id, text: Folders.label(f),
+        onclick: (ev) => { filter = key; for (const b of tabs.children) b.classList.toggle("mg-active", b === ev.currentTarget); applyFilter(); },
+      }));
+    }
+    if (!filters.some(([k]) => k === filter)) filter = "all";
+    for (const b of tabs.children) b.classList.toggle("mg-active", b.dataset.filter === filter);
+    applyFilter();
+  });
   function applyFilterTo(el) {
-    const test = filters.find(([k]) => k === filter)[2];
+    const test = (filters.find(([k]) => k === filter) || filters[0])[2];
     el.classList.toggle("mg-ph-filtered", !test(el));
   }
   function applyFilter() { for (const el of $("chat-list").children) applyFilterTo(el); }
