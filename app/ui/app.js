@@ -76,7 +76,7 @@
     const digits = d.length ? ` (${d.length} digits)` : "";
     switch (d.via) {
       case "app":
-        return `Telegram sent the code${digits} as a message from “Telegram” to your other signed-in Telegram apps — not by SMS. Open Telegram on another device to read it, or switch to QR code login.${d.next ? ` If it does not arrive, Telegram may offer ${methodName(d.next)} after the wait.` : " Telegram did not offer another delivery method for this login."}`;
+        return `Telegram sent the code${digits} as a message from “Telegram” to your other signed-in Telegram apps — not by SMS. Open Telegram on another device to read it, or switch to QR code login.${d.next ? ` If it does not arrive, Telegram may offer ${methodName(d.next)} after the wait.` : " If it does not arrive, tap “Didn't get it? Send by SMS”."}`;
       case "sms":
         return `Telegram sent the code${digits} by SMS to ${phone}. It can take a minute; the message comes from Telegram, not MelloGram.`;
       case "call":
@@ -245,8 +245,10 @@
   }
   function startResendCountdown(delivery) {
     const btn = $("login-resend");
-    btn.hidden = !delivery?.next;
-    const label = delivery?.next ? `Resend via ${methodName(delivery.next)}` : "Resend code";
+    // Telegram Desktop always offers "Didn't get the code?" for codes sent to
+    // another Telegram app; Telegram answers SEND_CODE_UNAVAILABLE if not.
+    btn.hidden = !delivery?.next && delivery?.via !== "app";
+    const label = delivery?.next ? `Resend via ${methodName(delivery.next)}` : "Didn't get it? Send by SMS";
     let left = Number(delivery?.timeout) || 0;
     btn.textContent = label;
     btn.disabled = left > 0;
@@ -269,7 +271,7 @@
     const detail = String(err?.message || err);
     if (/SEND_CODE_UNAVAILABLE|did not offer another delivery method/i.test(detail)) {
       $("login-resend").hidden = true;
-      line.textContent = "Telegram has no more delivery methods for this login. Check the code sent to another signed-in Telegram app, or choose a different number.";
+      line.textContent = "Telegram will not send this code another way. Read it in another signed-in Telegram app, or use QR code login instead.";
     } else {
       line.textContent = detail;
     }
@@ -497,8 +499,90 @@
     label: (f) => (f.emoticon ? `${f.emoticon} ${f.title}` : f.title),
   };
   window.MelloGram.Folders = Folders;
+
+  // ---- typing / recording indicators (ported from Telegram Desktop's
+  // send-action handling: each action shows for 6 s, games 10 s; a cancel
+  // action or a new message from that person clears it) ------------------------
+  const Typing = (() => {
+    const LABELS = {
+      typing: "typing", "record-voice": "recording a voice message", "upload-voice": "sending a voice message",
+      "record-video": "recording a video", "upload-video": "sending a video", "record-round": "recording a video message",
+      "upload-round": "sending a video message", "upload-photo": "sending a photo", "upload-file": "sending a file",
+      "choose-sticker": "choosing a sticker", "choose-location": "choosing a location", "choose-contact": "choosing a contact",
+      "play-game": "playing a game", other: "typing",
+    };
+    const chats = new Map(); // chat id -> Map(user id -> { action, until })
+    const timers = new Map();
+    function nameOf(chatId, userId) {
+      for (const m of state.messages.get(chatId)?.values() || []) {
+        if (m.sender_id === userId) return (m.display_name || m.sender_name || "").split(" ")[0];
+      }
+      return "";
+    }
+    function text(chatId) {
+      const users = chats.get(chatId);
+      if (!users?.size) return "";
+      const now = Date.now();
+      for (const [u, t] of users) if (t.until <= now) users.delete(u);
+      if (!users.size) return "";
+      const [[userId, { action }]] = users;
+      const label = LABELS[action] || "typing";
+      const chat = state.chats.find((c) => c.id === chatId);
+      if (!chat || chat.kind === "user") return `${label}…`;
+      if (users.size > 1) return `${users.size} people are ${label === "typing" ? "typing" : label}…`;
+      const who = nameOf(chatId, userId) || "Someone";
+      return `${who} is ${label}…`;
+    }
+    function paint(chatId) {
+      const t = text(chatId);
+      const row = document.querySelector(`#chat-list [data-chat-id="${CSS.escape(String(chatId))}"] .mg-chat-last`);
+      if (row) {
+        let badge = row.parentElement.querySelector(".mg-typing");
+        if (t) {
+          if (!badge) { badge = h("div", { class: "mg-chat-last mg-typing" }); row.after(badge); }
+          badge.textContent = t;
+          row.hidden = true;
+        } else {
+          badge?.remove();
+          row.hidden = false;
+        }
+      }
+      if (state.current?.id === chatId) {
+        $("chat-typing").textContent = t;
+        $("chat-typing").hidden = !t;
+        $("chat-sub").hidden = Boolean(t);
+      }
+    }
+    function schedule(chatId) {
+      clearTimeout(timers.get(chatId));
+      const users = chats.get(chatId);
+      if (!users?.size) { timers.delete(chatId); return; }
+      const next = Math.min(...[...users.values()].map((t) => t.until)) - Date.now();
+      timers.set(chatId, setTimeout(() => { paint(chatId); schedule(chatId); }, Math.max(next, 50)));
+    }
+    return {
+      set(chatId, userId, action) {
+        if (!chats.has(chatId)) chats.set(chatId, new Map());
+        const users = chats.get(chatId);
+        if (action === "cancel") users.delete(userId);
+        else users.set(userId, { action, until: Date.now() + (action === "play-game" ? 10000 : 6000) });
+        paint(chatId);
+        schedule(chatId);
+      },
+      clear(chatId, userId) {
+        if (chats.get(chatId)?.delete(userId)) { paint(chatId); schedule(chatId); }
+      },
+      // Re-apply after the chat list or header is redrawn.
+      repaint() { for (const id of chats.keys()) paint(id); },
+      text,
+    };
+  })();
+  window.MelloGram.Typing = Typing;
   async function loadFolders() {
-    try { Folders.list = await Bridge.invoke("chat_folders"); } catch { Folders.list = []; }
+    try {
+      const list = await Bridge.invoke("chat_folders");
+      Folders.list = Array.isArray(list) ? list : [];
+    } catch { Folders.list = []; }
     const nav = $("chat-filters");
     for (const old of nav.querySelectorAll("[data-folder]")) old.remove();
     for (const f of Folders.list) {
@@ -545,6 +629,7 @@
       for (const fn of Hooks.chatRender) { try { fn(c, el); } catch (e) { console.error(e); } }
       return el;
     }));
+    Typing.repaint();
   }
   $("chat-search").addEventListener("input", renderChats);
 
@@ -570,6 +655,9 @@
     $("chat-title").textContent = chat.title;
     // Same header avatar as MelloGram Web: initials in the shared palette, photo when available.
     $("chat-avatar").replaceChildren(avatar(chat.title, chat.id, chat.photo));
+    $("chat-typing").hidden = true;
+    $("chat-sub").hidden = false;
+    Typing.repaint();
     $("chat-sub").textContent = [chat.username && `@${chat.username}`, chat.kind].filter(Boolean).join(" · ");
     window.MelloGram.E2E?.sync(chat);
     renderChats();
@@ -881,10 +969,13 @@
       case "new-message": {
         const m = ev;
         upsert(m);
+        if (m.sender_id != null) Typing.clear(m.chat_id, m.sender_id);
         const chat = state.chats.find((c) => c.id === m.chat_id);
         if (chat) {
           chat.last_text = m.text || (m.has_media ? "📎 Media" : "");
           chat.last_date = m.date;
+          chat.last_out = Boolean(m.outgoing);
+          chat.last_read = false;
           if (!m.outgoing && state.current?.id !== m.chat_id) chat.unread += 1;
           state.chats = [chat, ...state.chats.filter((c) => c !== chat)];
           renderChats();
@@ -903,6 +994,7 @@
         }
         renderMessages(false);
         break;
+      case "typing": Typing.set(ev.chat_id, ev.user_id, ev.action); break;
       case "disconnected": UI.toast(`Disconnected: ${ev.reason}`, "warning"); break;
       case "logged-in": refreshChats(); break;
     }

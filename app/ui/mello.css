@@ -150,3 +150,8 @@ body.mg-phone .mg-filters { display: none; }
 .mg-sidebar .mg-search { width: auto !important; align-self: stretch; margin: 10px 14px; }
 .mg-filters { gap: 4px; }
 .mg-filters button { padding: 4px 10px; font-size: .8em; }
+
+/* ---- typing indicators ---- */
+.mg-typing { color: var(--mello-purple) !important; font-weight: 600; }
+.mg-chat-sub.mg-typing { color: var(--mello-pink) !important; }
+.mg-typing::before { content: "••• "; letter-spacing: 1px; }

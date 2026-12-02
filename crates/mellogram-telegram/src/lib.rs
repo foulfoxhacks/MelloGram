@@ -44,7 +44,10 @@ fn resend_unavailable_message() -> &'static str {
 }
 
 fn ensure_resend_available(delivery: &CodeDelivery) -> Result<()> {
-    if delivery.next.is_some() {
+    // Like Telegram Desktop's "Didn't get the code?": a code sent to another
+    // Telegram app may still be re-sent by SMS even when Telegram named no
+    // next method; Telegram answers SEND_CODE_UNAVAILABLE if it will not.
+    if delivery.next.is_some() || delivery.via == "app" {
         Ok(())
     } else {
         Err(TgError::Login(resend_unavailable_message().into()))
@@ -178,6 +181,24 @@ pub struct TelegramConfig {
     pub proxy_url: Option<String>,
     /// Shown in Telegram's active-sessions list, e.g. "0.1.0".
     pub app_version: String,
+    /// `future_auth_token`s from earlier sign-ins / sign-outs on this device.
+    /// Sent with `auth.sendCode` (as Telegram's Android app does) so Telegram
+    /// can sign a returning account straight in without a login code.
+    pub logout_tokens: Vec<Vec<u8>>,
+}
+
+/// Telegram accepts at most 20 future-auth tokens per request.
+pub const MAX_LOGOUT_TOKENS: usize = 20;
+
+/// Keep the newest `MAX_LOGOUT_TOKENS`, without duplicates.
+fn remember_token(tokens: &mut Vec<Vec<u8>>, token: Vec<u8>) {
+    if token.is_empty() {
+        return;
+    }
+    tokens.retain(|t| *t != token);
+    tokens.push(token);
+    let extra = tokens.len().saturating_sub(MAX_LOGOUT_TOKENS);
+    tokens.drain(..extra);
 }
 
 /// How this device introduces itself to Telegram: MelloGram, the real OS,
@@ -457,7 +478,40 @@ pub enum TgEvent {
     ChatChanged { chat_id: i64 },
     /// A user's online status changed.
     Presence { user_id: i64, presence: Presence },
+    /// Someone is typing / recording / uploading in a chat (`action` is a
+    /// short kebab-case name; `cancel` clears it). Shown client-side for a few
+    /// seconds, as Telegram Desktop does.
+    Typing { chat_id: i64, user_id: i64, action: &'static str },
     Disconnected { reason: String },
+}
+
+/// Short name for a send action, mirroring Telegram Desktop's send-action types.
+pub fn send_action_name(action: &tl::enums::SendMessageAction) -> &'static str {
+    use tl::enums::SendMessageAction as A;
+    match action {
+        A::SendMessageTypingAction => "typing",
+        A::SendMessageCancelAction => "cancel",
+        A::SendMessageRecordAudioAction => "record-voice",
+        A::SendMessageUploadAudioAction(_) => "upload-voice",
+        A::SendMessageRecordVideoAction => "record-video",
+        A::SendMessageUploadVideoAction(_) => "upload-video",
+        A::SendMessageRecordRoundAction => "record-round",
+        A::SendMessageUploadRoundAction(_) => "upload-round",
+        A::SendMessageUploadPhotoAction(_) => "upload-photo",
+        A::SendMessageUploadDocumentAction(_) => "upload-file",
+        A::SendMessageChooseStickerAction => "choose-sticker",
+        A::SendMessageGeoLocationAction => "choose-location",
+        A::SendMessageChooseContactAction => "choose-contact",
+        A::SendMessageGamePlayAction => "play-game",
+        _ => "other",
+    }
+}
+
+fn peer_user_id(peer: &tl::enums::Peer) -> i64 {
+    match peer {
+        tl::enums::Peer::User(u) => u.user_id,
+        _ => 0, // anonymous admin / channel posting as itself
+    }
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -529,6 +583,8 @@ pub struct Telegram {
     /// live on their own DC; downloading from the home DC relies on a redirect
     /// that left most avatars as initials.
     photo_dcs: std::sync::Mutex<std::collections::HashMap<i64, i32>>,
+    /// Future-auth tokens (see `TelegramConfig::logout_tokens`).
+    logout_tokens: std::sync::Mutex<Vec<Vec<u8>>>,
 }
 
 impl Telegram {
@@ -550,11 +606,17 @@ impl Telegram {
             updates: Mutex::new(Some(updates)),
             self_id: std::sync::atomic::AtomicI64::new(0),
             photo_dcs: std::sync::Mutex::new(std::collections::HashMap::new()),
+            logout_tokens: std::sync::Mutex::new(config.logout_tokens),
         }))
     }
 
     pub fn client(&self) -> &Client {
         &self.client
+    }
+
+    /// Current future-auth tokens, for the app to persist (they are secrets).
+    pub fn logout_tokens(&self) -> Vec<Vec<u8>> {
+        self.logout_tokens.lock().unwrap().clone()
     }
 
     // ---- login -------------------------------------------------------------
@@ -858,7 +920,10 @@ impl Telegram {
                 allow_missed_call: false,
                 allow_firebase: false,
                 unknown_number: false,
-                logout_tokens: None,
+                logout_tokens: {
+                    let tokens = self.logout_tokens.lock().unwrap().clone();
+                    (!tokens.is_empty()).then_some(tokens)
+                },
                 token: None,
                 app_sandbox: None,
             }
@@ -899,6 +964,9 @@ impl Telegram {
     /// otherwise the account is authorized server-side but the session cannot
     /// resolve itself or process updates.
     async fn finish_login(&self, auth: tl::types::auth::Authorization) -> Result<Me> {
+        if let Some(token) = auth.future_auth_token.clone() {
+            remember_token(&mut self.logout_tokens.lock().unwrap(), token);
+        }
         let update_state = self.client.invoke(&tl::functions::updates::GetState {}).await.ok();
         let user = grammers_client::peer::User::from_raw(&self.client, auth.user);
         let id = user.id().bare_id_unchecked();
@@ -934,7 +1002,10 @@ impl Telegram {
     }
 
     pub async fn logout(&self) -> Result<()> {
-        self.client.sign_out().await?;
+        let tl::enums::auth::LoggedOut::Out(out) = self.client.sign_out().await?;
+        if let Some(token) = out.future_auth_token {
+            remember_token(&mut self.logout_tokens.lock().unwrap(), token);
+        }
         Ok(())
     }
 
@@ -1451,6 +1522,18 @@ pub fn membership_from_raw(update: &tl::enums::Update, self_id: i64) -> Option<T
             }))
         }
         tl::enums::Update::UserStatus(u) => Some(TgEvent::Presence { user_id: u.user_id, presence: presence_of(&u.status) }),
+        // Topic typing (top_msg_id) is shown on the chat as a whole.
+        tl::enums::Update::UserTyping(u) => Some(TgEvent::Typing {
+            chat_id: u.user_id, user_id: u.user_id, action: send_action_name(&u.action),
+        }),
+        tl::enums::Update::ChatUserTyping(u) => Some(TgEvent::Typing {
+            chat_id: -u.chat_id, user_id: peer_user_id(&u.from_id), action: send_action_name(&u.action),
+        }),
+        tl::enums::Update::ChannelUserTyping(u) => Some(TgEvent::Typing {
+            chat_id: PeerId::channel_unchecked(u.channel_id).bot_api_dialog_id_unchecked(),
+            user_id: peer_user_id(&u.from_id),
+            action: send_action_name(&u.action),
+        }),
         tl::enums::Update::Channel(u) => Some(TgEvent::ChatChanged {
             chat_id: PeerId::channel_unchecked(u.channel_id).bot_api_dialog_id_unchecked(),
         }),
@@ -1552,6 +1635,34 @@ mod tests {
     }
 
     #[test]
+    fn future_auth_tokens_are_deduplicated_and_capped() {
+        let mut tokens = Vec::new();
+        for i in 0..25u8 { remember_token(&mut tokens, vec![i]); }
+        assert_eq!(tokens.len(), MAX_LOGOUT_TOKENS);
+        assert_eq!(tokens.first(), Some(&vec![5]));
+        remember_token(&mut tokens, vec![10]);
+        assert_eq!(tokens.last(), Some(&vec![10]));
+        assert_eq!(tokens.len(), MAX_LOGOUT_TOKENS);
+        remember_token(&mut tokens, Vec::new());
+        assert_eq!(tokens.len(), MAX_LOGOUT_TOKENS);
+    }
+
+    #[test]
+    fn typing_updates_become_events() {
+        let u = tl::enums::Update::ChannelUserTyping(tl::types::UpdateChannelUserTyping {
+            channel_id: 99, top_msg_id: None,
+            from_id: tl::types::PeerUser { user_id: 5 }.into(),
+            action: tl::enums::SendMessageAction::SendMessageRecordAudioAction,
+        });
+        assert!(matches!(membership_from_raw(&u, 1),
+            Some(TgEvent::Typing { chat_id: -1_000_000_000_099, user_id: 5, action: "record-voice" })));
+        let u = tl::enums::Update::UserTyping(tl::types::UpdateUserTyping {
+            user_id: 7, top_msg_id: None, action: tl::enums::SendMessageAction::SendMessageCancelAction,
+        });
+        assert!(matches!(membership_from_raw(&u, 1), Some(TgEvent::Typing { chat_id: 7, action: "cancel", .. })));
+    }
+
+    #[test]
     fn folders_map_peers_to_chat_ids() {
         let filter = tl::enums::DialogFilter::Filter(tl::types::DialogFilter {
             contacts: true, non_contacts: false, groups: true, broadcasts: false, bots: false,
@@ -1642,15 +1753,15 @@ mod tests {
     }
 
     #[test]
-    fn does_not_offer_resend_when_telegram_has_no_next_delivery_method() {
+    fn app_codes_can_always_ask_for_sms_but_other_methods_need_next_type() {
         let mut sent = sent_code(tl::enums::auth::SentCodeType::App(
             tl::types::auth::SentCodeTypeApp { length: 5 },
         ));
         sent.next_type = None;
-        sent.timeout = None;
-        let delivery = delivery_from(&sent);
-
-        let error = ensure_resend_available(&delivery).unwrap_err();
+        assert!(ensure_resend_available(&delivery_from(&sent)).is_ok());
+        let mut sms = sent_code(tl::enums::auth::SentCodeType::Sms(tl::types::auth::SentCodeTypeSms { length: 5 }));
+        sms.next_type = None;
+        let error = ensure_resend_available(&delivery_from(&sms)).unwrap_err();
         assert_eq!(error.to_string(), resend_unavailable_message());
     }
 }

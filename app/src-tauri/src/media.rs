@@ -264,7 +264,12 @@ mod tests {
     #[test]
     fn file_names_are_sanitised() {
         assert_eq!(safe_file_name("../../etc/passwd"), "passwd");
-        assert_eq!(safe_file_name("C:\\Windows\\evil.exe"), "C__Windows_evil.exe");
+        // `\` is a path separator on Windows (only the last component is kept)
+        // and an ordinary character elsewhere (replaced); either way nothing
+        // can escape the download folder.
+        let win = safe_file_name("C:\\Windows\\evil.exe");
+        assert!(win == "evil.exe" || win == "C__Windows_evil.exe", "{win}");
+        assert!(!win.contains(['\\', '/', ':']));
         assert_eq!(safe_file_name(".bashrc"), "bashrc");
         assert_eq!(safe_file_name(""), "file");
         assert_eq!(safe_file_name("photo 2026 (1).jpg"), "photo 2026 (1).jpg");
