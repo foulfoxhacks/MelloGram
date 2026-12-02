@@ -124,6 +124,8 @@ export async function listChats(client) {
       username: peer.username ?? null,
       members: peer.type === "user" ? null : (peer.membersCount ?? null),
       status: peer.type === "user" ? (peer.status ?? null) : null,
+      // Exact last-seen time when the user shares it ("offline" status).
+      lastSeen: peer.type === "user" && peer.lastOnline instanceof Date ? peer.lastOnline.getTime() : null,
       bot: Boolean(peer.isBot),
       lastText: last ? (last.text || (last.media ? "Attachment" : "")).slice(0, 120) : "",
       lastOutgoing: Boolean(last?.isOutgoing),

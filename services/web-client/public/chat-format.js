@@ -67,12 +67,28 @@ export function chatSubtitle(chat) {
     return Number.isInteger(chat.members) ? `${chat.members.toLocaleString("en-GB")} member${chat.members === 1 ? "" : "s"}` : "Group";
   }
   if (chat.bot) return "bot";
+  if (chat.status === "offline" && chat.lastSeen != null) {
+    const handle = chat.username ? ` · @${chat.username}` : "";
+    return `last seen ${lastSeenText(chat.lastSeen)}${handle}`;
+  }
   const status = {
     online: "online", offline: "last seen recently", recently: "last seen recently",
     within_week: "last seen within a week", within_month: "last seen within a month", long_time_ago: "last seen a long time ago",
   }[chat.status];
   const handle = chat.username ? `@${chat.username}` : "";
   return [status, handle].filter(Boolean).join(" · ") || "Private chat";
+}
+
+/** "today at 14:03", "yesterday at 09:10" or "28 Nov at 14:03", like desktop. */
+export function lastSeenText(value, now = new Date()) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "recently";
+  const clock = messageTime(date);
+  if (date.toDateString() === now.toDateString()) return `today at ${clock}`;
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  if (date.toDateString() === yesterday.toDateString()) return `yesterday at ${clock}`;
+  return `${date.toLocaleDateString("en-GB", { day: "numeric", month: "short" })} at ${clock}`;
 }
 
 /** One-line preview under the chat name: "You: …" for your own last message. */

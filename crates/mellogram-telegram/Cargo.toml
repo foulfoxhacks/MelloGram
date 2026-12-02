@@ -9,6 +9,7 @@ license.workspace = true
 mellogram-core.workspace = true
 grammers-client = { version = "0.12", features = ["proxy"] }
 grammers-mtproto = "0.12"
+grammers-crypto = "0.12"
 grammers-session = "0.12"
 serde.workspace = true
 thiserror.workspace = true

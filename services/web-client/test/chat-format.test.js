@@ -54,3 +54,13 @@ test("desktop-parity helpers: avatar colour, list time, day label, subtitle, pre
   assert.equal(chatPreview({ lastText: "hi\n there", lastOutgoing: true }), "You: hi there");
   assert.equal(chatPreview({ lastText: "" }), "");
 });
+
+test("exact last-seen times are shown when Telegram shares them", async () => {
+  const { chatSubtitle, lastSeenText } = await import("../public/chat-format.js");
+  const now = new Date(2026, 11, 2, 18, 0);
+  assert.equal(lastSeenText(new Date(2026, 11, 2, 14, 3), now), "today at 14:03");
+  assert.equal(lastSeenText(new Date(2026, 11, 1, 9, 10), now), "yesterday at 09:10");
+  assert.equal(lastSeenText(new Date(2026, 10, 28, 14, 3), now), "28 Nov at 14:03");
+  assert.match(chatSubtitle({ kind: "user", status: "offline", lastSeen: Date.now(), username: "ada" }), /^last seen today at \d\d:\d\d · @ada$/);
+  assert.equal(chatSubtitle({ kind: "user", status: "offline", lastSeen: null }), "last seen recently");
+});

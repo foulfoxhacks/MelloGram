@@ -18,7 +18,7 @@ use grammers_client::session::types::{PeerId, PeerInfo, PeerKind, PeerRef, Updat
 use grammers_client::session::Session as _;
 use grammers_client::tl;
 use grammers_client::update::Update;
-use grammers_client::{Client, SignInError};
+use grammers_client::Client;
 use mellogram_core::{IncomingMessage, OutgoingMessage};
 use serde::Serialize;
 use tokio::sync::{mpsc, Mutex};
@@ -524,7 +524,39 @@ enum Pending {
     None,
     Code { phone: String, hash: String, delivery: CodeDelivery },
     Qr { url: String, expires: i64 },
-    Password(grammers_client::client::PasswordToken),
+    /// Telegram's `account.password` (SRP parameters and hint). Kept raw so
+    /// `auth.checkPassword` can be called directly and its authorization,
+    /// including `future_auth_token`, reaches `finish_login`.
+    Password(Box<tl::types::account::Password>),
+}
+
+fn srp_algo(info: &tl::types::account::Password) -> Option<&tl::types::PasswordKdfAlgoSha256Sha256Pbkdf2Hmacsha512iter100000Sha256ModPow> {
+    match info.current_algo.as_ref()? {
+        tl::enums::PasswordKdfAlgo::Sha256Sha256Pbkdf2Hmacsha512iter100000Sha256ModPow(a) => Some(a),
+        tl::enums::PasswordKdfAlgo::Unknown => None,
+    }
+}
+
+fn srp_params_ok(info: &tl::types::account::Password) -> bool {
+    srp_algo(info).is_some_and(|a| grammers_crypto::two_factor_auth::check_p_and_g(&a.p, &a.g))
+}
+
+/// The SRP proof for `auth.checkPassword` (what grammers' `check_password`
+/// computes), or `None` when Telegram sent an algorithm we do not know.
+fn srp_check(info: &tl::types::account::Password, password: &str) -> Option<tl::enums::InputCheckPasswordSrp> {
+    let algo = srp_algo(info)?;
+    if !grammers_crypto::two_factor_auth::check_p_and_g(&algo.p, &algo.g) {
+        return None;
+    }
+    let (m1, g_a) = grammers_crypto::two_factor_auth::calculate_2fa(
+        &algo.salt1, &algo.salt2, &algo.p, &algo.g,
+        info.srp_b.clone()?, info.secure_random.clone(), password,
+    );
+    Some(tl::enums::InputCheckPasswordSrp::Srp(tl::types::InputCheckPasswordSrp {
+        srp_id: info.srp_id?,
+        a: g_a.to_vec(),
+        m1: m1.to_vec(),
+    }))
 }
 
 /// `tg://login?token=<base64url>` as Telegram's apps expect it (no padding).
@@ -632,7 +664,7 @@ impl Telegram {
                 delivery: delivery.clone(),
             },
             Pending::Qr { url, expires } => LoginState::NeedQr { url: url.clone(), expires: *expires },
-            Pending::Password(t) => LoginState::NeedPassword { hint: t.hint().map(str::to_owned) },
+            Pending::Password(p) => LoginState::NeedPassword { hint: p.hint.clone() },
         })
     }
 
@@ -655,7 +687,7 @@ impl Telegram {
                 Pending::Qr { url, expires } if !scanned && *expires > unix_now() + 2 => {
                     return Ok(LoginState::NeedQr { url: url.clone(), expires: *expires });
                 }
-                Pending::Password(t) => return Ok(LoginState::NeedPassword { hint: t.hint().map(str::to_owned) }),
+                Pending::Password(p) => return Ok(LoginState::NeedPassword { hint: p.hint.clone() }),
                 _ => {}
             }
         }
@@ -726,9 +758,8 @@ impl Telegram {
             .await
             .map_err(login_rpc)?
             .into();
-        let token = grammers_client::client::PasswordToken::new(password);
-        let hint = token.hint().map(str::to_owned);
-        *self.pending.lock().await = Pending::Password(token);
+        let hint = password.hint.clone();
+        *self.pending.lock().await = Pending::Password(Box::new(password));
         Ok(LoginState::NeedPassword { hint })
     }
 
@@ -876,9 +907,8 @@ impl Telegram {
                     .await
                     .map_err(login_rpc)?
                     .into();
-                let token = grammers_client::client::PasswordToken::new(password);
-                let hint = token.hint().map(str::to_owned);
-                *pending = Pending::Password(token);
+                let hint = password.hint.clone();
+                *pending = Pending::Password(Box::new(password));
                 Ok(LoginState::NeedPassword { hint })
             }
             Err(e) if e.is("PHONE_CODE_*") => {
@@ -890,19 +920,41 @@ impl Telegram {
 
     pub async fn submit_password(&self, password: &str) -> Result<LoginState> {
         let mut pending = self.pending.lock().await;
-        let Pending::Password(token) = std::mem::replace(&mut *pending, Pending::None) else {
+        let Pending::Password(mut info) = std::mem::replace(&mut *pending, Pending::None) else {
             return Err(TgError::Login("no password was requested".into()));
         };
-        match self.client.check_password(token, password).await {
-            Ok(_) => {
+        // Telegram can send unusable SRP parameters; fetch them again once,
+        // as grammers does.
+        if !srp_params_ok(&info) {
+            info = Box::new(self.client.invoke(&tl::functions::account::GetPassword {}).await.map_err(login_rpc)?.into());
+        }
+        let Some(check) = srp_check(&info, password) else {
+            *pending = Pending::Password(info);
+            return Err(TgError::Login(
+                "Telegram asked for a password check this version cannot perform. Update MelloGram and try again.".into(),
+            ));
+        };
+        match self.client.invoke(&tl::functions::auth::CheckPassword { password: check }).await {
+            Ok(tl::enums::auth::Authorization::Authorization(auth)) => {
                 drop(pending);
-                Ok(LoginState::Ready { me: self.me().await? })
+                Ok(LoginState::Ready { me: self.finish_login(auth).await? })
             }
-            Err(SignInError::InvalidPassword(t)) => {
-                *pending = Pending::Password(t);
+            Ok(tl::enums::auth::Authorization::SignUpRequired(_)) => Err(TgError::Login(
+                "this number has no Telegram account; sign up with an official app first".into(),
+            )),
+            Err(e) if e.is("PASSWORD_HASH_INVALID") => {
+                // SRP parameters are single-use; get fresh ones for the next try.
+                let fresh: tl::types::account::Password = match self.client.invoke(&tl::functions::account::GetPassword {}).await {
+                    Ok(p) => p.into(),
+                    Err(_) => *info,
+                };
+                *pending = Pending::Password(Box::new(fresh));
                 Err(TgError::Login("wrong password".into()))
             }
-            Err(e) => Err(TgError::Login(e.to_string())),
+            Err(e) => {
+                *pending = Pending::Password(info);
+                Err(login_rpc(e))
+            }
         }
     }
 
@@ -1632,6 +1684,26 @@ mod tests {
             next_type: Some(tl::enums::auth::CodeType::Sms),
             timeout: Some(60),
         }
+    }
+
+    #[test]
+    fn password_checks_refuse_unknown_or_incomplete_parameters() {
+        let base = tl::types::account::Password {
+            has_recovery: false, has_secure_values: false, has_password: true,
+            current_algo: Some(tl::enums::PasswordKdfAlgo::Unknown),
+            srp_b: Some(vec![1; 256]), srp_id: Some(1), hint: Some("pet".into()),
+            email_unconfirmed_pattern: None,
+            new_algo: tl::enums::PasswordKdfAlgo::Unknown,
+            new_secure_algo: tl::enums::SecurePasswordKdfAlgo::Unknown,
+            secure_random: vec![2; 256], pending_reset_date: None, login_email_pattern: None,
+        };
+        assert!(srp_check(&base, "secret").is_none(), "unknown KDF");
+        assert!(!srp_params_ok(&base));
+        let mut weak = base.clone();
+        weak.current_algo = Some(tl::types::PasswordKdfAlgoSha256Sha256Pbkdf2Hmacsha512iter100000Sha256ModPow {
+            salt1: vec![1], salt2: vec![2], p: vec![23], g: 5,
+        }.into());
+        assert!(srp_check(&weak, "secret").is_none(), "unsafe prime is rejected before any proof is sent");
     }
 
     #[test]

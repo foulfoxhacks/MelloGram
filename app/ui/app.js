@@ -209,8 +209,10 @@
         else showLogin(next);
       } catch (err) {
         if (loginStep?.key !== "need-qr") return;
+        // Stop here: retrying every 2 s turns a FLOOD_WAIT into a longer one
+        // and repeats permanent errors forever. The QR tab starts it again.
         showLoginError(err);
-        pollQr();
+        $("login-error").textContent += " Press “QR code” to try again.";
       }
     }, 2000);
   }
@@ -461,7 +463,9 @@
     all: () => true,
     unread: (c) => c.unread > 0,
     personal: (c) => c.kind === "user" && !c.bot,
-    groups: (c) => c.kind === "group" || c.kind === "supergroup",
+    // Every non-user, non-channel kind (group, supergroup, community) is a
+    // group, matching Folders.match.
+    groups: (c) => c.kind !== "user" && c.kind !== "channel",
     channels: (c) => c.kind === "channel",
   };
   let chatFilter = "all";

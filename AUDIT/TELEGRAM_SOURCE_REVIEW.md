@@ -31,3 +31,11 @@ Date: 2026-12-02. Sources read: Telegram Desktop (`telegramdesktop/tdesktop`, GP
 ## Verification
 
 Rust: `mellogram-telegram` 11/11 tests (typing mapping, resend rule, token cap/dedupe, folders, QR URL). UI typing indicators preview-tested with injected events (show, group naming, 6 s expiry). Live behaviour against a real account (SMS resend acceptance, code-less re-login after sign-out, real typing updates) is **not yet verified**.
+
+## Branch review fixes (2026-12-02)
+
+- MelloID dashboard: About visibility has its own checkbox (edits no longer publish a hidden section); a failed profile load stops instead of showing defaults that would overwrite the hosted profile; the Links editor edits title/address in place and keeps ids, position, enabled state and items of imported widgets.
+- QR login stops polling on an error instead of retrying every 2 s.
+- Two-step passwords: `auth.checkPassword` is called directly (SRP via `grammers-crypto`), so the authorization and its `future_auth_token` reach `finish_login`; SRP parameters are refreshed after a wrong password.
+- Groups filters (desktop and phone) include every non-user, non-channel kind; phone "Personal" excludes bots like desktop.
+- Web: avatar queue cannot stall on a stale bundle; exact last-seen times shown ("today at 14:03").
