@@ -100,3 +100,10 @@ The Rust library for `aarch64-linux-android` compiles with the QR-login changes 
 - **Filters:** All / Unread / Personal / Groups / Channels chips on the desktop layout (phone keeps its own tabs); web gets All / Unread / Personal / Groups.
 - **Web profile photos:** lazily downloaded small photos via mtcute (`downloadAvatar`, 256 KiB cap, JPEG blob, 3 at a time); CSP `img-src` now allows `blob:`.
 - Tests: Telegram crate 8/8, web 44/44. Preview-verified with mock data.
+
+## Follow-up 4 — Telegram chat folders (2026-12-02)
+
+- `Telegram::chat_folders` (`messages.getDialogFilters`) → `ChatFolder` with include / exclude / pinned peers as Bot-API chat ids and the type rules; `chat_folders` Tauri command. `ChatSummary` gains `contact` and `muted` for those rules. Unit test covers peer-id mapping.
+- Desktop: one chip per folder after the built-in filters; Telegram's rules (listed/pinned always in, excluded always out, then type flags, then muted/read exclusions); pinned chats first.
+- Android/phone layout: folders appear as extra tabs using the same rules (`window.MelloGram.Folders`); rows are hidden rather than reordered, so folder pins do not move to the top there yet.
+- Verified with mock data on desktop and phone layouts; not yet against a real account.

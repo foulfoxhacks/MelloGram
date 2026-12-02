@@ -247,6 +247,12 @@ pub async fn resend_code(state: S<'_>) -> R<LoginState> {
     after_login(&state, login.map_err(err)?).await
 }
 
+/// Your Telegram chat folders, for the folder chips above the chat list.
+#[tauri::command]
+pub async fn chat_folders(state: S<'_>) -> R<Vec<mellogram_telegram::ChatFolder>> {
+    state.telegram().await?.chat_folders().await.map_err(err)
+}
+
 /// Start or poll a QR-code login. The UI calls this every couple of seconds
 /// while the QR is visible; it answers `need-qr` until the code is scanned.
 #[tauri::command]

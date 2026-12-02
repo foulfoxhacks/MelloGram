@@ -110,6 +110,7 @@ pub fn run() {
             commands::request_code,
             commands::resend_code,
             commands::qr_login,
+            commands::chat_folders,
             commands::cancel_qr,
             commands::cancel_code,
             commands::submit_code,
