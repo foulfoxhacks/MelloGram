@@ -39,8 +39,8 @@
   const filters = [
     ["all", "All", () => true],
     ["unread", "Unread", (el) => !!el.querySelector(".mg-unread")],
-    ["personal", "Personal", (el) => kindOf(el) === "user"],
-    ["groups", "Groups", (el) => ["group", "supergroup"].includes(kindOf(el))],
+    ["personal", "Personal", (el) => kindOf(el) === "user" && !chatsById.get(el.dataset.chatId)?.bot],
+    ["groups", "Groups", (el) => { const k = kindOf(el); return Boolean(k) && k !== "user" && k !== "channel"; }],
     ["channels", "Channels", (el) => kindOf(el) === "channel"],
   ];
   let filter = "all";

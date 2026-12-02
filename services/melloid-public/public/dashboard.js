@@ -93,6 +93,7 @@ function fillForm() {
   f.slug.value = profile.slug || "";
   f.headline.value = profile.headline || "";
   f.about.value = aboutSection().body || "";
+  f.about_visible.checked = aboutSection().visible !== false;
   for (const name of ["profile_theme", "avatar_frame", "profile_effect"]) {
     ensureOption(f[name], profile[name]);
     f[name].value = profile[name];
@@ -110,26 +111,35 @@ function readForm() {
   profile.slug = f.slug.value.trim().toLowerCase();
   profile.headline = f.headline.value;
   aboutSection().body = f.about.value;
-  aboutSection().visible = Boolean(f.about.value.trim());
+  // Its own checkbox: an imported private section must never turn public
+  // just because the user edited something else.
+  aboutSection().visible = f.about_visible.checked;
   profile.profile_theme = f.profile_theme.value;
   profile.avatar_frame = f.avatar_frame.value;
   profile.profile_effect = f.profile_effect.value;
   profile.avatar_url = f.avatar_url.value.trim() || null;
   profile.banner_url = f.banner_url.value.trim() || null;
   profile.visibility = form.querySelector('input[name="visibility"]:checked')?.value || "public";
-  // Links: rebuild the custom_link widgets from the rows, keep every other widget.
+  // Links: each row edits only the title and address of the widget it came
+  // from (ids, position, enabled, items and other config are kept); rows added
+  // here become new enabled custom_link widgets.
   const others = (profile.widgets || []).filter((w) => w.kind !== "custom_link");
-  const links = [...byId("links").querySelectorAll(".dash-link")].map((row) => ({
-    title: row.querySelector("[data-field=title]").value.trim(),
-    url: row.querySelector("[data-field=url]").value.trim(),
-  })).filter((l) => l.title || l.url);
-  profile.widgets = [
-    ...others,
-    ...links.map((l, i) => ({
-      id: `link-${i}`, kind: "custom_link", title: l.title || "Link", enabled: true,
-      position: others.length + i, config: { url: l.url },
-    })),
-  ];
+  let nextPosition = Math.max(-1, ...(profile.widgets || []).map((w) => Number(w.position) || 0)) + 1;
+  const links = [];
+  for (const row of byId("links").querySelectorAll(".dash-link")) {
+    const title = row.querySelector("[data-field=title]").value.trim();
+    const url = row.querySelector("[data-field=url]").value.trim();
+    const original = row.linkWidget;
+    if (!original && !title && !url) continue;
+    const widget = original
+      ? { ...original, config: { ...(original.config || {}) } }
+      : { id: `link-${crypto.randomUUID()}`, kind: "custom_link", enabled: true, position: nextPosition++, config: {} };
+    widget.title = title || original?.title || "Link";
+    if (url) widget.config.url = url;
+    else delete widget.config.url;
+    links.push(widget);
+  }
+  profile.widgets = [...others, ...links];
 }
 
 function renderSwatches() {
@@ -155,7 +165,7 @@ function renderSwatches() {
 
 function renderLinks() {
   const box = byId("links");
-  box.replaceChildren(...linkWidgets().map((w) => linkRow(w.title, w.config?.url || "")));
+  box.replaceChildren(...linkWidgets().map((w) => Object.assign(linkRow(w.title, w.config?.url || ""), { linkWidget: w })));
   updateLinksUi();
 }
 
@@ -185,8 +195,14 @@ function problems() {
   for (const [field, label] of [["avatar_url", "Avatar"], ["banner_url", "Banner"]]) {
     if (profile[field] && !window.MelloIDCard.safeUrl(profile[field])) out.push(`${label} URL must start with https:// or http://.`);
   }
-  for (const w of linkWidgets()) {
-    if (!window.MelloIDCard.safeUrl(w.config.url)) out.push(`The link “${w.title}” needs a full https:// address.`);
+  for (const row of byId("links").querySelectorAll(".dash-link")) {
+    const title = row.querySelector("[data-field=title]").value.trim();
+    const url = row.querySelector("[data-field=url]").value.trim();
+    // A widget imported without an address (e.g. a list) is valid as it is;
+    // a link added here needs one, and any address given must be a web URL.
+    if (url ? !window.MelloIDCard.safeUrl(url) : (!row.linkWidget && title)) {
+      out.push(`The link “${title || "Link"}” needs a full https:// address.`);
+    }
   }
   return out;
 }
@@ -370,7 +386,16 @@ async function load() {
     return;
   }
   showIdentity(me);
-  const hosted = await request("/api/v1/me/profile").catch(() => ({ profile: null }));
+  let hosted;
+  try {
+    hosted = await request("/api/v1/me/profile");
+  } catch (error) {
+    // Never fall back to a blank profile here: publishing it would replace
+    // the real one. Ask for a reload instead.
+    byId("loading").hidden = false;
+    byId("loading").textContent = `Your hosted profile could not be loaded (${error.message}). Reload the page to try again; nothing was changed.`;
+    return;
+  }
   if (hosted.profile) {
     profile = hosted.profile;
     published = { public_url: hosted.public_url, updated_at: hosted.updated_at, visibility: hosted.profile.visibility };

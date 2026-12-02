@@ -88,6 +88,8 @@
 .dash-prefix:focus-within { border-color: #8c6cf7; box-shadow: 0 0 0 3px rgba(140, 108, 247, .2); }
 
 .button.small { padding: 6px 12px; font-size: 13px; border-radius: 9px; }
+.dash-card label.dash-check { display: flex; align-items: center; gap: 8px; font-weight: 500; }
+.dash-check input { accent-color: #8c6cf7; width: 16px; height: 16px; }
 
 /* accent swatches */
 .dash-swatches { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }

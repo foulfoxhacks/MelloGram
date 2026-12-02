@@ -52,6 +52,9 @@ impl MessageCache {
     }
 }
 
+/// Secret-store name for Telegram future-auth tokens.
+const LOGOUT_TOKENS_SECRET: &str = "telegram-future-auth";
+
 /// Payload of the `mg://event` channel the UI listens on.
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "type", rename_all = "kebab-case")]
@@ -66,6 +69,8 @@ pub enum UiEvent {
     Membership { event: mellogram_core::relationships::MembershipEvent, alerts: Vec<String> },
     /// A user's online status changed.
     Presence { user_id: i64, presence: mellogram_telegram::Presence },
+    /// Someone is typing (or recording, uploading…) in a chat.
+    Typing { chat_id: i64, user_id: i64, action: &'static str },
     /// Nothing for the UI (internal bookkeeping only).
     Quiet,
 }
@@ -252,6 +257,29 @@ impl AppState {
         self.tg.lock().await.is_some() && !self.connection_stale.load(Ordering::Relaxed)
     }
 
+    /// Telegram future-auth tokens, sealed in the secret store (each one lets
+    /// a returning account skip the login code on this device).
+    pub fn load_logout_tokens(&self) -> Vec<Vec<u8>> {
+        use base64::Engine as _;
+        let Some(raw) = self.secrets.get(LOGOUT_TOKENS_SECRET) else { return Vec::new() };
+        raw.lines()
+            .filter_map(|l| base64::engine::general_purpose::STANDARD.decode(l.trim()).ok())
+            .filter(|t| !t.is_empty())
+            .take(mellogram_telegram::MAX_LOGOUT_TOKENS)
+            .collect()
+    }
+
+    pub fn save_logout_tokens(&self, tokens: &[Vec<u8>]) {
+        use base64::Engine as _;
+        if tokens.is_empty() {
+            return;
+        }
+        let joined = tokens.iter().map(|t| base64::engine::general_purpose::STANDARD.encode(t)).collect::<Vec<_>>().join("\n");
+        if let Err(e) = self.secrets.set(LOGOUT_TOKENS_SECRET, &joined) {
+            tracing::warn!("could not store Telegram future-auth tokens: {e}");
+        }
+    }
+
     /// Caller must hold `connect_lock`.
     async fn connect_configured_locked(self: &Arc<Self>) -> Result<(), String> {
         // Normalised again here so a credential cleared at runtime still falls
@@ -284,6 +312,7 @@ impl AppState {
             obfuscated: net.obfuscated_transport,
             proxy_url,
             app_version: env!("CARGO_PKG_VERSION").into(),
+            logout_tokens: self.load_logout_tokens(),
         })
             .await
             .map_err(|e| e.to_string())?;
@@ -541,6 +570,7 @@ impl AppState {
             }
             TgEvent::ChatChanged { .. } => UiEvent::Quiet,
             TgEvent::Presence { user_id, presence } => UiEvent::Presence { user_id, presence },
+            TgEvent::Typing { chat_id, user_id, action } => UiEvent::Typing { chat_id, user_id, action },
         }
     }
 

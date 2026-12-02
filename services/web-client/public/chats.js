@@ -54,7 +54,10 @@ export function openChats(client, sdk, user, onExit) {
     while (photoRunning < 3 && photoQueue.length) {
       const { chat, resolve } = photoQueue.shift();
       photoRunning++;
-      sdk.downloadAvatar?.(client, chat.photo, signal)
+      // A stale cached bundle may lack downloadAvatar; resolve null rather
+      // than leaving this slot (and the queue) stuck.
+      Promise.resolve()
+        .then(() => (typeof sdk.downloadAvatar === "function" ? sdk.downloadAvatar(client, chat.photo, signal) : null))
         .then((blob) => (blob && !signal.aborted ? URL.createObjectURL(blob) : null))
         .catch(() => null)
         .then((url) => { photoRunning--; resolve(url); pumpPhotos(); });

@@ -193,6 +193,9 @@ pub fn save_melloid_profile(state: S<'_>, mut profile: MelloProfile) -> R<MelloP
 
 async fn after_login(state: &Arc<AppState>, login: LoginState) -> R<LoginState> {
     if matches!(login, LoginState::Ready { .. }) {
+        if let Some(tg) = state.tg.lock().await.clone() {
+            state.save_logout_tokens(&tg.logout_tokens());
+        }
         state.start_updates().await?;
         let _ = state.app.emit("mg://event", UiEvent::LoggedIn);
     }
@@ -292,7 +295,11 @@ pub async fn submit_password(state: S<'_>, password: String) -> R<LoginState> {
 
 #[tauri::command]
 pub async fn logout(state: S<'_>) -> R<()> {
-    state.telegram().await?.logout().await.map_err(err)?;
+    let tg = state.telegram().await?;
+    tg.logout().await.map_err(err)?;
+    // Keep the token Telegram returns on sign-out: the next sign-in on this
+    // device can then skip the login code, as in Telegram's Android app.
+    state.save_logout_tokens(&tg.logout_tokens());
     *state.tg.lock().await = None;
     // The loop belongs to the client that just signed out; leave it running and
     // it would keep delivering events for a session that no longer exists.
