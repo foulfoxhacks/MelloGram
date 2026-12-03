@@ -342,7 +342,7 @@ pub async fn get_diagnostics(state: S<'_>) -> R<Value> {
         .map(|p| {
             json!({
                 "id": p.manifest.id, "name": p.manifest.name, "calls": p.stats.calls,
-                "avg_us": if p.stats.calls > 0 { p.stats.total_us / p.stats.calls } else { 0 },
+                "avg_us": p.stats.total_us.checked_div(p.stats.calls).unwrap_or(0),
                 "max_us": p.stats.max_us, "start_us": p.stats.start_us, "errors": p.errors.len(),
             })
         })

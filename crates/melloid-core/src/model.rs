@@ -269,7 +269,7 @@ impl MelloProfile {
                 let Some(items) = items.as_array() else {
                     return Err("widget items must be a list".into());
                 };
-                if items.len() > 20 || items.iter().any(|item| item.as_str().map_or(true, |text| text.chars().count() > 120)) {
+                if items.len() > 20 || items.iter().any(|item| item.as_str().is_none_or(|text| text.chars().count() > 120)) {
                     return Err("widgets support up to 20 text items of 120 characters each".into());
                 }
             }
@@ -304,8 +304,7 @@ mod tests {
     }
     #[test]
     fn rejects_invalid_slug_and_oversized_bio() {
-        let mut p = MelloProfile::default();
-        p.slug = "../private".into();
+        let mut p = MelloProfile { slug: "../private".into(), ..Default::default() };
         assert!(p.validate().is_err());
         p.slug = "valid-profile".into();
         p.bio_sections[0].body = "x".repeat(2001);
@@ -313,8 +312,7 @@ mod tests {
     }
     #[test]
     fn profile_appearance_uses_only_known_presets() {
-        let mut p = MelloProfile::default();
-        p.profile_theme = "url-javascript".into();
+        let mut p = MelloProfile { profile_theme: "url-javascript".into(), ..Default::default() };
         assert!(p.validate().is_err());
         p.profile_theme = "ocean".into();
         p.avatar_frame = "neon".into();

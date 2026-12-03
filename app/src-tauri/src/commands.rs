@@ -387,6 +387,8 @@ pub fn validate_schedule(at: i64, now: i64) -> Result<i64, String> {
 
 #[derive(Debug, Serialize)]
 #[serde(tag = "status", rename_all = "kebab-case")]
+// Returned once per send and serialized immediately; boxing Sent saves nothing.
+#[allow(clippy::large_enum_variant)]
 pub enum SendOutcome {
     Sent(SendResult),
     /// A plugin consumed or cancelled the message.

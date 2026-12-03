@@ -73,9 +73,9 @@ pub fn parse(input: &str) -> (String, Vec<TextEntity>) {
     while i < input.len() {
         let rest = &input[i..];
         // ```pre``` blocks: contents are literal.
-        if rest.starts_with("```") {
-            if let Some(end) = rest[3..].find("```") {
-                let body = &rest[3..3 + end];
+        if let Some(after) = rest.strip_prefix("```") {
+            if let Some(end) = after.find("```") {
+                let body = &after[..end];
                 let (lang, code) = match body.split_once('\n') {
                     Some((l, c)) if !l.is_empty() && l.len() <= 32 && l.bytes().all(|b| b.is_ascii_alphanumeric() || b"+#-_.".contains(&b)) => (Some(l.to_owned()), c),
                     _ => (None, body.strip_prefix('\n').unwrap_or(body)),
@@ -180,6 +180,31 @@ mod tests {
         assert_eq!(t, "see docs ok");
         assert_eq!(e[0].extra.as_deref(), Some("https://example.com/a"));
         assert_eq!(parse("[x](javascript:alert(1))").1, vec![]);
+    }
+
+    #[test]
+    fn never_panics_and_entities_stay_in_bounds() {
+        // Deterministic pseudo-random strings built from marker fragments,
+        // multi-byte characters and plain text.
+        const PIECES: &[&str] = &["**", "__", "~~", "||", "`", "```", "[", "](", ")", "https://x.io", "\n", "🦀", "é", "a", " ", "_", "*", "javascript:", "rust\n", "中"];
+        let mut seed: u64 = 0x9E37_79B9_7F4A_7C15;
+        for _ in 0..20_000 {
+            let mut s = String::new();
+            for _ in 0..(seed % 24) {
+                seed ^= seed << 13;
+                seed ^= seed >> 7;
+                seed ^= seed << 17;
+                s.push_str(PIECES[(seed % PIECES.len() as u64) as usize]);
+            }
+            let (text, ents) = parse(&s);
+            let len = text.encode_utf16().count() as u32;
+            for e in &ents {
+                assert!(e.length > 0 && e.offset + e.length <= len, "{s:?} -> {e:?}");
+                if e.kind == EntityKind::TextUrl {
+                    assert!(safe_link(e.extra.as_deref().unwrap_or("")));
+                }
+            }
+        }
     }
 
     #[test]

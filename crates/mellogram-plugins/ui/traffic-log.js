@@ -25,7 +25,7 @@ function open() {
   const wrap = document.createElement("div");
   wrap.className = "mg-traffic-wrap";
   wrap.append(table);
-  const close = MG.ui.modal("Traffic log", [bar, totals, wrap, note]);
+  const close = MG.modal("Traffic log", [bar, totals, wrap, note]);
 
   async function refresh() {
     if (!wrap.isConnected) { clearInterval(timer); return; }

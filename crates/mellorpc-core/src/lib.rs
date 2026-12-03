@@ -15,6 +15,8 @@ pub const MAX_LEASE_SECONDS: u32 = 300;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
+// One short-lived request per local RPC call; boxing SetActivity saves nothing.
+#[allow(clippy::large_enum_variant)]
 pub enum MelloRpcRequest {
     Hello { protocol_version: u16, client_id: String, client_name: Option<String> },
     SetActivity { client_id: String, activity: PresenceActivity, lease_seconds: u32 },

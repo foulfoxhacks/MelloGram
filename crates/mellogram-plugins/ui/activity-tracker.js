@@ -26,7 +26,7 @@ const tick = setInterval(async () => {
   }
 }, 15e3);
 
-const dur = (s) => (s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min` : `${Math.round(s / 60)} min`);
+const dur = (s) => (s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min` : s >= 60 ? `${Math.round(s / 60)} min` : s > 0 ? "under a minute" : "none yet");
 const btn = MG.header.addButton({ id: "activity-tracker", label: "⏱", title: "Activity", onClick: open });
 
 async function open() {
@@ -36,7 +36,7 @@ async function open() {
   const t = data.days[today()] || { total: 0, chats: {} };
   const p = (text, cls = "") => { const el = document.createElement("p"); el.textContent = text; if (cls) el.className = cls; return el; };
   box.append(p(`Today: ${dur(t.total)} · last 7 days: ${dur(week)}`));
-  const top = Object.entries(t.chats).sort(([, a], [, b]) => b - a).slice(0, 8);
+  const top = Object.entries(t.chats).filter(([, s]) => s >= 60).sort(([, a], [, b]) => b - a).slice(0, 8);
   if (top.length) {
     const ul = document.createElement("ul");
     for (const [name, s] of top) { const li = document.createElement("li"); li.textContent = `${name} — ${dur(s)}`; ul.append(li); }
@@ -51,7 +51,7 @@ async function open() {
   remove.onclick = async () => { await MG.invoke("wakatime_set_key", { key: null }); MG.toast("WakaTime key removed", "info"); };
   const bar = document.createElement("div"); bar.className = "mg-toolbar"; bar.append(key, save, remove);
   box.append(p("WakaTime (optional): turn on “Send WakaTime heartbeats” in this plugin's settings and save your API key from wakatime.com/settings/api-key.", "mg-hint"), bar);
-  MG.ui.modal("Activity", box);
+  MG.modal("Activity", box);
 }
 
 return () => { clearInterval(tick); btn.remove(); for (const ev of ["keydown", "pointerdown", "wheel"]) removeEventListener(ev, onInput); };

@@ -923,7 +923,9 @@
     $("reply-bar").hidden = true;
     state.attachments = [];
     renderAttachments();
-    if (result.status === "cancelled") {
+    if (!result) {
+      UI.toast("The message may not have been sent — check the chat before retrying.", "error");
+    } else if (result.status === "cancelled") {
       if (result.reason) UI.toast(result.reason, "info");
     } else if (result.status === "scheduled") {
       UI.toast(`Scheduled for ${new Date(result.at * 1000).toLocaleString()}`, "success");
