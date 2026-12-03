@@ -68,10 +68,12 @@ mod padding;
 mod ratchet;
 mod safety;
 mod session;
+mod stream;
 mod wire;
 
 pub use at_rest::{open as open_at_rest, seal as seal_at_rest, DeviceKey, SEALED_FORMAT_VERSION};
 pub use error::{Error, Result};
+pub use stream::{SealedStream, STREAM_CHUNK, STREAM_HEADER_LEN};
 pub use group::{
     is_group_message, is_sender_key, GroupReceiver, SenderKey, GROUP_MESSAGE_PREFIX,
     MAX_GROUP_SKIPPED_KEYS, MAX_GROUP_SKIP, SENDER_KEY_ID_LEN, SENDER_KEY_PREFIX,

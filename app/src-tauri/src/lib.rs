@@ -11,6 +11,7 @@ mod uploads;
 mod commands;
 mod e2e;
 mod media;
+mod media_vault;
 mod network;
 mod parity;
 mod extras;
@@ -38,11 +39,16 @@ pub fn run() {
         Some(vec!["--minimized"]),
     ));
     builder
+        .register_asynchronous_uri_scheme_protocol(media_vault::SCHEME, |ctx, request, responder| {
+            let app = ctx.app_handle().clone();
+            tauri::async_runtime::spawn_blocking(move || responder.respond(media_vault::respond(&app, &request)));
+        })
         .setup(|app| {
             let dir = app.path().app_config_dir()?;
             let state = Arc::new(state::AppState::open(app.handle().clone(), dir)?);
             app.manage(Arc::clone(&state));
             uploads::clean_stale(app.handle());
+            media_vault::purge_plaintext(app.handle());
             // Clear any presence left by an interrupted previous session.
             state.publish_presence();
             let rpc = state.store.lock().unwrap().settings.rpc.clone();

@@ -23,7 +23,7 @@ impl Secrets {
         Self { dir: config_dir.join("secrets") }
     }
 
-    fn device_key(&self) -> Result<DeviceKey, String> {
+    pub(crate) fn device_key(&self) -> Result<DeviceKey, String> {
         let path = self.dir.join("device.key");
         if let Ok(bytes) = std::fs::read(&path) {
             return DeviceKey::from_bytes(&bytes).map_err(|_| "the secrets key file is damaged".to_string());
