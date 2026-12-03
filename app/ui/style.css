@@ -686,3 +686,18 @@ body:not(.mg-show-archived) .mg-chat-item.mg-archived { display: none; }
 .mg-chat-item.mg-muted-chat .mg-chat-name::after { content: " 🔕"; font-size: .8em; opacity: .7; }
 .mg-device.mg-current { border-left: 3px solid var(--mg-success); }
 .mg-toolbar.mg-wrap { flex-wrap: wrap; }
+.mg-translation { margin-top: 6px; padding: 6px 8px; border-left: 3px solid var(--mg-accent); border-radius: 6px; background: color-mix(in srgb, var(--mg-bg) 35%, transparent); }
+.mg-translation small { display: flex; gap: 8px; align-items: center; color: var(--mg-muted); font-size: .75em; }
+.mg-link-btn { border: 0; background: none; color: var(--mg-accent); font: inherit; cursor: pointer; padding: 0; }
+
+/* Code highlighting (Prism tokens) in MelloGram's palette. */
+.mg-pre code[class*="language-"] { color: var(--mg-text); }
+.mg-pre .token.comment, .mg-pre .token.prolog, .mg-pre .token.doctype { color: var(--mg-muted); font-style: italic; }
+.mg-pre .token.keyword, .mg-pre .token.atrule, .mg-pre .token.important { color: #c39bff; }
+.mg-pre .token.string, .mg-pre .token.char, .mg-pre .token.template-string, .mg-pre .token.attr-value { color: #7fd8b4; }
+.mg-pre .token.number, .mg-pre .token.boolean, .mg-pre .token.constant { color: #f2b84b; }
+.mg-pre .token.function, .mg-pre .token.class-name, .mg-pre .token.builtin { color: #79baff; }
+.mg-pre .token.operator, .mg-pre .token.punctuation { color: color-mix(in srgb, var(--mg-text) 70%, transparent); }
+.mg-pre .token.tag, .mg-pre .token.selector, .mg-pre .token.property { color: #ff8fab; }
+.mg-pre .token.inserted { color: var(--mg-success); } .mg-pre .token.deleted { color: var(--mg-danger); }
+.mg-pre[data-lang]:not([data-lang=""])::before { content: attr(data-lang); display: block; font-size: .72em; color: var(--mg-muted); margin-bottom: 4px; text-transform: lowercase; }

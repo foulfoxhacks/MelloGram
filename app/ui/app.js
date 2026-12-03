@@ -719,8 +719,10 @@
     const parts = text.split(/(```[\s\S]*?```)/g);
     for (const part of parts) {
       if (part.startsWith("```") && part.endsWith("```") && part.length >= 6) {
-        const body = part.slice(3, -3).replace(/^[\w+-]*\n/, "");
-        frag.append(h("pre", {}, h("code", { text: body })));
+        const lang = (/^([\w+#-]+)\n/.exec(part.slice(3)) || [])[1] || "";
+        const body = part.slice(3, -3).replace(/^[\w+#-]*\n/, "");
+        const hl = window.MelloGram.highlightCode;
+        frag.append(h("pre", { class: "mg-pre" }, hl ? hl(document.createTextNode(body), lang) : h("code", { text: body })));
         continue;
       }
       for (const seg of part.split(/(`[^`\n]+`)/g)) {

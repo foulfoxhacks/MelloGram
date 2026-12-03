@@ -256,6 +256,23 @@ impl Telegram {
         Ok(out)
     }
 
+    /// Translates one message with Telegram's own translator (as Telegram
+    /// Desktop's lib_translate does). `to_lang` is an ISO 639-1 code.
+    pub async fn translate(&self, chat_id: i64, message_id: i32, to_lang: &str) -> Result<(String, Vec<TextEntity>)> {
+        if !valid_lang(to_lang) {
+            return Err(TgError::Login("invalid language code".into()));
+        }
+        let peer = self.peer_ref(chat_id).await?;
+        let tl::enums::messages::TranslatedText::TranslateResult(r) = self
+            .client
+            .invoke(&tl::functions::messages::TranslateText { peer: Some(peer.into()), id: Some(vec![message_id]), text: None, to_lang: to_lang.to_owned(), tone: None })
+            .await?;
+        let Some(tl::enums::TextWithEntities::Entities(t)) = r.result.into_iter().next() else {
+            return Err(TgError::Login("Telegram returned no translation".into()));
+        };
+        Ok((t.text, entities_from_tl(&t.entities)))
+    }
+
     /// Signs one other device out. The current session cannot be ended here.
     pub async fn terminate_session(&self, hash: i64) -> Result<()> {
         if hash == 0 {
@@ -266,9 +283,24 @@ impl Telegram {
     }
 }
 
+/// ISO 639-1 (optionally with a region/script suffix such as `pt-br`, `zh-hant`).
+pub fn valid_lang(code: &str) -> bool {
+    let mut parts = code.split('-');
+    let base = parts.next().unwrap_or("");
+    base.len() == 2 && base.bytes().all(|b| b.is_ascii_lowercase())
+        && parts.all(|p| (2..=4).contains(&p.len()) && p.bytes().all(|b| b.is_ascii_alphanumeric()))
+        && code.len() <= 8
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn language_codes() {
+        assert!(valid_lang("en") && valid_lang("pt-br") && valid_lang("zh-hant"));
+        assert!(!valid_lang("english") && !valid_lang("EN") && !valid_lang("e") && !valid_lang("en-"));
+    }
 
     #[test]
     fn entity_round_trip() {

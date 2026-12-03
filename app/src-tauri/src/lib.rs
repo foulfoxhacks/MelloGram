@@ -105,6 +105,7 @@ pub fn run() {
             parity::archive_chat,
             parity::list_sessions,
             parity::terminate_session,
+            parity::translate_message,
             uploads::begin_upload,
             uploads::upload_chunk,
             uploads::finish_upload,
