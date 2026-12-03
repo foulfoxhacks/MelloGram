@@ -51,17 +51,15 @@ jobs:
       - uses: actions/checkout@v4
       - name: Validate frontend JavaScript
         run: |
-          node --check app/ui/profile.js
-          node --check app/ui/app.js
-          node --check app/ui/settings.js
-          node --check app/ui/extras.js
-          node --check app/ui/studio.js
-          node --check app/ui/wallpapers.js
-          node --check app/ui/mg.js
-          node --check app/ui/e2e.js
-          node --check app/ui/info.js
-          node --check app/ui/media.js
-          node --check docs/examples/mellorpc-node-example.js
+          set -e
+          for f in app/ui/*.js docs/examples/mellorpc-node-example.js; do node --check "$f"; done
+          # Plugin UI scripts run as async function bodies (top-level await/return).
+          for f in crates/mellogram-plugins/ui/*.js; do
+            node -e 'new (Object.getPrototypeOf(async function(){}).constructor)("MG", require("fs").readFileSync(process.argv[1], "utf8"))' "$f" \
+              || { echo "::error file=$f::syntax error"; exit 1; }
+          done
+      - name: Plugin scripts only use the plugin API
+        run: node scripts/check-plugin-api.mjs
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
@@ -108,6 +106,12 @@ jobs:
           workspaces: .
       - name: Install Tauri CLI
         run: cargo install tauri-cli --version "^2" --locked
+
+      # The app crate needs WebKitGTK to link, so its unit tests (secret store,
+      # traffic log, proxy password handling, schedules…) run here.
+      - name: App unit tests
+        if: runner.os == 'Linux'
+        run: cargo test -p mellogram
 
       # ---- Linux: .deb, .rpm, AppImage --------------------------------------
       - name: Build Linux packages

@@ -44,13 +44,13 @@ function open() {
   hint.textContent = "Telegram delivers it at that time, even if MelloGram is closed. Scheduled messages show up in the chat once they are sent.";
   const body = document.createElement("div");
   body.append(presets, input, hint, ok);
-  const close = MG.ui.modal("Send later", body);
+  const close = MG.modal("Send later", body);
   ok.onclick = () => {
     const at = Math.floor(new Date(input.value).getTime() / 1000);
-    if (!Number.isFinite(at) || at < Date.now() / 1000 + 10) { MG.ui.toast("Pick a time in the future.", "error"); return; }
+    if (!Number.isFinite(at) || at < Date.now() / 1000 + 10) { MG.toast("Pick a time in the future.", "error"); return; }
     arm(at);
     close();
-    MG.composer.focus?.();
+    document.getElementById("composer")?.focus();
   };
 }
 

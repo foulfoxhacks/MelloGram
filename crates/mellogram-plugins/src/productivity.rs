@@ -110,7 +110,7 @@ fn luhn_card(text: &str) -> bool {
             .enumerate()
             .map(|(i, &d)| if i % 2 == 1 { let x = d * 2; if x > 9 { x - 9 } else { x } } else { d })
             .sum();
-        sum % 10 == 0
+        sum.is_multiple_of(10)
     })
 }
 
@@ -334,10 +334,8 @@ impl Plugin for PrivacyMode {
     fn css(&self, ctx: &PluginContext) -> Option<String> {
         let px = ctx.number("blur_px").clamp(2.0, 20.0);
         let blur = format!("filter: blur({px}px); transition: filter .15s;");
-        let mut css = format!(
-            "body.mg-privacy-screen .mg-app {{ filter: blur(14px) grayscale(.4); }}\n\
-             body.mg-panic .mg-app {{ filter: blur(20px); }}\n"
-        );
+        let mut css = "body.mg-privacy-screen .mg-app { filter: blur(14px) grayscale(.4); }\n\
+             body.mg-panic .mg-app { filter: blur(20px); }\n".to_string();
         let mut rule = |on: bool, sel: &str, hover: &str| {
             if on {
                 css.push_str(&format!("{sel} {{ {blur} }}\n{hover} {{ filter: none; }}\n"));

@@ -232,7 +232,7 @@
         if (q.length < 2) { results.replaceChildren(); return; }
         results.replaceChildren(h("p", { class: "mg-hint", text: "Searching…" }));
         try {
-          const found = await Bridge.invoke("search_chat", { chatId: chat.id, query: q, limit: 50 });
+          const found = (await Bridge.invoke("search_chat", { chatId: chat.id, query: q, limit: 50 })) || [];
           results.replaceChildren(...(found.length ? found.map((m) => h("button", {
             class: "mg-search-hit",
             onclick: () => {

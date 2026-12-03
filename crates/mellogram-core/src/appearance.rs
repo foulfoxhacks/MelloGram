@@ -351,8 +351,10 @@ mod tests {
 
     #[test]
     fn gradients_and_per_chat() {
-        let mut a = Appearance::default();
-        a.outgoing_fill = Fill { enabled: true, from: "#8b7cf6".into(), to: "#ff8fab".into(), angle: 135 };
+        let mut a = Appearance {
+            outgoing_fill: Fill { enabled: true, from: "#8b7cf6".into(), to: "#ff8fab".into(), angle: 135 },
+            ..Default::default()
+        };
         a.per_chat.insert("-100123".into(), ChatAppearance { accent: "teal".into(), ..Default::default() });
         a.per_chat.insert("x\"]{}body{".into(), ChatAppearance { accent: "red".into(), ..Default::default() });
         let css = a.to_css();

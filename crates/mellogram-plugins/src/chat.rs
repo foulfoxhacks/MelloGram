@@ -163,7 +163,7 @@ const BUILTIN_SNIPPETS: &[(&str, &str, &str)] = &[
 ];
 
 impl QuickCommands {
-    fn custom<'a>(ctx: &'a PluginContext) -> impl Iterator<Item = (&'a str, &'a str)> {
+    fn custom(ctx: &PluginContext) -> impl Iterator<Item = (&str, &str)> {
         ctx.list("custom")
             .into_iter()
             .filter_map(|r| r.split_once("=>"))

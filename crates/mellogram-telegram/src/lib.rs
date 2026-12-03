@@ -1414,7 +1414,7 @@ impl Telegram {
         };
         let mut stream = self
             .client
-            .stream_updates(updates, UpdatesConfiguration { catch_up: true, ..Default::default() })
+            .stream_updates(updates, UpdatesConfiguration { catch_up: true })
             .await
             .map_err(|e| TgError::Session(e.to_string()))?;
         if self.self_id.load(std::sync::atomic::Ordering::Relaxed) == 0 {
