@@ -23,6 +23,29 @@ use std::sync::Arc;
 
 use tauri::Manager;
 
+/// Builds the desktop main window from its config entry (`"create": false`)
+/// so it can carry a permission handler: the microphone is allowed for voice
+/// notes (WebKitGTK otherwise refuses it silently, and WebView2/WKWebView
+/// would ask on every recording); everything else keeps the platform default.
+/// Android creates its window from `tauri.android.conf.json` and asks for the
+/// runtime permission itself.
+fn create_main_window(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+    #[cfg(desktop)]
+    {
+        use tauri::webview::{PermissionKind, PermissionResponse};
+        let config = app.config().app.windows.iter().find(|w| w.label == "main").cloned().ok_or("the main window is missing from tauri.conf.json")?;
+        tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?
+            .on_permission_request(|_, kind| match kind {
+                PermissionKind::Microphone => PermissionResponse::Allow,
+                _ => PermissionResponse::Default,
+            })
+            .build()?;
+    }
+    #[cfg(not(desktop))]
+    let _ = app;
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let _ = tracing_subscriber::fmt()
@@ -44,6 +67,7 @@ pub fn run() {
             tauri::async_runtime::spawn_blocking(move || responder.respond(media_vault::respond(&app, &request)));
         })
         .setup(|app| {
+            create_main_window(app)?;
             let dir = app.path().app_config_dir()?;
             let state = Arc::new(state::AppState::open(app.handle().clone(), dir)?);
             app.manage(Arc::clone(&state));

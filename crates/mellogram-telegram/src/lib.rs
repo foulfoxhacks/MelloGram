@@ -1167,20 +1167,32 @@ impl Telegram {
         // Telegram sends one file per message here; extra files go as follow-ups.
         let mut files = msg.attachments.iter();
         if let Some(first) = files.next() {
-            input = input.file(self.upload(first).await?);
+            input = Self::attach(input, self.upload(first).await?, first);
         }
         let started = Instant::now();
         let sent = self.client.send_message(peer, input).await?;
         let latency_ms = started.elapsed().as_millis() as u64;
         for file in files {
             let up = self.upload(file).await?;
-            let mut extra = InputMessage::new().silent(msg.silent).file(up);
+            let mut extra = Self::attach(InputMessage::new().silent(msg.silent), up, file);
             if let Some(at) = msg.schedule_at {
                 extra = extra.schedule_date(Some(std::time::UNIX_EPOCH + std::time::Duration::from_secs(u64::try_from(at).unwrap_or(0))));
             }
             self.client.send_message(peer, extra).await?;
         }
         Ok(SendResult { message: convert(&sent), latency_ms })
+    }
+
+    /// A file as a document, or as a voice note (Ogg/Opus with duration and
+    /// waveform) when it carries voice metadata.
+    fn attach(input: InputMessage, up: grammers_client::media::Uploaded, file: &mellogram_core::OutgoingFile) -> InputMessage {
+        match &file.voice {
+            Some(v) => input.mime_type("audio/ogg").document(up).attribute(grammers_client::media::Attribute::Voice {
+                duration: std::time::Duration::from_secs(u64::from(v.duration)),
+                waveform: Some(v.waveform.clone()),
+            }),
+            None => input.file(up),
+        }
     }
 
     async fn upload(&self, file: &mellogram_core::OutgoingFile) -> Result<grammers_client::media::Uploaded> {

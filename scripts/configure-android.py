@@ -26,13 +26,17 @@ PACKAGE_DIR = Path("java/app/mellogram/desktop")
 
 TOOLS_NS = 'xmlns:tools="http://schemas.android.com/tools"'
 
-# Permissions MelloGram requests. Location is only asked for at runtime when
-# the user shares a location; notifications are asked for once on Android 13+.
+# Permissions MelloGram requests. Location and the microphone are only asked
+# for at runtime, when the user shares a location or records a voice note;
+# notifications are asked for once on Android 13+.
 PERMISSIONS = [
     "android.permission.INTERNET",
     "android.permission.POST_NOTIFICATIONS",
     "android.permission.ACCESS_COARSE_LOCATION",
     "android.permission.ACCESS_FINE_LOCATION",
+    # Voice notes: asked for at runtime the first time you record.
+    "android.permission.RECORD_AUDIO",
+    "android.permission.MODIFY_AUDIO_SETTINGS",
 ]
 # Merged in by tauri-plugin-notification for re-scheduling notifications after
 # a reboot. MelloGram never schedules notifications, so drop it.

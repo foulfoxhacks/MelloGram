@@ -367,6 +367,39 @@ pub struct SendRequest {
     /// Telegram formatting (default on, like Telegram Desktop).
     #[serde(default = "default_true")]
     format: bool,
+    /// The single attachment is a WebM/Opus recording to send as a voice note;
+    /// `levels` are loudness samples for its waveform.
+    #[serde(default)]
+    voice: Option<VoiceRequest>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct VoiceRequest {
+    levels: Vec<f32>,
+}
+
+/// Converts a staged WebM recording into a staged Ogg voice note (the WebM is
+/// deleted). Runs off the async runtime: it reads the whole recording.
+fn stage_voice(app: &tauri::AppHandle, webm: std::path::PathBuf, levels: Vec<f32>) -> R<OutgoingFile> {
+    if !crate::uploads::is_staged(app, &webm) {
+        return Err("voice notes must be recorded in MelloGram".into());
+    }
+    let len = std::fs::metadata(&webm).map_err(err)?.len();
+    if len > mellogram_voice::MAX_INPUT as u64 {
+        let _ = std::fs::remove_file(&webm);
+        return Err(mellogram_voice::VoiceError::TooLong.to_string());
+    }
+    let bytes = std::fs::read(&webm).map_err(err)?;
+    let _ = std::fs::remove_file(&webm);
+    let note = mellogram_voice::webm_to_ogg(&bytes).map_err(err)?;
+    let path = webm.with_extension("ogg");
+    std::fs::write(&path, &note.ogg).map_err(err)?;
+    let levels: Vec<f32> = levels.into_iter().take(100_000).collect();
+    Ok(OutgoingFile {
+        path,
+        file_name: "voice.ogg".into(),
+        voice: Some(mellogram_core::VoiceNoteInfo { duration: note.duration, waveform: mellogram_voice::pack_waveform(&levels) }),
+    })
 }
 
 fn default_true() -> bool {
@@ -407,15 +440,24 @@ pub async fn send_message(state: S<'_>, request: SendRequest) -> R<SendOutcome> 
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
         msg.schedule_at = Some(validate_schedule(at, now)?);
     }
-    msg.attachments = request
-        .attachments
-        .into_iter()
-        .map(|p| {
-            let path = std::path::PathBuf::from(p);
-            let file_name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "file".into());
-            OutgoingFile { path, file_name }
-        })
-        .collect();
+    msg.attachments = match request.voice {
+        Some(voice) => {
+            let [only] = request.attachments.as_slice() else {
+                return Err("a voice note is exactly one recording".into());
+            };
+            let (app, path) = (state.app.clone(), std::path::PathBuf::from(only));
+            vec![tauri::async_runtime::spawn_blocking(move || stage_voice(&app, path, voice.levels)).await.map_err(err)??]
+        }
+        None => request
+            .attachments
+            .into_iter()
+            .map(|p| {
+                let path = std::path::PathBuf::from(p);
+                let file_name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "file".into());
+                OutgoingFile { path, file_name, voice: None }
+            })
+            .collect(),
+    };
     let processed = state.plugins.lock().unwrap().process_outgoing(msg);
     let mut msg = match processed {
         Ok(m) => m,

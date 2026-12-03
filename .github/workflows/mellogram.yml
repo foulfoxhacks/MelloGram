@@ -528,3 +528,12 @@ jobs:
         run: cargo build -p ametherian-truee2e-wasm --release --target wasm32-unknown-unknown
       - name: Check the artifact exists
         run: test -s target/wasm32-unknown-unknown/release/ametherian_truee2e_wasm.wasm
+      - name: Build the voice-note converter for the web client
+        run: cargo build -p mellogram-voice --release --target wasm32-unknown-unknown
+      - name: Check the voice module exports
+        run: |
+          wasm=target/wasm32-unknown-unknown/release/mellogram_voice.wasm
+          test -s "$wasm"
+          for sym in mg_alloc mg_free mg_webm_to_ogg mg_pack_waveform mg_out_ptr mg_out_len; do
+            grep -q "$sym" "$wasm" || { echo "::error::$sym is not exported"; exit 1; }
+          done

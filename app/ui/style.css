@@ -713,3 +713,15 @@ body:not(.mg-show-archived) .mg-chat-item.mg-archived { display: none; }
 .mg-strength[data-score="4"] > span::after { width: 100%; background: #30a46c; }
 .mg-qr { display: block; width: min(280px, 70vw); aspect-ratio: 1; margin: 0 auto; border-radius: 12px; image-rendering: pixelated; }
 .mg-qr-link { text-align: center; word-break: break-all; }
+
+/* Voice notes: the mic replaces Send while there is nothing to send. */
+body:not(.mg-has-text) .mg-composer-row #send { display: none; }
+body.mg-has-text .mg-composer-row .mg-voice-btn { display: none; }
+.mg-voice-btn { width: 36px; height: 36px; flex: none; }
+body.mg-recording .mg-composer-row { display: none; }
+.mg-voice-bar { display: flex; align-items: center; gap: 10px; padding: 6px 4px; }
+.mg-voice-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--mg-danger, #e5484d); animation: mg-voice-pulse 1s ease-in-out infinite; flex: none; }
+@keyframes mg-voice-pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .mg-voice-dot { animation: none; } }
+.mg-voice-time { font-variant-numeric: tabular-nums; min-width: 3.5em; }
+.mg-voice-wave { flex: 1; height: 28px; min-width: 60px; color: var(--mg-accent); }

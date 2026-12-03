@@ -40,6 +40,16 @@ pub struct OutgoingFile {
     pub path: PathBuf,
     /// Name shown to recipients. Plugins may rename it.
     pub file_name: String,
+    /// Send as a voice note (Ogg/Opus) rather than a file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub voice: Option<VoiceNoteInfo>,
+}
+
+/// Voice-note metadata Telegram shows: length and a 5-bit packed waveform.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VoiceNoteInfo {
+    pub duration: u32,
+    pub waveform: Vec<u8>,
 }
 
 /// A message as displayed in the client.
