@@ -51,7 +51,7 @@ impl DeviceKey {
     }
 
     /// HKDF subkey for one storage slot.
-    fn derive(&self, context: &[u8]) -> Result<Zeroizing<[u8; 32]>> {
+    pub(crate) fn derive(&self, context: &[u8]) -> Result<Zeroizing<[u8; 32]>> {
         let mut okm = Zeroizing::new([0u8; 32]);
         Hkdf::<Sha256>::new(Some(LABEL), &self.0)
             .expand(context, okm.as_mut_slice())

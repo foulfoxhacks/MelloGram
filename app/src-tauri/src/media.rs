@@ -1,9 +1,10 @@
 //! Media cache, downloads, saving and location sending.
 //!
-//! Files are stored in `<app cache>/media/` under names the app generates
-//! (`<chat>_<message>_<variant>.<ext>`); the extension comes from a fixed
-//! allow-list, never from Telegram-supplied file names. The webview loads them
-//! through the asset protocol, whose scope is limited to that folder.
+//! Files are stored encrypted in `<app cache>/media/` (see `media_vault`)
+//! under names the app generates (`<chat>_<message>_<variant>.<ext>.mgc`); the
+//! extension comes from a fixed allow-list, never from Telegram-supplied file
+//! names. The webview loads them through the `mgmedia:` protocol, which
+//! decrypts on the fly.
 
 use std::collections::HashMap;
 use std::io::Read as _;
@@ -26,6 +27,8 @@ const MAX_LOTTIE_BYTES: u64 = 8 * 1024 * 1024;
 pub struct MediaState {
     /// One lock per file so concurrent requests download it once.
     inflight: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
+    /// Device key for the encrypted cache.
+    pub key: crate::media_vault::VaultKey,
 }
 
 fn cache_dir(state: &AppState) -> R<PathBuf> {
@@ -87,7 +90,9 @@ pub async fn media_file(state: S<'_>, chat_id: i64, message_id: i32, variant: St
     let ext = extension_for(mime.as_deref(), thumb);
     let dir = cache_dir(&state)?;
     let stem = format!("{chat_id}_{message_id}_{}", if thumb { "thumb" } else { "full" });
-    let final_path = dir.join(format!("{stem}.{}", if ext == "tgs" { "json" } else { ext }));
+    let name = format!("{stem}.{}", if ext == "tgs" { "json" } else { ext });
+    let final_path = crate::media_vault::sealed_path(&dir, &name);
+    let key = state.media.key.get(&state.secrets)?;
 
     let lock = {
         let mut map = state.media.inflight.lock().unwrap();
@@ -102,20 +107,26 @@ pub async fn media_file(state: S<'_>, chat_id: i64, message_id: i32, variant: St
         if !tg.download_media(chat_id, message_id, variant, &raw, max_bytes).await.map_err(|e| e.to_string())? {
             return Ok(None);
         }
-        if ext == "tgs" {
-            let bytes = std::fs::read(&raw).map_err(|e| e.to_string())?;
-            let _ = std::fs::remove_file(&raw);
-            std::fs::write(&final_path, inflate_tgs(&bytes)?).map_err(|e| e.to_string())?;
-        } else {
-            std::fs::rename(&raw, &final_path).map_err(|e| e.to_string())?;
-        }
+        let (raw2, name2, final2, key2) = (raw.clone(), name.clone(), final_path.clone(), key.clone());
+        tauri::async_runtime::spawn_blocking(move || {
+            if ext == "tgs" {
+                let bytes = std::fs::read(&raw2).map_err(|e| e.to_string());
+                let _ = std::fs::remove_file(&raw2);
+                let json = inflate_tgs(&bytes?)?;
+                crate::media_vault::seal_from(&key2, &name2, json.as_slice(), json.len() as u64, &final2)
+            } else {
+                crate::media_vault::seal_file(&key2, &name2, &raw2, &final2)
+            }
+        })
+        .await
+        .map_err(|e| e.to_string())??;
     }
     state.media.inflight.lock().unwrap().remove(&stem);
-    let bytes = std::fs::metadata(&final_path).map(|m| m.len()).unwrap_or(0);
+    let bytes = crate::media_vault::open(&key, &name, &final_path).map(|f| f.len()).unwrap_or(0);
     if downloaded {
         state.traffic.record("in", "telegram", "upload.getFile", bytes, if thumb { "media thumbnail" } else { "media file" });
     }
-    Ok(Some(MediaFile { url: crate::wallpapers::asset_url(&final_path), bytes }))
+    Ok(Some(MediaFile { url: crate::media_vault::url(&name), bytes }))
 }
 
 /// A chat's small profile photo, cached by photo id (a new photo gets a new
@@ -129,7 +140,9 @@ pub async fn chat_photo(state: S<'_>, chat_id: i64, photo_id: String, big: Optio
     let id: i64 = photo_id.parse().map_err(|_| "invalid photo id".to_string())?;
     let dir = cache_dir(&state)?;
     let stem = format!("avatar_{chat_id}_{id}{}", if big { "_big" } else { "" });
-    let path = dir.join(format!("{stem}.jpg"));
+    let name = format!("{stem}.jpg");
+    let path = crate::media_vault::sealed_path(&dir, &name);
+    let key = state.media.key.get(&state.secrets)?;
     let lock = {
         let mut map = state.media.inflight.lock().unwrap();
         Arc::clone(map.entry(stem.clone()).or_default())
@@ -140,7 +153,16 @@ pub async fn chat_photo(state: S<'_>, chat_id: i64, photo_id: String, big: Optio
         Ok(true)
     } else {
         match state.telegram().await {
-            Ok(tg) => tg.download_profile_photo(chat_id, id, big, &path).await.map_err(|e| e.to_string()),
+            Ok(tg) => {
+                let raw = dir.join(format!("{name}.dl"));
+                match tg.download_profile_photo(chat_id, id, big, &raw).await.map_err(|e| e.to_string()) {
+                    Ok(true) => crate::media_vault::seal_file(&key, &name, &raw, &path).map(|()| true),
+                    other => {
+                        let _ = std::fs::remove_file(&raw);
+                        other
+                    }
+                }
+            }
             Err(e) => Err(e),
         }
     };
@@ -154,7 +176,7 @@ pub async fn chat_photo(state: S<'_>, chat_id: i64, photo_id: String, big: Optio
     if ok && !cached {
         state.traffic.record("in", "telegram", "upload.getFile", std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0), "profile photo");
     }
-    Ok(ok.then(|| crate::wallpapers::asset_url(&path)))
+    Ok(ok.then(|| crate::media_vault::url(&name)))
 }
 
 /// Lottie JSON for an animated (TGS) sticker, delivered over IPC so the UI
@@ -164,9 +186,12 @@ pub async fn media_lottie(state: S<'_>, chat_id: i64, message_id: i32) -> R<Opti
     let Some(_) = media_file(state.clone(), chat_id, message_id, "full".into(), Some("application/x-tgsticker".into())).await? else {
         return Ok(None);
     };
-    let path = cache_dir(&state)?.join(format!("{chat_id}_{message_id}_full.json"));
-    let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
-    Ok(Some(text))
+    let name = format!("{chat_id}_{message_id}_full.json");
+    let key = state.media.key.get(&state.secrets)?;
+    let mut file = crate::media_vault::open(&key, &name, &crate::media_vault::sealed_path(&cache_dir(&state)?, &name))?;
+    let mut bytes = Vec::new();
+    file.copy_to(&mut bytes)?;
+    String::from_utf8(bytes).map(Some).map_err(|_| "animated sticker is not valid text".to_string())
 }
 
 /// Extensions that could run code if opened; saved files never auto-open,
@@ -195,7 +220,9 @@ pub async fn save_media(state: S<'_>, chat_id: i64, message_id: i32, mime: Optio
     };
     let _ = file;
     let ext = extension_for(mime.as_deref(), false);
-    let src = cache_dir(&state)?.join(format!("{chat_id}_{message_id}_full.{}", if ext == "tgs" { "json" } else { ext }));
+    let src_name = format!("{chat_id}_{message_id}_full.{}", if ext == "tgs" { "json" } else { ext });
+    let src = crate::media_vault::sealed_path(&cache_dir(&state)?, &src_name);
+    let key = state.media.key.get(&state.secrets)?;
     let downloads = state.app.path().download_dir().map_err(|e| e.to_string())?.join("MelloGram");
     std::fs::create_dir_all(&downloads).map_err(|e| e.to_string())?;
     let mut name = safe_file_name(file_name.as_deref().unwrap_or(&format!("mellogram-{message_id}.{ext}")));
@@ -211,7 +238,10 @@ pub async fn save_media(state: S<'_>, chat_id: i64, message_id: i32, mime: Optio
         dest = downloads.join(format!("{stem} ({n}).{e}"));
         n += 1;
     }
-    std::fs::copy(&src, &dest).map_err(|e| e.to_string())?;
+    // Decrypted only into the file the user asked to save.
+    let mut out = std::io::BufWriter::new(std::fs::File::create(&dest).map_err(|e| e.to_string())?);
+    crate::media_vault::open(&key, &src_name, &src)?.copy_to(&mut out)?;
+    std::io::Write::flush(&mut out).map_err(|e| e.to_string())?;
     let risky = dest.extension().map(|e| RISKY.contains(&e.to_string_lossy().to_ascii_lowercase().as_str())).unwrap_or(false);
     Ok(SavedFile { path: dest.to_string_lossy().into_owned(), risky })
 }
