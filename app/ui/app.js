@@ -719,8 +719,10 @@
     const parts = text.split(/(```[\s\S]*?```)/g);
     for (const part of parts) {
       if (part.startsWith("```") && part.endsWith("```") && part.length >= 6) {
-        const body = part.slice(3, -3).replace(/^[\w+-]*\n/, "");
-        frag.append(h("pre", {}, h("code", { text: body })));
+        const lang = (/^([\w+#-]+)\n/.exec(part.slice(3)) || [])[1] || "";
+        const body = part.slice(3, -3).replace(/^[\w+#-]*\n/, "");
+        const hl = window.MelloGram.highlightCode;
+        frag.append(h("pre", { class: "mg-pre" }, hl ? hl(document.createTextNode(body), lang) : h("code", { text: body })));
         continue;
       }
       for (const seg of part.split(/(`[^`\n]+`)/g)) {
@@ -900,6 +902,7 @@
     const chat = state.current;
     const text = composer.value;
     if (!chat || (!text.trim() && !state.attachments.length)) return;
+    if (state.attachments.some((a) => !a.path)) { UI.toast("Wait for the attachments to finish uploading", "info"); return; }
     const request = {
       chat_id: chat.id,
       text,
@@ -941,8 +944,55 @@
     const box = $("attachments");
     box.hidden = !state.attachments.length;
     box.replaceChildren(...state.attachments.map((a, i) => h("span", { class: "mg-chip" }, `📎 ${a.name} `,
-      h("button", { class: "mg-icon-btn", text: "✕", onclick: () => { state.attachments.splice(i, 1); renderAttachments(); } }))));
+      a.progress != null ? h("span", { class: "mg-muted", text: `${a.progress}% ` }) : null,
+      h("button", { class: "mg-icon-btn", text: "✕", title: "Remove", onclick: () => {
+        state.attachments.splice(i, 1);
+        if (a.uploadId) Bridge.invoke("cancel_upload", { id: a.uploadId }).catch(() => {});
+        else if (a.staged) Bridge.invoke("discard_staged", { path: a.path }).catch(() => {});
+        renderAttachments();
+      } }))));
   }
+
+  // ---- attach button (desktop and Android) ------------------------------------
+  //
+  // A file picker gives the page the file's contents, not a path, so each file
+  // is streamed to the backend in 512 KB base64 chunks and staged in the app
+  // cache; the send path then sends it like a dropped file.
+  const CHUNK = 512 * 1024;
+  const picker = h("input", { type: "file", multiple: true, hidden: true });
+  const attachBtn = h("button", { class: "mg-icon-btn mg-attach", id: "attach", title: "Attach files or photos", "aria-label": "Attach files or photos", text: "📎", onclick: () => picker.click() });
+  $("composer-buttons").prepend(attachBtn, picker);
+  const toBase64 = (buf) => {
+    const bytes = new Uint8Array(buf);
+    let bin = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    return btoa(bin);
+  };
+  async function stage(file) {
+    const entry = { name: file.name, path: null, progress: 0, staged: true };
+    state.attachments.push(entry);
+    renderAttachments();
+    try {
+      entry.uploadId = await Bridge.invoke("begin_upload", { name: file.name, size: file.size });
+      for (let at = 0; at < file.size; at += CHUNK) {
+        if (!state.attachments.includes(entry)) return; // removed while uploading
+        await Bridge.invoke("upload_chunk", { id: entry.uploadId, data: toBase64(await file.slice(at, at + CHUNK).arrayBuffer()) });
+        entry.progress = Math.min(100, Math.round(((at + CHUNK) / file.size) * 100));
+        renderAttachments();
+      }
+      const done = await Bridge.invoke("finish_upload", { id: entry.uploadId });
+      Object.assign(entry, { path: done.path, name: done.name, progress: null, uploadId: null });
+    } catch (e) {
+      state.attachments.splice(state.attachments.indexOf(entry), 1);
+      UI.toast(`${file.name}: ${e}`, "error");
+    }
+    renderAttachments();
+  }
+  picker.addEventListener("change", () => {
+    if (!state.current) { UI.toast("Open a chat first", "info"); picker.value = ""; return; }
+    for (const file of picker.files) stage(file);
+    picker.value = "";
+  });
   if (window.__TAURI__?.webview) {
     window.__TAURI__.webview.getCurrentWebview().onDragDropEvent((e) => {
       if (e.payload.type !== "drop" || !state.current) return;

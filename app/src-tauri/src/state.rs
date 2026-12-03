@@ -131,6 +131,8 @@ pub struct AppState {
     pub traffic: crate::traffic::TrafficLog,
     /// Sealed third-party API keys.
     pub secrets: crate::secrets::Secrets,
+    /// Files being streamed in from the composer's attach button.
+    pub uploads: crate::uploads::Uploads,
 }
 
 impl AppState {
@@ -195,6 +197,7 @@ impl AppState {
             e2e,
             traffic: crate::traffic::TrafficLog::default(),
             secrets,
+            uploads: crate::uploads::Uploads::default(),
         })
     }
 

@@ -1,3 +1,4 @@
+import { parseFormatting, renderEntities, reactionList, QUICK_REACTIONS, showMenu, showDialog } from "./message-tools.js";
 import { avatarColor, chatPreview, chatSubtitle, chatTime, dayLabel, initials, messageTime, unreadBadge } from "./chat-format.js";
 
 const byId = (id) => document.getElementById(id);
@@ -176,6 +177,175 @@ export function openChats(client, sdk, user, onExit) {
     chatsEl.replaceChildren(...rows);
   }
 
+  // ---- message actions (desktop parity) ---------------------------------------------
+  let replyTo = null;
+  const replyBar = document.createElement("div");
+  replyBar.className = "tg-reply-bar";
+  replyBar.hidden = true;
+  const replyText = document.createElement("span");
+  const replyCancel = document.createElement("button");
+  replyCancel.type = "button";
+  replyCancel.className = "mw-icon-btn";
+  replyCancel.textContent = "✕";
+  replyCancel.setAttribute("aria-label", "Cancel reply");
+  replyCancel.addEventListener("click", () => setReply(null));
+  replyBar.append(replyText, replyCancel);
+  composer.prepend(replyBar);
+
+  function setReply(message) {
+    replyTo = message;
+    replyBar.hidden = !message;
+    if (message) {
+      replyText.textContent = `Replying to ${message.isOutgoing ? "yourself" : message.sender?.displayName || "message"}: ${(message.text || "Media").slice(0, 100)}`;
+      draft.focus();
+    }
+  }
+
+  function jumpTo(id) {
+    const el = messagesEl.querySelector(`[data-id="${CSS.escape(String(id))}"]`);
+    if (!el) { status.textContent = "That message is further back — use Older to load it."; return; }
+    el.scrollIntoView({ block: "center", behavior: "smooth" });
+    el.classList.add("is-flash");
+    setTimeout(() => el.classList.remove("is-flash"), 1200);
+  }
+
+  async function act(label, fn) {
+    try { await fn(); status.textContent = label; refreshSoon(); }
+    catch (error) { status.textContent = sdk.telegramError(error, `${label.replace(/\.$/, "")} failed.`); }
+  }
+
+  const react = (message, emoji) => act(emoji ? "Reaction added." : "Reaction removed.", () => client.sendReaction({ chatId: selected().inputPeer, message: message.id, emoji }));
+
+  function messageMenu(message, x, y) {
+    const chat = selected();
+    if (!chat) return;
+    const items = [
+      { label: "Reply", run: () => setReply(message) },
+      { label: "React…", run: () => showDialog("React", (body, close) => {
+        const grid = document.createElement("div");
+        grid.className = "tg-react-grid";
+        for (const e of QUICK_REACTIONS) {
+          const b = document.createElement("button");
+          b.type = "button"; b.textContent = e; b.title = e;
+          b.addEventListener("click", () => { close(); void react(message, e); });
+          grid.append(b);
+        }
+        body.append(grid);
+      }) },
+    ];
+    if (message.text) items.push({ label: "Copy text", run: () => navigator.clipboard?.writeText(message.text).then(() => { status.textContent = "Copied."; }, () => {}) });
+    items.push({ label: "Forward…", run: () => forwardDialog(message) });
+    items.push({ label: message.isPinned ? "Unpin" : "Pin", run: () => act(message.isPinned ? "Unpinned." : "Pinned.", () => (message.isPinned
+      ? client.unpinMessage({ chatId: chat.inputPeer, message: message.id })
+      : client.pinMessage({ chatId: chat.inputPeer, message: message.id, notify: false }))) });
+    if (message.isOutgoing && message.text) items.push({ label: "Edit", run: () => editDialog(message) });
+    if (message.isOutgoing) items.push({ label: "Delete", danger: true, run: () => deleteDialog(message) });
+    showMenu(x, y, items);
+  }
+
+  function editDialog(message) {
+    showDialog("Edit message", (body, close) => {
+      const area = document.createElement("textarea");
+      area.rows = 4;
+      area.value = message.text;
+      const save = document.createElement("button");
+      save.type = "button"; save.className = "mw-btn mw-primary"; save.textContent = "Save";
+      save.addEventListener("click", () => { close(); void act("Edited.", () => client.editMessage({ chatId: selected().inputPeer, message: message.id, text: parseFormatting(area.value) })); });
+      body.append(area, save);
+    });
+  }
+
+  function deleteDialog(message) {
+    showDialog("Delete message?", (body, close) => {
+      const p = document.createElement("p");
+      p.textContent = "It will be deleted for everyone in this chat.";
+      const yes = document.createElement("button");
+      yes.type = "button"; yes.className = "mw-btn mw-danger"; yes.textContent = "Delete";
+      yes.addEventListener("click", () => { close(); void act("Deleted.", () => client.deleteMessagesById(selected().inputPeer, [message.id], { revoke: true })); });
+      const no = document.createElement("button");
+      no.type = "button"; no.className = "mw-btn"; no.textContent = "Cancel";
+      no.addEventListener("click", close);
+      body.append(p, yes, no);
+    });
+  }
+
+  function forwardDialog(message) {
+    showDialog("Forward message", (body, close) => {
+      const picked = new Set();
+      const filterBox = document.createElement("input");
+      filterBox.type = "search"; filterBox.placeholder = "Search chats"; filterBox.className = "mw-search";
+      const list = document.createElement("div");
+      list.className = "tg-forward-list";
+      const go = document.createElement("button");
+      go.type = "button"; go.className = "mw-btn mw-primary"; go.textContent = "Forward"; go.disabled = true;
+      const draw = () => {
+        const q = filterBox.value.trim().toLowerCase();
+        list.replaceChildren(...[...conversations.values()].filter((c) => !q || c.displayName.toLowerCase().includes(q)).slice(0, 60).map((c) => {
+          const row = document.createElement("label");
+          row.className = "tg-forward-row";
+          const box = document.createElement("input");
+          box.type = "checkbox"; box.checked = picked.has(c.id);
+          box.addEventListener("change", () => { box.checked ? picked.add(c.id) : picked.delete(c.id); go.disabled = !picked.size; go.textContent = picked.size > 1 ? `Forward to ${picked.size} chats` : "Forward"; });
+          row.append(box, document.createTextNode(` ${c.displayName}`));
+          return row;
+        }));
+      };
+      filterBox.addEventListener("input", draw);
+      draw();
+      go.addEventListener("click", () => {
+        const from = selected().inputPeer;
+        const targets = [...picked].slice(0, 20).map((id) => conversations.get(String(id))).filter(Boolean);
+        close();
+        void act(`Forwarded to ${targets.length} chat${targets.length === 1 ? "" : "s"}.`, async () => {
+          for (const t of targets) await client.forwardMessagesById({ fromChatId: from, messages: [message.id], toChatId: t.inputPeer });
+        });
+      });
+      body.append(filterBox, list, go);
+    });
+  }
+
+  // ---- search in this chat ----------------------------------------------------------
+  const searchBtn = document.createElement("button");
+  searchBtn.type = "button";
+  searchBtn.className = "mw-btn mw-ghost";
+  searchBtn.textContent = "Search";
+  searchBtn.title = "Search messages in this chat";
+  reload.before(searchBtn);
+  searchBtn.addEventListener("click", () => {
+    const chat = selected();
+    if (!chat) return;
+    showDialog(`Search in ${chat.displayName}`, (body, close) => {
+      const q = document.createElement("input");
+      q.type = "search"; q.placeholder = "Search messages"; q.className = "mw-search";
+      const results = document.createElement("div");
+      results.className = "tg-search-results";
+      let timer;
+      q.addEventListener("input", () => {
+        clearTimeout(timer);
+        timer = setTimeout(async () => {
+          const query = q.value.trim();
+          if (query.length < 2) { results.replaceChildren(); return; }
+          results.textContent = "Searching…";
+          try {
+            const found = await client.searchMessages({ chatId: chat.inputPeer, query, limit: 50 });
+            results.replaceChildren(...(found.length ? [...found].map((m) => {
+              const b = document.createElement("button");
+              b.type = "button"; b.className = "tg-search-hit";
+              const meta = document.createElement("small");
+              meta.textContent = `${m.isOutgoing ? "You" : m.sender?.displayName || ""} · ${m.date instanceof Date ? m.date.toLocaleString() : ""}`;
+              const t = document.createElement("span");
+              t.textContent = (m.text || "Media").slice(0, 200);
+              b.append(meta, t);
+              b.addEventListener("click", () => { close(); jumpTo(m.id); });
+              return b;
+            }) : [Object.assign(document.createElement("p"), { textContent: "No messages found." })]));
+          } catch (error) { results.textContent = sdk.telegramError(error, "Search failed."); }
+        }, 300);
+      });
+      body.append(q, results);
+    });
+  }, { signal });
+
   function renderHistory({ previous = false } = {}) {
     const nearBottom = messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight < 80;
     const before = messagesEl.scrollHeight;
@@ -195,6 +365,7 @@ export function openChats(client, sdk, user, onExit) {
       }
       const item = document.createElement("li");
       item.className = message.isOutgoing ? "tg-msg is-out" : "tg-msg is-in";
+      item.dataset.id = String(message.id);
       const bubble = document.createElement("div");
       bubble.className = "tg-bubble";
       const senderName = message.sender?.displayName || "Unknown";
@@ -205,9 +376,19 @@ export function openChats(client, sdk, user, onExit) {
         bubble.append(sender);
         item.append(avatarFor(senderName, message.sender?.id, "tg-msg-avatar"));
       }
+      const replyId = message.replyToMessage?.id;
+      if (replyId) {
+        const target = history.find((m) => m.id === replyId);
+        const quote = document.createElement("button");
+        quote.type = "button";
+        quote.className = "tg-reply-preview";
+        quote.textContent = target ? `${target.isOutgoing ? "You" : target.sender?.displayName || ""}: ${(target.text || "Media").slice(0, 90)}` : "Reply to an earlier message";
+        quote.addEventListener("click", () => jumpTo(replyId));
+        bubble.append(quote);
+      }
       if (message.text) {
         const body = document.createElement("p");
-        body.textContent = message.text;
+        body.append(renderEntities(message.text, message.entities));
         bubble.append(body);
       }
 
@@ -226,10 +407,30 @@ export function openChats(client, sdk, user, onExit) {
       }
       const time = document.createElement("time");
       time.className = "tg-msg-time";
-      time.textContent = messageTime(message.date);
+      time.textContent = `${message.isPinned ? "📌 " : ""}${message.editDate ? "edited " : ""}${messageTime(message.date)}`;
       if (message.date instanceof Date) time.dateTime = message.date.toISOString();
+      const reactions = reactionList(message);
+      if (reactions.length) {
+        const row = document.createElement("div");
+        row.className = "tg-reactions";
+        for (const r of reactions) {
+          const chip = document.createElement("button");
+          chip.type = "button";
+          chip.className = r.chosen ? "tg-reaction is-chosen" : "tg-reaction";
+          chip.textContent = `${r.label} ${r.count}`;
+          chip.disabled = !r.emoji;
+          chip.title = r.chosen ? "Your reaction — click to remove" : "React with this";
+          chip.addEventListener("click", () => void react(message, r.chosen ? null : r.emoji));
+          row.append(chip);
+        }
+        bubble.append(row);
+      }
       bubble.append(time);
       item.setAttribute("aria-label", `${message.isOutgoing ? "You" : senderName}, ${time.textContent}`);
+      item.addEventListener("contextmenu", (e) => { e.preventDefault(); messageMenu(message, e.clientX, e.clientY); });
+      let press;
+      item.addEventListener("touchstart", (e) => { const t = e.touches[0]; press = setTimeout(() => messageMenu(message, t.clientX, t.clientY), 480); }, { passive: true });
+      for (const ev of ["touchend", "touchmove", "touchcancel"]) item.addEventListener(ev, () => clearTimeout(press), { passive: true });
       item.append(bubble);
       out.push(item);
       return out;
@@ -323,6 +524,7 @@ export function openChats(client, sdk, user, onExit) {
   }
 
   function choose(id = "") {
+    setReply(null);
     view?.abort();
     view = new AbortController();
     selectedId = conversations.has(id) ? id : "";
@@ -465,8 +667,14 @@ export function openChats(client, sdk, user, onExit) {
     buttons();
     status.textContent = "Sending…";
     try {
-      await client.sendText(chat.inputPeer, text, { disableWebPreview: true, abortSignal: AbortSignal.timeout(30000) });
+      const formatted = parseFormatting(text);
+      await client.sendText(chat.inputPeer, formatted.entities.length ? formatted : text, {
+        disableWebPreview: true,
+        replyTo: replyTo?.id,
+        abortSignal: AbortSignal.timeout(30000),
+      });
       if (draft.value === text) draft.value = "";
+      setReply(null);
       status.textContent = "Sent.";
       refreshSoon();
     } catch (error) {

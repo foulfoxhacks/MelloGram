@@ -23,7 +23,7 @@
       case "underline": return h("u", {}, child);
       case "strike": return h("s", {}, child);
       case "code": return h("code", {}, child);
-      case "pre": return h("pre", { class: "mg-pre", "data-lang": extra || "" }, h("code", {}, child));
+      case "pre": return h("pre", { class: "mg-pre", "data-lang": extra || "" }, highlightCode(child, extra));
       case "blockquote": return h("blockquote", { class: "mg-quote" }, child);
       case "spoiler": return h("span", { class: "mg-spoiler", title: "Spoiler — click to reveal", onclick: (e) => { e.stopPropagation(); e.currentTarget.classList.add("mg-revealed"); } }, child);
       case "text-url": return SAFE_LINK.test(extra || "") ? h("a", { href: extra, target: "_blank", rel: "noopener noreferrer", title: extra }, child) : child;
@@ -38,6 +38,21 @@
       default: return child;
     }
   }
+
+  /** Syntax highlighting for code blocks (Prism grammars, the same ones
+   *  Telegram Desktop's libprisma uses). Prism escapes the code it emits. */
+  function highlightCode(child, lang) {
+    const code = h("code", {}, child);
+    const key = String(lang || "").toLowerCase();
+    const P = window.Prism;
+    const grammar = P?.languages?.[key] || P?.languages?.[{ js: "javascript", ts: "typescript", py: "python", rs: "rust", sh: "bash", shell: "bash", yml: "yaml", "c++": "cpp", "c#": "csharp", cs: "csharp", md: "markdown", kt: "kotlin" }[key]];
+    if (grammar && child.nodeType === Node.TEXT_NODE && child.textContent.length < 20000) {
+      code.innerHTML = P.highlight(child.textContent, grammar, key);
+      code.className = `language-${key}`;
+    }
+    return code;
+  }
+  window.MelloGram.highlightCode = highlightCode;
 
   function renderEntities(text, entities) {
     const n = text.length;
@@ -102,6 +117,33 @@
   // ---- message actions: react, forward, pin -------------------------------------------
 
   Hooks.messageActions.set("parity-react", { label: "React…", onClick: (m) => reactionPicker(m) });
+  // Translate (Telegram's translator, like Desktop's lib_translate). The result
+  // shows under the original; nothing is sent to anyone.
+  const translations = new Map(); // "chat:id" -> { lang, text, entities }
+  const userLang = () => (navigator.language || "en").toLowerCase().split("-")[0].replace(/[^a-z]/g, "").slice(0, 2) || "en";
+  Hooks.messageActions.set("parity-translate", {
+    label: "Translate",
+    onClick: async (m) => {
+      if (!m.text) return UI.toast("Nothing to translate in this message", "info");
+      const key = `${m.chat_id}:${m.id}`;
+      try {
+        const lang = userLang();
+        const t = await Bridge.invoke("translate_message", { chatId: m.chat_id, messageId: m.id, toLang: lang });
+        if (!t) return;
+        translations.set(key, { lang, ...t });
+        App().rerenderMessages();
+      } catch (e) { UI.toast(`Translation failed: ${e}`, "error"); }
+    },
+  });
+  Hooks.messageRender.add((m, el) => {
+    const t = translations.get(`${m.chat_id}:${m.id}`);
+    if (!t) return;
+    const box = h("div", { class: "mg-translation" },
+      h("small", { text: `Translated to ${t.lang.toUpperCase()} ` }, h("button", { class: "mg-link-btn", text: "Hide", onclick: (e) => { e.stopPropagation(); translations.delete(`${m.chat_id}:${m.id}`); App().rerenderMessages(); } })),
+      h("div", {}, t.entities?.length ? renderEntities(t.text, t.entities) : t.text));
+    el.querySelector(".mg-meta")?.before(box);
+  });
+
   Hooks.messageActions.set("parity-forward", { label: "Forward…", onClick: (m) => forward(m) });
   Hooks.messageActions.set("parity-pin", {
     label: "Pin / unpin",

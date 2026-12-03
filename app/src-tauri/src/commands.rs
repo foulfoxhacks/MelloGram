@@ -452,6 +452,7 @@ pub async fn send_message(state: S<'_>, request: SendRequest) -> R<SendOutcome> 
         msg.link_preview = false;
         encrypted_plaintext = Some(plain);
     }
+    let staged: Vec<std::path::PathBuf> = msg.attachments.iter().map(|a| a.path.clone()).filter(|p| crate::uploads::is_staged(&state.app, p)).collect();
     let scheduled = msg.schedule_at;
     let out_bytes = msg.text.len() as u64 + msg.attachments.iter().filter_map(|a| std::fs::metadata(&a.path).ok()).map(|m| m.len()).sum::<u64>();
     let sent = tg.send(&msg).await;
@@ -460,6 +461,11 @@ pub async fn send_message(state: S<'_>, request: SendRequest) -> R<SendOutcome> 
         crate::state::Counters::bump(&state.counters.send_failures);
     }
     let mut result = sent.map_err(err)?;
+    // Staged copies are only needed until Telegram has the file; on failure
+    // they stay so the message can be retried.
+    for p in &staged {
+        let _ = std::fs::remove_file(p);
+    }
     crate::state::Counters::bump(&state.counters.sends);
     if let Some(plain) = encrypted_plaintext {
         state.e2e.remember_sent(result.message.chat_id, result.message.id, &plain);

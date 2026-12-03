@@ -84,6 +84,21 @@ pub async fn archive_chat(state: S<'_>, chat_id: i64, archived: bool) -> R<()> {
     tg.set_archived(chat_id, archived).await.map_err(err)
 }
 
+#[derive(serde::Serialize)]
+pub struct Translation {
+    text: String,
+    entities: Vec<mellogram_core::format::TextEntity>,
+}
+
+#[tauri::command]
+pub async fn translate_message(state: S<'_>, chat_id: i64, message_id: i32, to_lang: String) -> R<Translation> {
+    let to = to_lang.trim().to_ascii_lowercase();
+    let tg = state.telegram().await?;
+    let (text, entities) = tg.translate(chat_id, message_id, &to).await.map_err(err)?;
+    state.traffic.record("out", "telegram", "messages.translateText", 16, "translation");
+    Ok(Translation { text, entities })
+}
+
 #[tauri::command]
 pub async fn list_sessions(state: S<'_>) -> R<Vec<SessionInfo>> {
     let tg = state.telegram().await?;

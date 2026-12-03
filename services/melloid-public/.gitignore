@@ -1,2 +1,4 @@
 src/embedded-assets.js
 node_modules/
+.dev.vars
+.wrangler/
