@@ -36,6 +36,7 @@
     notifications: { group: "System", label: "Notifications", render: renderNotifications },
     media: { group: "System", label: "Media & Storage", render: renderMedia },
     network: { group: "Security", label: "Network & Tunnels", render: renderNetwork },
+    devices: { group: "Security", label: "Devices", render: renderDevices },
     general: { group: "System", label: "General", render: renderGeneral },
     about: { group: "System", label: "About & Updates", render: renderAbout },
     developer: { group: "System", label: "Developer", render: renderDeveloper, devOnly: true },
@@ -403,6 +404,40 @@
     { name: "WireGuard", url: "socks5h://127.0.0.1:25344", how: "Run wireproxy with your WireGuard config and a [Socks5] BindAddress = 127.0.0.1:25344 section. (Or use the official WireGuard app as a system VPN and leave the proxy empty.)" },
     { name: "SSH tunnel", url: "socks5h://127.0.0.1:1080", how: "ssh -D 1080 -N you@your-server opens a SOCKS5 tunnel through any SSH server." },
   ];
+
+  // ---- Devices (active Telegram sessions) -------------------------------------------
+  //
+  // Like Settings → Devices in Telegram's apps: every signed-in device, when it
+  // was last active and from where, with a way to sign the others out.
+
+  async function renderDevices() {
+    const list = h("div", { class: "mg-list" });
+    const load = async () => {
+      list.replaceChildren(h("p", { class: "mg-hint", text: "Loading…" }));
+      let sessions;
+      try { sessions = (await Bridge.invoke("list_sessions")) || []; } catch (e) { list.replaceChildren(h("p", { class: "mg-error", text: String(e) })); return; }
+      const when = (s) => new Date(s * 1000).toLocaleString();
+      list.replaceChildren(...sessions.map((s) => h("div", { class: `mg-list-item mg-device${s.current ? " mg-current" : ""}` },
+        h("div", { class: "mg-list-main" },
+          h("b", { text: `${s.app || "Unknown app"}${s.current ? " — this device" : ""}` }),
+          h("div", { class: "mg-hint", text: [s.device, s.platform].filter(Boolean).join(" · ") }),
+          h("div", { class: "mg-hint", text: `${s.location || "Unknown location"} · ${s.ip || ""} · active ${when(s.active)} · signed in ${when(s.created)}` }),
+          s.unconfirmed ? h("div", { class: "mg-error", text: "New sign-in not yet confirmed — if this wasn't you, terminate it." }) : null,
+          s.password_pending ? h("div", { class: "mg-error", text: "Waiting for the two-step password." }) : null),
+        s.current ? null : h("button", { class: "mg-btn mg-danger", text: "Terminate", onclick: async () => {
+          if (!(await UI.confirm("Terminate session?", `Sign out ${s.app} on ${s.device}?`, "Terminate"))) return;
+          try { await Bridge.invoke("terminate_session", { hash: s.hash }); UI.toast("Session terminated", "success"); load(); }
+          catch (e) { UI.toast(String(e), "error"); }
+        } }))));
+    };
+    load();
+    return [
+      h("h2", { text: "Devices" }),
+      h("p", { class: "mg-hint", text: "Every app and device signed in to your Telegram account. Terminate any you don't recognise." }),
+      h("div", { class: "mg-toolbar" }, h("button", { class: "mg-btn", text: "Refresh", onclick: load })),
+      list,
+    ];
+  }
 
   async function renderNetwork() {
     const n = (await Bridge.invoke("get_network_settings")) || { obfuscated_transport: true, proxy_url: null, proxy_has_password: false };

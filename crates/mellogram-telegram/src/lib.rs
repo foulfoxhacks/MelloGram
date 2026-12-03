@@ -6,6 +6,7 @@
 //! MelloGram ships none.
 #![forbid(unsafe_code)]
 
+pub mod parity;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
@@ -361,6 +362,8 @@ pub struct ChatSummary {
     /// Notifications are muted for this chat (for folder rules).
     #[serde(default)]
     pub muted: bool,
+    /// In the Archive (Telegram folder 1).
+    pub archived: bool,
     /// For one-to-one chats: the other person's online status.
     pub presence: Option<Presence>,
     pub verified: bool,
@@ -1096,13 +1099,13 @@ impl Telegram {
         let mut out = Vec::new();
         while out.len() < limit {
             let Some(dialog) = iter.next().await? else { break };
-            let (unread, pinned, read_outbox, muted) = match &dialog.raw {
+            let (unread, pinned, read_outbox, muted, archived) = match &dialog.raw {
                 tl::enums::Dialog::Dialog(d) => {
                     let tl::enums::PeerNotifySettings::Settings(n) = &d.notify_settings;
                     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|t| t.as_secs() as i64).unwrap_or(0);
-                    (d.unread_count, d.pinned, d.read_outbox_max_id, n.mute_until.is_some_and(|u| i64::from(u) > now))
+                    (d.unread_count, d.pinned, d.read_outbox_max_id, n.mute_until.is_some_and(|u| i64::from(u) > now), d.folder_id == Some(1))
                 }
-                _ => (0, false, 0, false),
+                _ => (0, false, 0, false, false),
             };
             let last_out = dialog.last_message.as_ref().is_some_and(|m| m.outgoing());
             let last_read = last_out && dialog.last_message.as_ref().is_some_and(|m| m.id() <= read_outbox);
@@ -1120,6 +1123,7 @@ impl Telegram {
                 last_read,
                 contact: matches!(peer, Peer::User(u) if u.contact()),
                 muted,
+                archived,
                 presence: match peer { Peer::User(u) => Some(user_presence(u)), _ => None },
                 verified: match peer { Peer::User(u) => u.verified(), _ => false },
                 bot: matches!(peer, Peer::User(u) if u.is_bot()),
@@ -1154,6 +1158,9 @@ impl Telegram {
             .silent(msg.silent)
             .reply_to(msg.reply_to)
             .link_preview(msg.link_preview);
+        if !msg.entities.is_empty() {
+            input = input.fmt_entities(parity::entities_to_tl(&msg.entities));
+        }
         if let Some(at) = msg.schedule_at {
             input = input.schedule_date(Some(std::time::UNIX_EPOCH + std::time::Duration::from_secs(u64::try_from(at).unwrap_or(0))));
         }
@@ -1472,7 +1479,7 @@ fn preview(text: &str, has_media: bool) -> String {
 /// grammers message → backend-neutral message.
 pub fn convert(m: &grammers_client::message::Message) -> IncomingMessage {
     let sender = m.sender();
-    IncomingMessage {
+    let mut out = IncomingMessage {
         chat_id: m.peer_id().bot_api_dialog_id_unchecked(),
         id: m.id(),
         sender_id: m.sender_id().map(|s| s.bot_api_dialog_id_unchecked()),
@@ -1494,7 +1501,10 @@ pub fn convert(m: &grammers_client::message::Message) -> IncomingMessage {
         highlight: None,
         media: m.media().map(|media| media_info(&media)),
         grouped_id: m.grouped_id(),
-    }
+        ..Default::default()
+    };
+    parity::decorate(m, &mut out);
+    out
 }
 
 // ---- membership detection ------------------------------------------------------

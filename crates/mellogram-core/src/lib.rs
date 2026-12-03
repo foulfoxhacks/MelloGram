@@ -9,6 +9,7 @@
 //!   Telegram library so plugins can be unit-tested without a network.
 #![forbid(unsafe_code)]
 
+pub mod format;
 pub mod appearance;
 pub mod background;
 pub mod manager;
