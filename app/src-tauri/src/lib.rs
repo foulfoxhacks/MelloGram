@@ -172,6 +172,8 @@ pub fn run() {
             extras::import_profile,
             extras::lock_status,
             extras::set_lock_pin,
+            extras::pin_strength,
+            extras::qr_svg,
             extras::clear_lock_pin,
             extras::verify_lock_pin,
             extras::set_lock_options,
