@@ -90,6 +90,8 @@
 
   // ---- info panel -----------------------------------------------------------------
 
+  /** Functions (chat, info, panel) that add sections to the info panel. */
+  const extras = new Set();
   const panel = h("aside", { class: "mg-info-panel", hidden: true, "aria-label": "Chat information" });
   const panelPresence = h("div", { class: "mg-info-presence" });
   document.getElementById("app").append(panel);
@@ -201,6 +203,8 @@
       members,
     ].filter(Boolean));
 
+    for (const fn of extras) { try { fn(chat, info, panel); } catch (e) { console.error(e); } }
+
     if (info.kind !== "user") {
       if (info.members_hidden && !info.can_view_members) {
         members.append(h("p", { class: "mg-hint", text: "The member list is hidden by the group's admins." }));
@@ -245,5 +249,5 @@
 
   window.MelloGram.Presence = { format: formatPresence, isOnline };
   window.MelloGram.showQr = showQr;
-  window.MelloGram.Info = { show: (chat) => showInfo(chat), hide: () => { panel.hidden = true; }, isOpen: () => !panel.hidden };
+  window.MelloGram.Info = { extras, section, show: (chat) => showInfo(chat), hide: () => { panel.hidden = true; }, isOpen: () => !panel.hidden };
 })();

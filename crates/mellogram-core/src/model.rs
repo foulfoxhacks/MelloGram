@@ -190,6 +190,18 @@ pub struct PollInfo {
     pub voters: Option<i32>,
     pub closed: bool,
     pub quiz: bool,
+    /// Several answers may be chosen.
+    #[serde(default)]
+    pub multiple: bool,
+    /// Votes per option (empty until results are visible to you).
+    #[serde(default)]
+    pub results: Vec<i32>,
+    /// Indices of the options you voted for.
+    #[serde(default)]
+    pub chosen: Vec<u32>,
+    /// Index of the right answer of a quiz, once you have answered.
+    #[serde(default)]
+    pub correct: Option<u32>,
 }
 
 impl IncomingMessage {

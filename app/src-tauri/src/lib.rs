@@ -15,6 +15,7 @@ mod media_vault;
 mod network;
 mod parity;
 mod extras;
+mod features;
 mod mellorpc;
 mod state;
 mod wallpapers;
@@ -214,6 +215,24 @@ pub fn run() {
             extras::support_bundle,
             extras::startup_status,
             extras::restart_app,
+            features::shared_media,
+            features::search_global,
+            features::list_contacts,
+            features::create_chat,
+            features::vote_poll,
+            features::send_poll,
+            features::get_privacy,
+            features::set_privacy,
+            features::list_blocked,
+            features::set_blocked,
+            features::picker_stickers,
+            features::picker_gifs,
+            features::picker_file,
+            features::send_picker_item,
+            features::invite_link,
+            features::forum_topics,
+            features::topic_history,
+            features::send_to_topic,
         ])
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {

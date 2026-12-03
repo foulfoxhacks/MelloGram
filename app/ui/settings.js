@@ -37,6 +37,7 @@
     media: { group: "System", label: "Media & Storage", render: renderMedia },
     network: { group: "Security", label: "Network & Tunnels", render: renderNetwork },
     devices: { group: "Security", label: "Devices", render: renderDevices },
+    tgprivacy: { group: "Security", label: "Telegram Privacy", render: () => window.MelloGram.Features.privacyPage() },
     general: { group: "System", label: "General", render: renderGeneral },
     about: { group: "System", label: "About & Updates", render: renderAbout },
     developer: { group: "System", label: "Developer", render: renderDeveloper, devOnly: true },

@@ -230,7 +230,7 @@
       case "web-page": return webPage(m);
       case "contact": return h("div", { class: "mg-contact" }, h("div", { class: "mg-avatar", text: (md.contact?.name || "?").slice(0, 1).toUpperCase() }),
         h("div", {}, h("b", { text: md.contact?.name || "Contact" }), h("div", { class: "mg-muted", text: md.contact?.phone ? `+${md.contact.phone.replace(/^\+/, "")}` : "" })));
-      case "poll": return h("div", { class: "mg-poll" }, h("small", { class: "mg-muted", text: `${md.poll?.quiz ? "Quiz" : "Poll"}${md.poll?.closed ? " · closed" : ""}${md.poll?.voters != null ? ` · ${md.poll.voters} votes` : ""}` }),
+      case "poll": return window.MelloGram.Polls?.render(m) || h("div", { class: "mg-poll" }, h("small", { class: "mg-muted", text: `${md.poll?.quiz ? "Quiz" : "Poll"}${md.poll?.closed ? " · closed" : ""}${md.poll?.voters != null ? ` · ${md.poll.voters} votes` : ""}` }),
         h("b", { text: md.poll?.question || "" }), h("ul", {}, ...(md.poll?.options || []).map((o) => h("li", { text: o }))));
       case "dice": return h("div", { class: "mg-dice", title: `Rolled ${md.value}` }, h("span", { text: md.emoji || "🎲" }), h("b", { text: String(md.value ?? "") }));
       default: return h("div", { class: "mg-media", text: "📎 This attachment type is not supported yet" });

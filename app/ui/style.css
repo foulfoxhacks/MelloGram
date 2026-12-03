@@ -822,3 +822,72 @@ body.mg-layout-community:not(.mg-phone) .mg-composer-row { border-radius: 10px; 
 body.mg-layout-community:not(.mg-phone) .mg-info-panel {
   position: static; grid-area: info; width: 340px; box-shadow: none; z-index: auto;
 }
+
+/* ---- Emoji, sticker and GIF picker ---------------------------------------------- */
+.mg-composer { position: relative; }
+.mg-picker {
+  position: absolute; bottom: calc(100% + 8px); left: 8px; z-index: 30; width: min(380px, calc(100vw - 32px)); height: min(420px, 60vh);
+  display: flex; flex-direction: column; padding: 0; overflow: hidden; box-shadow: 0 12px 40px rgba(0, 0, 0, .35);
+}
+.mg-pick-tabs { display: flex; gap: 4px; padding: 6px; border-bottom: 1px solid var(--mg-border); }
+.mg-pick-tabs [role=tab] { flex: 1; padding: 6px; border: 0; border-radius: 8px; background: none; color: var(--mg-muted); font: inherit; cursor: pointer; }
+.mg-pick-tabs [role=tab][aria-selected=true] { background: var(--mg-surface); color: var(--mg-text); font-weight: 600; }
+.mg-pick-body { flex: 1; overflow-y: auto; padding: 6px 8px 10px; }
+.mg-pick-body h5 { margin: 10px 2px 4px; color: var(--mg-muted); font-size: .75em; text-transform: uppercase; letter-spacing: .04em; }
+.mg-pick-body .mg-search { width: 100%; margin: 2px 0 4px; }
+.mg-emoji-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(36px, 1fr)); }
+.mg-emoji { width: 36px; height: 36px; border: 0; border-radius: 8px; background: none; font-size: 22px; line-height: 1; cursor: pointer; }
+.mg-emoji:hover, .mg-emoji:focus-visible { background: var(--mg-surface); }
+.mg-pick-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 4px; }
+.mg-pick-gifs { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); }
+.mg-pick-tile { aspect-ratio: 1; padding: 4px; border: 0; border-radius: 10px; background: none; cursor: pointer; display: grid; place-items: center; overflow: hidden; }
+.mg-pick-gif { aspect-ratio: 4 / 3; padding: 0; background: var(--mg-surface); }
+.mg-pick-tile:hover, .mg-pick-tile:focus-visible { background: var(--mg-surface); }
+.mg-pick-tile img, .mg-pick-tile video { width: 100%; height: 100%; object-fit: contain; }
+.mg-pick-gif img, .mg-pick-gif video { object-fit: cover; }
+.mg-pick-fallback { font-size: 26px; color: var(--mg-muted); }
+
+/* ---- Polls ----------------------------------------------------------------------- */
+.mg-poll { display: flex; flex-direction: column; gap: 6px; min-width: min(280px, 70vw); }
+.mg-poll-q { font-size: 1.02em; }
+.mg-poll-choice { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--mg-border); border-radius: 10px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.mg-poll-choice:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
+.mg-poll-radio { flex: none; width: 16px; height: 16px; border: 2px solid currentColor; border-radius: 50%; opacity: .7; }
+.mg-poll-choice.mg-picked .mg-poll-radio { background: currentColor; box-shadow: inset 0 0 0 3px var(--mg-surface); opacity: 1; }
+.mg-poll-option:not(.mg-poll-choice) { display: flex; flex-direction: column; gap: 3px; }
+.mg-poll-line { display: flex; gap: 8px; align-items: baseline; }
+.mg-poll-line b { min-width: 3ch; }
+.mg-poll-bar { height: 4px; border-radius: 2px; background: color-mix(in srgb, currentColor 15%, transparent); overflow: hidden; }
+.mg-poll-bar i { display: block; height: 100%; border-radius: 2px; background: currentColor; opacity: .75; }
+.mg-poll-option.mg-right .mg-poll-bar i { background: #2fb66a; opacity: 1; }
+.mg-poll-option.mg-wrong .mg-poll-bar i { background: #e5484d; opacity: 1; }
+.mg-poll-foot { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+.mg-poll-edit { display: flex; flex-direction: column; gap: 6px; }
+.mg-poll-edit-row { display: flex; gap: 6px; align-items: center; }
+.mg-poll-edit-row input[type=text] { flex: 1; }
+.mg-poll-edit:not(.mg-quiz) input[type=radio] { display: none; }
+.mg-check { display: flex; gap: 8px; align-items: center; margin-top: 6px; }
+
+/* ---- Global search, New menu, contacts ---------------------------------------------- */
+.mg-sidebar-head { display: flex; align-items: center; gap: 8px; }
+.mg-sidebar-head h2 { flex: 1; }
+.mg-global-results { padding: 4px 8px 12px; border-top: 1px solid var(--mg-border); }
+.mg-global-results h5 { margin: 10px 4px 4px; color: var(--mg-muted); font-size: .75em; text-transform: uppercase; letter-spacing: .04em; }
+.mg-person, .mg-found-msg { display: flex; gap: 10px; align-items: center; width: 100%; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; border-radius: 8px; }
+.mg-person:hover, .mg-found-msg:hover { background: var(--mg-surface); }
+.mg-contact-list { max-height: 50vh; overflow-y: auto; }
+
+/* ---- Info panel: shared media and topics --------------------------------------------- */
+.mg-shared-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
+.mg-shared-tabs button { padding: 4px 10px; border: 1px solid var(--mg-border); border-radius: 999px; background: none; color: var(--mg-muted); font: inherit; font-size: .85em; cursor: pointer; }
+.mg-shared-tabs button[aria-selected=true] { background: var(--mg-accent); border-color: var(--mg-accent); color: #fff; }
+.mg-shared-body { display: flex; flex-direction: column; gap: 4px; }
+.mg-shared-body.mg-shared-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; }
+.mg-shared-cell { aspect-ratio: 1; padding: 0; border: 0; border-radius: 4px; background: var(--mg-surface); color: var(--mg-muted); overflow: hidden; cursor: pointer; }
+.mg-shared-cell img { width: 100%; height: 100%; object-fit: cover; }
+.mg-shared-row { display: flex; flex-direction: column; gap: 2px; padding: 6px 8px; border: 0; border-radius: 8px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.mg-shared-row:hover { background: var(--mg-surface); }
+.mg-topic { display: flex; gap: 10px; align-items: center; width: 100%; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.mg-topic-dot { flex: none; width: 12px; height: 12px; border-radius: 50%; }
+.mg-topic-messages { max-height: 50vh; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; margin-bottom: 8px; }
+.mg-topic-msg { padding: 6px 8px; border-radius: 8px; background: var(--mg-surface); }

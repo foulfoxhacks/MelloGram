@@ -7,6 +7,7 @@
 #![forbid(unsafe_code)]
 
 pub mod parity;
+pub mod features;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
@@ -620,6 +621,9 @@ pub struct Telegram {
     photo_dcs: std::sync::Mutex<std::collections::HashMap<i64, i32>>,
     /// Future-auth tokens (see `TelegramConfig::logout_tokens`).
     logout_tokens: std::sync::Mutex<Vec<Vec<u8>>>,
+    /// Stickers and GIFs offered in the picker, by document id, so one can be
+    /// sent or previewed without fetching the set again (bounded).
+    pub(crate) docs: std::sync::Mutex<std::collections::HashMap<i64, tl::types::Document>>,
 }
 
 impl Telegram {
@@ -642,6 +646,7 @@ impl Telegram {
             self_id: std::sync::atomic::AtomicI64::new(0),
             photo_dcs: std::sync::Mutex::new(std::collections::HashMap::new()),
             logout_tokens: std::sync::Mutex::new(config.logout_tokens),
+            docs: std::sync::Mutex::new(std::collections::HashMap::new()),
         }))
     }
 
@@ -1081,7 +1086,7 @@ impl Telegram {
 
     // ---- chats & messages ----------------------------------------------------
 
-    async fn peer_ref(&self, chat_id: i64) -> Result<PeerRef> {
+    pub(crate) async fn peer_ref(&self, chat_id: i64) -> Result<PeerRef> {
         let id = PeerId::from_bot_api_dialog_id(chat_id).ok_or(TgError::UnknownChat(chat_id))?;
         self.session.peer_ref(id).await.map_err(session_err)?.ok_or(TgError::UnknownChat(chat_id))
     }
@@ -1865,7 +1870,7 @@ mod tests {
 use grammers_client::media::Media;
 use mellogram_core::model::{ContactInfo, GeoInfo, MediaInfo, MediaKind, PollInfo, WebPreview};
 
-fn text_of(t: &tl::enums::TextWithEntities) -> String {
+pub(crate) fn text_of(t: &tl::enums::TextWithEntities) -> String {
     let tl::enums::TextWithEntities::Entities(t) = t;
     t.text.clone()
 }
@@ -1966,6 +1971,8 @@ pub fn media_info(media: &Media) -> MediaInfo {
                 voters: r.total_voters,
                 closed: p.raw.closed,
                 quiz: p.raw.quiz,
+                multiple: p.raw.multiple_choice,
+                ..features::poll_results(&p.raw, r)
             });
         }
         Media::Geo(g) => {
