@@ -7,6 +7,7 @@ mod activity;
 mod background;
 mod secrets;
 mod traffic;
+mod uploads;
 mod commands;
 mod e2e;
 mod media;
@@ -41,6 +42,7 @@ pub fn run() {
             let dir = app.path().app_config_dir()?;
             let state = Arc::new(state::AppState::open(app.handle().clone(), dir)?);
             app.manage(Arc::clone(&state));
+            uploads::clean_stale(app.handle());
             // Clear any presence left by an interrupted previous session.
             state.publish_presence();
             let rpc = state.store.lock().unwrap().settings.rpc.clone();
@@ -103,6 +105,11 @@ pub fn run() {
             parity::archive_chat,
             parity::list_sessions,
             parity::terminate_session,
+            uploads::begin_upload,
+            uploads::upload_chunk,
+            uploads::finish_upload,
+            uploads::cancel_upload,
+            uploads::discard_staged,
             media::save_media,
             media::send_location,
             media::get_media_settings,
