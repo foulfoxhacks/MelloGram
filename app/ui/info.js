@@ -193,6 +193,7 @@
         row("ID", chat.id))),
       h("div", { class: "mg-toolbar" },
         link ? h("button", { class: "mg-btn", text: "Copy link", onclick: () => navigator.clipboard.writeText(link).then(() => UI.toast("Link copied", "success")) }) : null,
+        link ? h("button", { class: "mg-btn", text: "QR code", onclick: () => showQr(link, chat.title) }) : null,
         h("button", { class: "mg-btn", text: "Copy ID", onclick: () => navigator.clipboard.writeText(String(chat.id)).then(() => UI.toast("ID copied", "success")) }),
         info.personal_channel_id ? h("button", { class: "mg-btn", text: "Personal channel", onclick: () => App().openChatById(info.personal_channel_id).catch((e) => UI.toast(String(e), "info")) }) : null,
         info.pinned_message_id ? h("button", { class: "mg-btn", text: "Pinned message", onclick: () => App().jumpTo(info.pinned_message_id) }) : null,
@@ -227,9 +228,21 @@
     }
   }
 
+  /** A QR code for a public link, drawn by the Rust side (qrcodegen). */
+  async function showQr(link, title) {
+    try {
+      const svg = await Bridge.invoke("qr_svg", { text: link });
+      const img = h("img", { class: "mg-qr", alt: `QR code for ${link}`, src: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}` });
+      UI.modal(title ? `QR code · ${title}` : "QR code", [img, h("p", { class: "mg-hint mg-qr-link", text: link })]);
+    } catch (e) {
+      UI.toast(String(e), "error");
+    }
+  }
+
   function closeBtn() {
     return h("button", { class: "mg-icon-btn mg-info-close", title: "Close", text: "✕", onclick: () => (panel.hidden = true) });
   }
 
   window.MelloGram.Presence = { format: formatPresence, isOnline };
+  window.MelloGram.showQr = showQr;
 })();

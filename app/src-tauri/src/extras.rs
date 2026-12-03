@@ -142,11 +142,13 @@ pub fn import_profile(state: S<'_>, json: String) -> R<Value> {
 
 // ---- App lock -------------------------------------------------------------------------
 
-const PIN_ITERATIONS: u32 = 120_000;
+/// Hashes written before the move to Argon2id: iterated SHA-256 with a hex salt.
+/// Still verified, then replaced by an Argon2id hash on the next correct entry.
+const LEGACY_PIN_ITERATIONS: u32 = 120_000;
 
-fn hash_pin(pin: &str, salt: &str) -> String {
+fn legacy_hash_pin(pin: &str, salt: &str) -> String {
     let mut digest = Sha256::new().chain_update(salt.as_bytes()).chain_update(pin.as_bytes()).finalize();
-    for _ in 1..PIN_ITERATIONS {
+    for _ in 1..LEGACY_PIN_ITERATIONS {
         digest = Sha256::new().chain_update(digest).chain_update(salt.as_bytes()).finalize();
     }
     digest.iter().map(|b| format!("{b:02x}")).collect()
@@ -154,6 +156,38 @@ fn hash_pin(pin: &str, salt: &str) -> String {
 
 fn constant_time_eq(a: &str, b: &str) -> bool {
     a.len() == b.len() && a.bytes().zip(b.bytes()).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+}
+
+/// Argon2id (19 MiB, 2 passes: the OWASP baseline) as a PHC string, which
+/// carries its own salt and parameters.
+fn hash_pin(pin: &str) -> R<String> {
+    use argon2::password_hash::{PasswordHasher, SaltString};
+    let mut salt = [0u8; 16];
+    getrandom::getrandom(&mut salt).map_err(err)?;
+    let salt = SaltString::encode_b64(&salt).map_err(err)?;
+    Ok(argon2::Argon2::default().hash_password(pin.as_bytes(), &salt).map_err(err)?.to_string())
+}
+
+fn verify_pin(pin: &str, hash: &str, salt: Option<&str>) -> bool {
+    use argon2::password_hash::{PasswordHash, PasswordVerifier};
+    if hash.starts_with("$argon2") {
+        return PasswordHash::new(hash).is_ok_and(|parsed| argon2::Argon2::default().verify_password(pin.as_bytes(), &parsed).is_ok());
+    }
+    salt.is_some_and(|salt| constant_time_eq(&legacy_hash_pin(pin, salt), hash))
+}
+
+/// zxcvbn's estimate (0–4) and its advice. Used to refuse trivially guessable
+/// PINs such as `1234` or `password`.
+fn pin_strength_of(pin: &str) -> (u8, Option<String>) {
+    let estimate = zxcvbn::zxcvbn(pin, &["mellogram", "telegram"]);
+    let advice = estimate.feedback().and_then(|f| f.warning().map(|w| w.to_string()).or_else(|| f.suggestions().first().map(|s| s.to_string())));
+    (u8::from(estimate.score()), advice)
+}
+
+#[tauri::command]
+pub fn pin_strength(pin: String) -> Value {
+    let (score, advice) = pin_strength_of(&pin);
+    json!({ "score": score, "advice": advice })
 }
 
 fn check_pin(state: &AppState, pin: &str) -> R<bool> {
@@ -169,8 +203,18 @@ fn check_pin(state: &AppState, pin: &str) -> R<bool> {
         let s = &state.store.lock().unwrap().settings.privacy;
         (s.lock_pin_hash.clone(), s.lock_salt.clone())
     };
-    let (Some(hash), Some(salt)) = (hash, salt) else { return Ok(true) };
-    let ok = constant_time_eq(&hash_pin(pin, &salt), &hash);
+    let Some(hash) = hash else { return Ok(true) };
+    let ok = verify_pin(pin, &hash, salt.as_deref());
+    if ok && !hash.starts_with("$argon2") {
+        // Upgrade an old hash now that the PIN is known.
+        let upgraded = hash_pin(pin)?;
+        {
+            let mut store = state.store.lock().unwrap();
+            store.settings.privacy.lock_pin_hash = Some(upgraded);
+            store.settings.privacy.lock_salt = None;
+        }
+        state.save()?;
+    }
     let mut failures = state.lock_failures.lock().unwrap();
     if ok {
         *failures = (0, None);
@@ -195,19 +239,19 @@ pub async fn set_lock_pin(state: S<'_>, current: Option<String>, pin: String) ->
     if pin.chars().count() < 4 || pin.len() > 64 {
         return Err("use 4–64 characters".into());
     }
+    if let (0, advice) = pin_strength_of(&pin) {
+        return Err(format!("That PIN is too easy to guess. {}", advice.unwrap_or_default()).trim().to_string());
+    }
     let state = Arc::clone(&state);
     tauri::async_runtime::spawn_blocking(move || {
         if !check_pin(&state, current.as_deref().unwrap_or(""))? {
             return Err("current PIN is wrong".to_string());
         }
-        let mut salt = [0u8; 16];
-        getrandom::getrandom(&mut salt).map_err(err)?;
-        let salt: String = salt.iter().map(|b| format!("{b:02x}")).collect();
-        let hash = hash_pin(&pin, &salt);
+        let hash = hash_pin(&pin)?;
         {
             let mut store = state.store.lock().unwrap();
             store.settings.privacy.lock_pin_hash = Some(hash);
-            store.settings.privacy.lock_salt = Some(salt);
+            store.settings.privacy.lock_salt = None;
         }
         state.save()
     })
@@ -664,4 +708,75 @@ pub fn restart_app(state: S<'_>, safe_mode: bool) -> R<()> {
     }
     #[cfg(desktop)]
     state.app.restart();
+}
+
+// ---- QR codes ---------------------------------------------------------------------
+
+/// An SVG QR code (nayuki's `qrcodegen`, the generator behind Telegram's
+/// `lib_qr`) for a profile, invite or MelloID link. Only links are encoded, so
+/// a QR shown by MelloGram never carries a session key or other secret.
+fn qr_svg_for(text: &str) -> R<String> {
+    let lower = text.to_ascii_lowercase();
+    if text.len() > 1024 || !(lower.starts_with("https://") || lower.starts_with("tg://")) || text.chars().any(char::is_control) {
+        return Err("only https:// and tg:// links can be shown as a QR code".into());
+    }
+    let qr = qrcodegen::QrCode::encode_text(text, qrcodegen::QrCodeEcc::Medium).map_err(|_| "link is too long for a QR code".to_string())?;
+    let (size, border) = (qr.size(), 4);
+    let mut path = String::new();
+    for y in 0..size {
+        for x in 0..size {
+            if qr.get_module(x, y) {
+                path.push_str(&format!("M{},{}h1v1h-1z", x + border, y + border));
+            }
+        }
+    }
+    let dim = size + border * 2;
+    Ok(format!(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {dim} {dim}\" shape-rendering=\"crispEdges\" role=\"img\" aria-label=\"QR code\"><rect width=\"100%\" height=\"100%\" fill=\"#fff\"/><path d=\"{path}\" fill=\"#000\"/></svg>"
+    ))
+}
+
+#[tauri::command]
+pub fn qr_svg(text: String) -> R<String> {
+    qr_svg_for(&text)
+}
+
+#[cfg(test)]
+mod qr_tests {
+    #[test]
+    fn links_only() {
+        let svg = super::qr_svg_for("https://id.mellogram.foulfoxhacks.dev/@/ava").unwrap();
+        assert!(svg.starts_with("<svg") && svg.contains("<path d=\"M"));
+        assert!(super::qr_svg_for("javascript:alert(1)").is_err());
+        assert!(super::qr_svg_for("https://x\n").is_err());
+        assert!(super::qr_svg_for(&format!("https://{}", "a".repeat(2000))).is_err());
+    }
+}
+
+#[cfg(test)]
+mod pin_tests {
+    use super::*;
+
+    #[test]
+    fn argon2_round_trip() {
+        let hash = hash_pin("correct horse").unwrap();
+        assert!(hash.starts_with("$argon2id$"));
+        assert!(verify_pin("correct horse", &hash, None));
+        assert!(!verify_pin("correct hors", &hash, None));
+    }
+
+    #[test]
+    fn legacy_hashes_still_verify() {
+        let legacy = legacy_hash_pin("4821", "00ff");
+        assert!(verify_pin("4821", &legacy, Some("00ff")));
+        assert!(!verify_pin("4822", &legacy, Some("00ff")));
+        assert!(!verify_pin("4821", &legacy, None));
+    }
+
+    #[test]
+    fn trivial_pins_score_zero() {
+        assert_eq!(pin_strength_of("1234").0, 0);
+        assert_eq!(pin_strength_of("password").0, 0);
+        assert!(pin_strength_of("tangerine-orbit-57").0 >= 3);
+    }
 }

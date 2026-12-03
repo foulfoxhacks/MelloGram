@@ -701,3 +701,15 @@ body:not(.mg-show-archived) .mg-chat-item.mg-archived { display: none; }
 .mg-pre .token.tag, .mg-pre .token.selector, .mg-pre .token.property { color: #ff8fab; }
 .mg-pre .token.inserted { color: var(--mg-success); } .mg-pre .token.deleted { color: var(--mg-danger); }
 .mg-pre[data-lang]:not([data-lang=""])::before { content: attr(data-lang); display: block; font-size: .72em; color: var(--mg-muted); margin-bottom: 4px; text-transform: lowercase; }
+
+/* PIN strength (zxcvbn) and QR codes (qrcodegen) */
+.mg-strength { display: grid; gap: 4px; margin: 2px 0 6px; }
+.mg-strength > span { height: 4px; border-radius: 2px; background: var(--mg-border, #333); position: relative; overflow: hidden; }
+.mg-strength > span::after { content: ""; position: absolute; inset: 0 auto 0 0; width: 0; border-radius: inherit; transition: width .2s, background .2s; }
+.mg-strength[data-score="0"] > span::after { width: 12%; background: #e5484d; }
+.mg-strength[data-score="1"] > span::after { width: 30%; background: #f76b15; }
+.mg-strength[data-score="2"] > span::after { width: 55%; background: #ffc53d; }
+.mg-strength[data-score="3"] > span::after { width: 80%; background: #46a758; }
+.mg-strength[data-score="4"] > span::after { width: 100%; background: #30a46c; }
+.mg-qr { display: block; width: min(280px, 70vw); aspect-ratio: 1; margin: 0 auto; border-radius: 12px; image-rendering: pixelated; }
+.mg-qr-link { text-align: center; word-break: break-all; }

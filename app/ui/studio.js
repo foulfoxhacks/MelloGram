@@ -299,6 +299,19 @@
     const current = h("input", { type: "password", placeholder: "Current PIN", autocomplete: "off" });
     const pin = h("input", { type: "password", placeholder: "New PIN (4+ characters)", autocomplete: "off" });
     const pin2 = h("input", { type: "password", placeholder: "Repeat new PIN", autocomplete: "off" });
+    // zxcvbn's estimate (computed in Rust) as the user types; the Rust side
+    // refuses a score of 0 whatever the UI shows.
+    const meter = h("div", { class: "mg-strength", "data-score": "-1" }, h("span"), h("small", { class: "mg-hint" }));
+    let strengthTimer = 0;
+    pin.addEventListener("input", () => {
+      clearTimeout(strengthTimer);
+      strengthTimer = setTimeout(async () => {
+        if (!pin.value) { meter.dataset.score = "-1"; meter.lastChild.textContent = ""; return; }
+        const { score, advice } = await Bridge.invoke("pin_strength", { pin: pin.value }).catch(() => ({ score: -1 }));
+        meter.dataset.score = String(score);
+        meter.lastChild.textContent = [["Too easy to guess", "Weak", "Fair", "Good", "Strong"][score], advice].filter(Boolean).join(" · ");
+      }, 150);
+    });
     const minutes = h("input", { type: "number", min: 0, max: 1440, value: status.lock_after_minutes });
     let onStart = status.lock_on_start;
 
@@ -314,8 +327,8 @@
       h("h2", { text: "Privacy & Security" }),
       h("p", { class: "mg-muted", text: "These controls change what your own screen shows and what this client sends. They cannot stop someone you message from screenshotting, forwarding or copying it." }),
       section("App lock", status.has_pin ? "A PIN is set" : "Protect MelloGram with a PIN", true,
-        h("p", { class: "mg-hint", text: "The PIN is stored only as a salted, stretched hash on this device and is never exported. It keeps casual onlookers out; it does not encrypt your Telegram session file." }),
-        status.has_pin ? current : null, pin, pin2,
+        h("p", { class: "mg-hint", text: "The PIN is stored only as an Argon2id hash on this device and is never exported. It keeps casual onlookers out; it does not encrypt your Telegram session file." }),
+        status.has_pin ? current : null, pin, meter, pin2,
         h("div", { class: "mg-toolbar" },
           h("button", { class: "mg-btn mg-primary", text: status.has_pin ? "Change PIN" : "Set PIN", onclick: async () => {
             if (pin.value !== pin2.value) return UI.toast("PINs don't match", "error");
