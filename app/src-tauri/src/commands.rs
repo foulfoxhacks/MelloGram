@@ -363,6 +363,14 @@ pub struct SendRequest {
     /// Deliver later (unix seconds): a Telegram scheduled message.
     #[serde(default)]
     schedule_at: Option<i64>,
+    /// Turn **bold**, __italic__, `code`, [links](https://…) etc. into
+    /// Telegram formatting (default on, like Telegram Desktop).
+    #[serde(default = "default_true")]
+    format: bool,
+}
+
+fn default_true() -> bool {
+    true
 }
 
 /// Telegram accepts scheduled messages up to 365 days ahead; anything in the
@@ -389,6 +397,7 @@ pub enum SendOutcome {
 
 #[tauri::command]
 pub async fn send_message(state: S<'_>, request: SendRequest) -> R<SendOutcome> {
+    let request_format = request.format;
     let mut msg = OutgoingMessage::text(request.chat_id, request.text);
     msg.reply_to = request.reply_to;
     msg.silent = request.silent;
@@ -414,6 +423,15 @@ pub async fn send_message(state: S<'_>, request: SendRequest) -> R<SendOutcome> 
         }
     };
     let tg = state.telegram().await?;
+    // Formatting markers become Telegram entities, except for overlay
+    // messages, whose text Telegram only ever sees as ciphertext.
+    if request_format && !state.e2e.chat_enabled(msg.chat_id) {
+        let (plain, entities) = mellogram_core::format::parse(&msg.text);
+        if !entities.is_empty() {
+            msg.text = plain;
+            msg.entities = entities;
+        }
+    }
     // End-to-end overlay: the text is encrypted here and only the ciphertext
     // ever reaches Telegram. The plaintext is kept locally for the bubble.
     let mut encrypted_plaintext: Option<String> = None;

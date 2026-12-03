@@ -19,6 +19,9 @@ pub struct OutgoingMessage {
     /// Unix time to deliver at (Telegram scheduled message). `None` sends now.
     #[serde(default)]
     pub schedule_at: Option<i64>,
+    /// Formatting (bold, links…) for `text`, UTF-16 offsets.
+    #[serde(default)]
+    pub entities: Vec<crate::format::TextEntity>,
 }
 
 impl OutgoingMessage {
@@ -74,6 +77,23 @@ pub struct IncomingMessage {
     pub media: Option<MediaInfo>,
     /// Messages sharing this id form one album.
     pub grouped_id: Option<i64>,
+    /// Bold, italic, links, spoilers, code… (UTF-16 offsets).
+    #[serde(default)]
+    pub entities: Vec<crate::format::TextEntity>,
+    /// Reaction counts; `chosen` marks the ones you added.
+    #[serde(default)]
+    pub reactions: Vec<ReactionCount>,
+    /// Pinned in its chat.
+    #[serde(default)]
+    pub pinned: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReactionCount {
+    /// The emoji, or "custom" / "paid" for reactions shown as a generic mark.
+    pub emoji: String,
+    pub count: i32,
+    pub chosen: bool,
 }
 
 /// Backend-neutral description of a message attachment.

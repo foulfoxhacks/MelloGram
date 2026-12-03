@@ -39,3 +39,29 @@ Rust: `mellogram-telegram` 11/11 tests (typing mapping, resend rule, token cap/d
 - Two-step passwords: `auth.checkPassword` is called directly (SRP via `grammers-crypto`), so the authorization and its `future_auth_token` reach `finish_login`; SRP parameters are refreshed after a wrong password.
 - Groups filters (desktop and phone) include every non-user, non-channel kind; phone "Personal" excludes bots like desktop.
 - Web: avatar queue cannot stall on a stale bundle; exact last-seen times shown ("today at 14:03").
+
+## Feature parity pass (2026-12-03)
+
+Second review, wider than login: the directory structure of Telegram Desktop
+(`Telegram/SourceFiles/{history/view,dialogs,info,settings,chat_helpers,boxes}`)
+and Telegram Android (`TMessagesProj/.../org/telegram/ui/*Activity`) was mapped
+against MelloGram's commands to find user-facing gaps. Behaviour and the
+public MTProto methods were used; no Telegram code was copied.
+
+| Telegram area | Desktop / Android | MelloGram now |
+|---|---|---|
+| Formatted text | `history_item_text`, `message_field` / `ChatActivity` | Incoming entities rendered (bold, italic, underline, strike, spoiler with click-to-reveal, code, pre with language, quotes, links, mentions, hashtags). Composer accepts Desktop's markers (`**`, `__`, `~~`, `||`, `` ` ``, ```` ``` ````, `[text](url)`); single `*`/`_` stay literal. Own parser, UTF-16 offsets, link schemes limited to http(s)/tg/mailto. Not applied to overlay-encrypted messages. |
+| Reactions | `history_view_reaction_*` / `ChatReactionsEditActivity` | Counts shown under messages; click to add/remove; React… picker (`messages.sendReaction`). |
+| Forwarding | `history_view_forward_panel` / `ShareActivity` | Forward… to up to 20 chats, optional hidden sender (`messages.forwardMessages`, `drop_author`). |
+| Pinned messages | `history_view_pinned_bar` | Pinned bar under the chat header; Pin / unpin (`messages.updatePinnedMessage`, silent). |
+| In-chat search | `history_view_compose_search` | 🔍 in the chat header (`messages.search`). |
+| Mute | `ProfileNotificationsActivity` | "Mute on all devices…" (1 h, 8 h, 2 days, forever) via `account.updateNotifySettings`; MelloGram's local mute stays separate. |
+| Archive | `dialogs_archive_slide` / `ArchiveSettingsActivity` | Archive / Unarchive (`folders.editPeerFolders`); archived chats behind one row at the top of the list. |
+| Devices | `settings_active_sessions` / `SessionsActivity` | Settings → Devices: every session with app, device, location, IP, activity; terminate others (`account.getAuthorizations`, `account.resetAuthorization`). |
+
+Still missing compared with the official apps (next candidates): sticker/GIF/emoji
+picker for sending (`chat_helpers/stickers_*`, `gifs_list_widget`), voice-note
+recording (`history_view_voice_record_bar`), shared-media tabs in the info panel
+(`info_media_*`), polls (create/vote), forum topics, saved messages and contacts
+screens, creating groups/channels, admin tools (ban, permissions, invite links),
+privacy settings and blocked users, calls and stories.

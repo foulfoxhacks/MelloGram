@@ -11,6 +11,7 @@ mod commands;
 mod e2e;
 mod media;
 mod network;
+mod parity;
 mod extras;
 mod mellorpc;
 mod state;
@@ -94,6 +95,14 @@ pub fn run() {
             commands::check_for_update,
             network::get_network_settings,
             network::set_network_settings,
+            parity::react_message,
+            parity::forward_messages,
+            parity::pin_message,
+            parity::search_chat,
+            parity::mute_chat,
+            parity::archive_chat,
+            parity::list_sessions,
+            parity::terminate_session,
             media::save_media,
             media::send_location,
             media::get_media_settings,
