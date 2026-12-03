@@ -294,3 +294,50 @@ input:focus, textarea:focus { border-color: var(--mello-purple); }
 .tg-search-hit { display: flex; flex-direction: column; gap: 2px; text-align: left; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--mello-border); background: var(--mello-surface); color: var(--mello-text); font: inherit; cursor: pointer; }
 .tg-search-hit small { color: var(--mello-text-2); }
 .mw-btn.mw-danger { background: var(--mello-danger); color: #fff; }
+
+/* ---- Voice, picker, polls, global search, privacy (web-features.js) ---- */
+/* tools | text | mic-or-send (only one of the two is shown at a time) */
+.mw-composer { position: relative; grid-template-columns: auto 1fr auto; }
+.mw-compose-tools { display: flex; gap: 2px; }
+.mw-mic { width: 40px; height: 40px; font-size: 18px; }
+.mw-composer:not(.has-text) .mw-send { display: none; }
+.mw-composer.has-text .mw-mic { display: none; }
+.mw-composer.is-recording > :not(.mw-voice-bar):not(.mw-compose-note) { visibility: hidden; }
+.mw-voice-bar { position: absolute; inset: 6px 8px auto 8px; display: flex; gap: 10px; align-items: center; padding: 6px 10px; border-radius: 12px; background: var(--mello-surface, #2a2440); }
+.mw-voice-bar[hidden] { display: none; }
+.mw-voice-dot { width: 10px; height: 10px; border-radius: 50%; background: #e5484d; animation: mw-pulse 1s infinite alternate; }
+@keyframes mw-pulse { to { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .mw-voice-dot { animation: none; } }
+.mw-voice-time { font-variant-numeric: tabular-nums; min-width: 4ch; }
+.mw-voice-meter { flex: 1; height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--mello-purple, #8b5cf6) calc(var(--level, 0) * 100%), rgba(255, 255, 255, .12) 0); }
+.mw-picker { position: absolute; bottom: calc(100% + 8px); left: 8px; z-index: 20; width: min(360px, calc(100vw - 32px)); height: min(380px, 55vh); display: flex; flex-direction: column; border-radius: 14px; background: var(--mello-surface, #241f36); box-shadow: 0 12px 40px rgba(0, 0, 0, .4); overflow: hidden; }
+.mw-pick-tabs { display: flex; gap: 4px; padding: 6px; border-bottom: 1px solid rgba(255, 255, 255, .08); }
+.mw-pick-tabs [role=tab] { flex: 1; padding: 6px; border: 0; border-radius: 8px; background: none; color: inherit; opacity: .7; font: inherit; cursor: pointer; }
+.mw-pick-tabs [role=tab][aria-selected=true] { opacity: 1; background: rgba(255, 255, 255, .08); font-weight: 600; }
+.mw-pick-body { flex: 1; overflow-y: auto; padding: 6px 8px; }
+.mw-pick-body h5 { margin: 10px 2px 4px; font-size: .75em; text-transform: uppercase; opacity: .7; }
+.mw-emoji-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(36px, 1fr)); }
+.mw-emoji { width: 36px; height: 36px; border: 0; border-radius: 8px; background: none; font-size: 22px; cursor: pointer; }
+.mw-emoji:hover, .mw-pick-tile:hover { background: rgba(255, 255, 255, .08); }
+.mw-pick-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 4px; }
+.mw-pick-gifs { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
+.mw-pick-tile { aspect-ratio: 1; padding: 4px; border: 0; border-radius: 10px; background: none; color: inherit; cursor: pointer; display: grid; place-items: center; overflow: hidden; font-size: 24px; }
+.mw-pick-tile img { width: 100%; height: 100%; object-fit: contain; }
+.tg-poll { display: flex; flex-direction: column; gap: 6px; min-width: min(260px, 65vw); margin: 4px 0; }
+.tg-poll-choice { padding: 8px 10px; border: 1px solid rgba(255, 255, 255, .25); border-radius: 10px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.tg-poll-choice.is-picked { background: rgba(255, 255, 255, .14); }
+.tg-poll-row { display: flex; flex-direction: column; gap: 3px; }
+.tg-poll-bar { height: 4px; border-radius: 2px; background: rgba(255, 255, 255, .15); overflow: hidden; }
+.tg-poll-bar i { display: block; height: 100%; background: currentColor; opacity: .75; }
+.tg-poll-row.is-right .tg-poll-bar i { background: #2fb66a; opacity: 1; }
+.tg-poll-row.is-wrong .tg-poll-bar i { background: #e5484d; opacity: 1; }
+.tg-poll-foot { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+.tg-poll-edit { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
+.tg-check { display: flex; gap: 8px; align-items: center; margin: 6px 0; }
+.mw-global { padding: 4px 8px 12px; border-top: 1px solid rgba(255, 255, 255, .08); }
+.mw-global[hidden] { display: none; }
+.mw-global h5 { margin: 10px 4px 4px; font-size: .75em; text-transform: uppercase; opacity: .7; }
+.mw-person { width: 100%; }
+.mw-contacts { max-height: 50vh; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; margin: 8px 0; }
+.mw-privacy { display: flex; flex-direction: column; gap: 6px; }
+.mw-privacy-row { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 6px 0; }

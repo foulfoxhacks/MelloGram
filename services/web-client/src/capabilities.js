@@ -46,6 +46,20 @@ export function capabilities(beta = false) {
       detail: beta ? "Recent direct chats and groups with unread counts, paged history, text messages and downloads up to 4 MiB." : "Available only when the messaging beta is enabled. The Worker does not store messages.",
     },
     {
+      id: "voice",
+      label: "Voice messages",
+      ready: false,
+      beta,
+      detail: beta ? "Record in the browser; the shared Rust remuxer (WebAssembly) turns the recording into a Telegram voice note with its waveform, without re-encoding." : "Available with the messaging beta.",
+    },
+    {
+      id: "extras",
+      label: "Stickers, polls, search, groups, privacy",
+      ready: false,
+      beta,
+      detail: beta ? "Emoji, sticker and GIF picker; vote in and create polls and quizzes; global search; contacts, new groups and Saved Messages; Telegram privacy settings and blocked users." : "Available with the messaging beta.",
+    },
+    {
       id: "overlay-wasm",
       label: "Overlay protocol in the browser",
       ready: true,
