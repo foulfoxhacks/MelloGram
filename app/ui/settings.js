@@ -504,6 +504,7 @@
           ["classic", "Classic", "Discord-classic style: a narrow avatar rail, flat left-aligned messages with avatars."],
           ["compact", "Compact", "Dense list and tight bubbles for small screens or lots of chats."],
           ["wide", "Wide", "Roomy bubbles and a wider chat list for big monitors."],
+          ["community", "Community", "Discord-style: groups and channels on a server rail, a direct-messages column with your profile at the bottom, flat messages and a docked profile panel."],
         ].map(([id, name, hint]) => h("button", {
           class: `mg-layout-option${(g.layout || "telegram") === id ? " mg-active" : ""}`,
           onclick: async () => {

@@ -84,8 +84,14 @@ const Hooks = {
   messageRender: new Set(),
   chatSorters: new Set(),
   chatRender: new Set(),
+  /** Extra chat-list filters (all must pass); used by layouts. */
+  chatFilters: new Set(),
+  /** Called after the chat list is redrawn, with every chat. */
+  chatsRendered: new Set(),
   chatActions: new Map(),
   chatOpen: new Set(),
+  /** Called once signed in, with { id, name, username }. */
+  ready: new Set(),
   timeFormatter: null,
   composerFlags: {},
 };

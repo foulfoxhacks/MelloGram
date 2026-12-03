@@ -725,3 +725,100 @@ body.mg-recording .mg-composer-row { display: none; }
 @media (prefers-reduced-motion: reduce) { .mg-voice-dot { animation: none; } }
 .mg-voice-time { font-variant-numeric: tabular-nums; min-width: 3.5em; }
 .mg-voice-wave { flex: 1; height: 28px; min-width: 60px; color: var(--mg-accent); }
+
+/* ---- Community layout: server rail, DM column, flat messages, docked profile ---- */
+/* The rail column holds the group icons and, below them, the app buttons the
+   other layouts keep in the title bar (search, palette, settings). */
+body.mg-layout-community:not(.mg-phone) .mg-app {
+  grid-template: "rail side main info" 1fr "title side main info" auto / 72px 272px minmax(0, 1fr) auto;
+}
+body.mg-layout-community:not(.mg-phone) .mg-titlebar {
+  grid-area: title; flex-direction: column; justify-content: flex-end; gap: 8px; padding: 8px 0 12px;
+  border: 0; border-top: 1px solid var(--mg-border); background: color-mix(in srgb, var(--mg-bg) 70%, #000);
+}
+body.mg-layout-community:not(.mg-phone) .mg-titlebar .mg-brand,
+body.mg-layout-community:not(.mg-phone) .mg-workspace-chip { display: none; }
+body.mg-layout-community:not(.mg-phone) .mg-header-buttons { flex-direction: column; gap: 6px; }
+body.mg-layout-community:not(.mg-phone) #open-palette { margin-top: 0; }
+body.mg-layout-community:not(.mg-phone) .mg-rail {
+  grid-area: rail; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 0;
+  overflow-y: auto; scrollbar-width: none; background: color-mix(in srgb, var(--mg-bg) 70%, #000);
+}
+body.mg-layout-community .mg-rail::-webkit-scrollbar { display: none; }
+.mg-rail-item {
+  position: relative; flex: none; width: 48px; height: 48px; padding: 0; border: 0; background: none; cursor: pointer;
+  --mg-avatar: 48px;
+}
+.mg-rail-item .mg-avatar, .mg-rail-home {
+  border-radius: 50%; transition: border-radius .18s ease, background .18s ease;
+}
+.mg-rail-home { display: grid; place-items: center; background: var(--mg-surface); }
+.mg-rail-home img { width: 30px; height: 30px; }
+.mg-rail-item:hover .mg-avatar, .mg-rail-item.mg-selected .mg-avatar,
+.mg-rail-home:hover, .mg-rail-home.mg-selected { border-radius: 32%; }
+.mg-rail-home.mg-selected, .mg-rail-home:hover { background: var(--mg-accent); }
+/* The pill on the left edge: dot for unread, taller on hover, full when selected. */
+.mg-rail-item::before {
+  content: ""; position: absolute; left: -12px; top: 50%; width: 4px; height: 0; border-radius: 0 4px 4px 0;
+  background: var(--mg-text); transform: translateY(-50%); transition: height .18s ease;
+}
+.mg-rail-item.mg-has-unread::before { height: 8px; }
+.mg-rail-item:hover::before { height: 20px; }
+.mg-rail-item.mg-selected::before { height: 40px; }
+.mg-rail-badge {
+  position: absolute; right: -4px; bottom: -4px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px;
+  background: var(--mg-danger, #e5484d); color: #fff; font-size: 11px; font-weight: 700; line-height: 16px; text-align: center;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--mg-bg) 70%, #000);
+}
+.mg-rail-sep { flex: none; width: 32px; height: 2px; border-radius: 1px; background: var(--mg-border); }
+@media (prefers-reduced-motion: reduce) {
+  .mg-rail-item::before, .mg-rail-item .mg-avatar, .mg-rail-home { transition: none; }
+}
+
+body.mg-layout-community:not(.mg-phone) .mg-filters { display: none; }
+body.mg-layout-community:not(.mg-phone) .mg-sidebar { --mg-avatar: 34px; }
+body.mg-layout-community:not(.mg-phone) .mg-sidebar-head h2 { font-size: 1em; }
+body.mg-layout-community:not(.mg-phone) .mg-chat-item { padding: 6px 8px; margin-inline: 8px; }
+body.mg-layout-community:not(.mg-phone) .mg-chat-time,
+body.mg-layout-community:not(.mg-phone) .mg-receipt { display: none; }
+body.mg-layout-community:not(.mg-phone) .mg-chat-last { font-size: .82em; }
+body.mg-layout-community:not(.mg-phone)[data-community-view="group"] .mg-chat-list,
+body.mg-layout-community:not(.mg-phone)[data-community-view="group"] .mg-search { display: none; }
+.mg-community-column { display: flex; flex-direction: column; gap: 2px; padding: 4px 8px 8px; border-bottom: 1px solid var(--mg-border); }
+.mg-community-sub { font-size: .75em; text-transform: uppercase; letter-spacing: .04em; color: var(--mg-muted); padding: 4px 8px; }
+.mg-community-link {
+  display: flex; gap: 10px; align-items: center; width: 100%; padding: 7px 8px; border: 0; border-radius: 6px;
+  background: none; color: var(--mg-muted); font: inherit; text-align: left; cursor: pointer;
+}
+.mg-community-link span { width: 18px; text-align: center; }
+.mg-community-link:hover { background: var(--mg-surface); color: var(--mg-text); }
+
+/* Account panel at the bottom of the column. */
+body.mg-layout-community:not(.mg-phone) .mg-chat-list { flex: 1; }
+.mg-account-panel {
+  display: none; align-items: center; gap: 8px; padding: 8px 10px; margin-top: auto;
+  background: color-mix(in srgb, var(--mg-bg) 80%, #000); --mg-avatar: 34px;
+}
+body.mg-layout-community:not(.mg-phone) .mg-account-panel { display: flex; }
+.mg-account-text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.2; }
+.mg-account-text b, .mg-account-text span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mg-account-text span { font-size: .78em; }
+
+/* Flat, left-aligned messages. */
+body.mg-layout-community:not(.mg-phone) .mg-message,
+body.mg-layout-community:not(.mg-phone) .mg-message.mg-out {
+  align-self: stretch; max-width: none; background: none; color: var(--mg-text); border-radius: 4px; padding: 4px 16px; margin-block: 1px;
+  box-shadow: none;
+}
+body.mg-layout-community:not(.mg-phone) .mg-message .mg-sender { color: var(--mg-accent); opacity: 1; font-weight: 600; }
+body.mg-layout-community:not(.mg-phone) .mg-message .mg-meta { color: var(--mg-muted); }
+body.mg-layout-community:not(.mg-phone) .mg-message a { color: var(--mg-accent); }
+body.mg-layout-community:not(.mg-phone) .mg-message:hover { background: color-mix(in srgb, var(--mg-surface) 55%, transparent); }
+body.mg-layout-community:not(.mg-phone) .mg-message.mg-out .mg-sender { display: flex; }
+body.mg-layout-community:not(.mg-phone) .mg-message.mg-out .mg-sender:empty::before { content: "You"; }
+body.mg-layout-community:not(.mg-phone) .mg-composer-row { border-radius: 10px; background: var(--mg-surface); padding: 4px 6px; }
+
+/* The profile docks on the right instead of floating. */
+body.mg-layout-community:not(.mg-phone) .mg-info-panel {
+  position: static; grid-area: info; width: 340px; box-shadow: none; z-index: auto;
+}

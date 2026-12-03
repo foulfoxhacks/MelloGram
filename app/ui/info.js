@@ -245,4 +245,5 @@
 
   window.MelloGram.Presence = { format: formatPresence, isOnline };
   window.MelloGram.showQr = showQr;
+  window.MelloGram.Info = { show: (chat) => showInfo(chat), hide: () => { panel.hidden = true; }, isOpen: () => !panel.hidden };
 })();
