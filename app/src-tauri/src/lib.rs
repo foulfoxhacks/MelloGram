@@ -123,6 +123,7 @@ pub fn run() {
             media::chat_photo,
             media::media_selftest,
             media::media_errors,
+            media::media_report,
             activity::traffic_log,
             activity::traffic_clear,
             activity::wakatime_status,
