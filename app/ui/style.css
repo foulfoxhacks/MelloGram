@@ -897,3 +897,34 @@ body.mg-layout-community:not(.mg-phone) .mg-info-panel {
 .mg-admin-checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 6px 14px; margin: 8px 0 12px; }
 .mg-admin .mg-member .mg-toolbar { flex-wrap: wrap; justify-content: flex-end; }
 .mg-btn.mg-small { padding: 3px 8px; font-size: 12px; }
+
+/* ---- MelloConnect ---- */
+.mg-connect-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 12px; margin-top: 12px; }
+.mg-connect-card { border: 1px solid var(--mg-border, rgba(127,127,127,.25)); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.mg-connect-head { display: flex; gap: 10px; align-items: flex-start; }
+.mg-connect-head > div { flex: 1; min-width: 0; }
+.mg-connect-head h3 { margin: 0; font-size: 1rem; }
+.mg-connect-head p { margin: 2px 0 0; }
+.mg-connect-icon { font-size: 1.6rem; line-height: 1; }
+.mg-connect-status { font-size: .75rem; padding: 2px 8px; border-radius: 999px; white-space: nowrap; max-width: 45%; overflow: hidden; text-overflow: ellipsis; }
+.mg-connect-on { background: rgba(46,160,67,.18); color: #2ea043; }
+.mg-connect-off { background: rgba(127,127,127,.15); }
+.mg-connect-ask { background: rgba(56,139,253,.15); color: #388bfd; }
+.mg-connect-warn { background: rgba(210,153,34,.2); color: #d29922; }
+.mg-connect-more summary { cursor: pointer; font-size: .85rem; }
+.mg-connect-more h5 { margin: 8px 0 2px; font-size: .8rem; }
+.mg-connect-more ul { margin: 0; padding-left: 18px; font-size: .85rem; }
+
+/* ---- MelloStats ---- */
+.mg-spark { width: 100%; max-width: 480px; height: 70px; display: block; margin: 8px 0; }
+.mg-spark polyline { fill: none; stroke-width: 2; }
+.mg-spark-0 { stroke: #388bfd; fill: #388bfd; } .mg-spark-1 { stroke: #2ea043; fill: #2ea043; }
+.mg-spark-2 { stroke: #d29922; fill: #d29922; } .mg-spark-3 { stroke: #a371f7; fill: #a371f7; }
+.mg-spark polyline.mg-spark-0, .mg-spark polyline.mg-spark-1, .mg-spark polyline.mg-spark-2, .mg-spark polyline.mg-spark-3 { fill: none; }
+.mg-spark-key { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: currentColor; }
+span.mg-spark-0 { color: #388bfd; } span.mg-spark-1 { color: #2ea043; } span.mg-spark-2 { color: #d29922; } span.mg-spark-3 { color: #a371f7; }
+.mg-bars { display: flex; flex-direction: column; gap: 6px; margin: 10px 0; }
+.mg-bar-row { display: grid; grid-template-columns: minmax(0, 14em) 1fr auto; gap: 8px; align-items: center; }
+.mg-bar-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .85rem; }
+.mg-bar-track { height: 8px; border-radius: 4px; background: rgba(127,127,127,.18); overflow: hidden; }
+.mg-bar-fill { display: block; height: 100%; background: var(--mg-accent, #388bfd); }

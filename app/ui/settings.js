@@ -27,6 +27,7 @@
     themes: { group: "Customize", label: "Themes", render: renderThemes },
     quickcss: { group: "Customize", label: "QuickCSS", render: renderQuickCss },
     workspaces: { group: "Customize", label: "Workspaces & Sharing", render: () => P().workspaces() },
+    connect: { group: "Data", label: "MelloConnect", render: () => P().connect() },
     backup: { group: "Data", label: "Backup & Restore", render: renderBackup },
     privacy: { group: "Security", label: "Privacy & Security", render: () => P().privacy() },
     e2e: { group: "Security", label: "End-to-End Overlay", render: () => P().e2e() },
