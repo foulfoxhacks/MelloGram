@@ -30,6 +30,8 @@ export function validateAndSanitizeProfile(input) {
     throw new Error("Display name must contain 1–64 characters.");
   }
   if (!textLength(profile.headline || "", 120)) throw new Error("Headline is too long.");
+  if (profile.pronouns != null && (typeof profile.pronouns !== "string" || !textLength(profile.pronouns, 40))) throw new Error("Pronouns can be at most 40 characters.");
+  if (profile.pronouns != null) profile.pronouns = profile.pronouns.trim();
   if (!VISIBILITIES.has(profile.visibility)) throw new Error("Unsupported profile visibility.");
   if (!THEMES.has(profile.profile_theme)) throw new Error("Unsupported profile theme.");
   if (!FRAMES.has(profile.avatar_frame)) throw new Error("Unsupported avatar frame.");
@@ -128,13 +130,15 @@ export function projectVerifiedConnection(record) {
   };
 }
 
-export function publicProfileProjection(profile, verifiedConnections = []) {
+export function publicProfileProjection(profile, verifiedConnections = [], melloidBadges = [], memberSince = null) {
   if (!profile || profile.visibility === "private") return null;
   const output = {
     schema_version: profile.schema_version,
     slug: profile.slug,
     display_name: profile.display_name,
     headline: profile.headline,
+    pronouns: profile.pronouns || null,
+    member_since: memberSince,
     avatar_url: profile.avatar_url,
     banner_url: profile.banner_url,
     accent_color: profile.accent_color,
@@ -148,7 +152,7 @@ export function publicProfileProjection(profile, verifiedConnections = []) {
         && !verifiedConnections.some((trusted) => trusted.provider === String(item.provider || "").toLowerCase())),
       ...verifiedConnections.map(projectVerifiedConnection).filter(Boolean),
     ],
-    badges: (profile.badges || []).filter((item) => item.visible),
+    badges: [...melloidBadges, ...(profile.badges || []).filter((item) => item.visible)],
     widgets: (profile.widgets || []).filter((item) => item.enabled).sort((a, b) => a.position - b.position),
     show_presence: false,
     presence: null,

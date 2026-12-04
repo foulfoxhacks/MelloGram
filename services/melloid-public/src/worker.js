@@ -1,3 +1,4 @@
+import { automaticBadges, isAdmin, serverBadges, validateGrant } from "./badges.js";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { publicProfileProjection, validateAndSanitizeProfile } from "./profile.js";
 import { normalizeProviderIdentity, normalizeSteamIdentity, validateSteamOpenIdResponse } from "./connections.js";
@@ -437,7 +438,7 @@ async function saveOwnProfile(request, env) {
   const updatedAt = new Date().toISOString();
   try {
     await env.DB.prepare(
-      "INSERT INTO profiles (owner_telegram_id, slug, visibility, profile_json, updated_at) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT(owner_telegram_id) DO UPDATE SET slug = excluded.slug, visibility = excluded.visibility, profile_json = excluded.profile_json, updated_at = excluded.updated_at"
+      "INSERT INTO profiles (owner_telegram_id, slug, visibility, profile_json, updated_at, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?5) ON CONFLICT(owner_telegram_id) DO UPDATE SET slug = excluded.slug, visibility = excluded.visibility, profile_json = excluded.profile_json, updated_at = excluded.updated_at"
     ).bind(session.telegramId, profile.slug, profile.visibility, JSON.stringify(profile), updatedAt).run();
   } catch {
     return json({ error: "Could not save this handle. It may have been claimed by another user." }, 409);
@@ -776,13 +777,14 @@ async function unlinkConnection(request, env, session, provider) {
 async function getPublicProfile(slug, env) {
   if (!/^[a-z0-9-]{1,32}$/.test(slug)) return json({ error: "Profile not found." }, 404);
   const row = await env.DB.prepare(
-    "SELECT owner_telegram_id, profile_json, visibility, updated_at FROM profiles WHERE slug = ?1"
+    "SELECT owner_telegram_id, profile_json, visibility, updated_at, created_at FROM profiles WHERE slug = ?1"
   ).bind(slug).first();
   if (!row || row.visibility === "private") return json({ error: "Profile not found." }, 404);
   const linked = await env.DB.prepare(
     "SELECT provider, provider_user_id, username, display_name, profile_url, avatar_url, verified_at, visible FROM connections WHERE owner_telegram_id = ?1 AND visible = 1"
   ).bind(row.owner_telegram_id).all();
-  const profile = publicProfileProjection(JSON.parse(row.profile_json), linked.results || []);
+  const melloid = await melloidBadgesFor(env, row.owner_telegram_id, row.created_at, linked.results || []);
+  const profile = publicProfileProjection(JSON.parse(row.profile_json), linked.results || [], melloid, row.created_at || null);
   if (!profile) return json({ error: "Profile not found." }, 404);
   return json({ profile, updated_at: row.updated_at }, 200, { "Cache-Control": "public, max-age=60" });
 }
@@ -801,18 +803,69 @@ async function getBadges(url, env) {
   if (!ids.length) return json({ users: {} }, 200, { "Cache-Control": "public, max-age=300" });
   const placeholders = ids.map((_, i) => `?${i + 1}`).join(",");
   const rows = await env.DB.prepare(
-    `SELECT owner_telegram_id, slug, profile_json FROM profiles WHERE visibility = 'public' AND owner_telegram_id IN (${placeholders})`
+    `SELECT owner_telegram_id, slug, profile_json, created_at FROM profiles WHERE visibility = 'public' AND owner_telegram_id IN (${placeholders})`
   ).bind(...ids).all();
   const users = {};
   for (const row of rows.results || []) {
     let profile;
     try { profile = JSON.parse(row.profile_json); } catch { continue; }
-    const badges = (profile.badges || []).filter((b) => b && b.visible).slice(0, 6)
+    const linked = await env.DB.prepare("SELECT provider, visible FROM connections WHERE owner_telegram_id = ?1 AND visible = 1").bind(row.owner_telegram_id).all();
+    const melloid = await melloidBadgesFor(env, row.owner_telegram_id, row.created_at, linked.results || []);
+    const badges = [...melloid, ...(profile.badges || []).filter((b) => b && b.visible)].slice(0, 6)
       .map((b) => ({ title: String(b.title || "").slice(0, 48), description: String(b.description || "").slice(0, 160) }));
     users[row.owner_telegram_id] = { slug: row.slug, badges };
   }
   return json({ users }, 200, { "Cache-Control": "public, max-age=300" });
 }
+/** MelloID-issued badges for one person: stored grants plus automatic ones. */
+async function melloidBadgesFor(env, telegramId, createdAt, connections) {
+  const issued = await env.DB.prepare(
+    "SELECT badge_key, title, description, issued_at FROM issued_badges WHERE owner_telegram_id = ?1 ORDER BY issued_at"
+  ).bind(String(telegramId)).all();
+  return serverBadges(automaticBadges({ createdAt, connections }), issued.results || []);
+}
+
+/** Everything MelloID holds about the signed-in person, as one JSON file. */
+async function exportMyData(session, env) {
+  const id = session.telegramId;
+  const profile = await env.DB.prepare("SELECT slug, visibility, profile_json, created_at, updated_at FROM profiles WHERE owner_telegram_id = ?1").bind(id).first();
+  const connections = await env.DB.prepare("SELECT provider, provider_user_id, username, display_name, profile_url, avatar_url, verified_at, visible FROM connections WHERE owner_telegram_id = ?1").bind(id).all();
+  const badges = await env.DB.prepare("SELECT badge_key, title, description, issued_by, issued_at FROM issued_badges WHERE owner_telegram_id = ?1").bind(id).all();
+  const sessions = await env.DB.prepare("SELECT created_at, expires_at FROM sessions WHERE owner_telegram_id = ?1 ORDER BY created_at").bind(id).all();
+  return json({
+    exported_at: new Date().toISOString(),
+    telegram_id: id,
+    profile: profile ? { slug: profile.slug, visibility: profile.visibility, created_at: profile.created_at, updated_at: profile.updated_at, data: JSON.parse(profile.profile_json) } : null,
+    verified_connections: connections.results || [],
+    melloid_badges: badges.results || [],
+    // Session secrets are never stored in clear and are not exported.
+    sessions: (sessions.results || []).map((s) => ({ created_at: new Date(s.created_at * 1000).toISOString(), expires_at: new Date(s.expires_at * 1000).toISOString() })),
+  }, 200, { "Content-Disposition": "attachment; filename=\"melloid-export.json\"", "Cache-Control": "no-store" });
+}
+
+/** Admin: grant (PUT) or revoke (DELETE) a badge for the profile with `slug`. */
+async function adminBadge(request, env, session, slug, method) {
+  if (!requireSameOrigin(request, env)) return json({ error: "Origin check failed." }, 403);
+  if (!isAdmin(env, session.telegramId)) return json({ error: "Only MelloID admins can do that." }, 403);
+  const row = await env.DB.prepare("SELECT owner_telegram_id FROM profiles WHERE slug = ?1").bind(slug).first();
+  if (!row) return json({ error: "Profile not found." }, 404);
+  if (method === "DELETE") {
+    let key = new URL(request.url).searchParams.get("key");
+    if (!key) { try { key = (await request.json())?.key; } catch { key = null; } }
+    if (!/^[a-z0-9-]{1,32}$/.test(String(key || ""))) return json({ error: "Name the badge key to revoke." }, 400);
+    await env.DB.prepare("DELETE FROM issued_badges WHERE owner_telegram_id = ?1 AND badge_key = ?2").bind(row.owner_telegram_id, key).run();
+    return json({ ok: true });
+  }
+  let body;
+  try { body = await request.json(); } catch { return json({ error: "Send a JSON body." }, 400); }
+  let badge;
+  try { badge = validateGrant(body); } catch (error) { return json({ error: error.message }, 400); }
+  await env.DB.prepare(
+    "INSERT INTO issued_badges (owner_telegram_id, badge_key, title, description, issued_by, issued_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6) ON CONFLICT(owner_telegram_id, badge_key) DO UPDATE SET title = excluded.title, description = excluded.description, issued_by = excluded.issued_by, issued_at = excluded.issued_at"
+  ).bind(row.owner_telegram_id, badge.key, badge.title, badge.description, String(session.telegramId), Math.floor(Date.now() / 1000)).run();
+  return json({ ok: true, badge });
+}
+
 async function staticAsset(path, request, env) {
   return env.ASSETS.fetch(new Request(new URL(path, request.url), request));
 }
@@ -886,7 +939,19 @@ export default {
         await env.DB.prepare("DELETE FROM profiles WHERE owner_telegram_id = ?1").bind(session.telegramId).run();
         await env.DB.prepare("DELETE FROM connections WHERE owner_telegram_id = ?1").bind(session.telegramId).run();
         await env.DB.prepare("DELETE FROM oauth_transactions WHERE owner_telegram_id = ?1").bind(session.telegramId).run();
+        await env.DB.prepare("DELETE FROM issued_badges WHERE owner_telegram_id = ?1").bind(session.telegramId).run();
         return setSecurityHeaders(json({ ok: true }));
+      }
+      if (path === "/api/v1/me/export" && request.method === "GET") {
+        const session = await requireSession(request, env);
+        if (!session) return json({ error: "Sign in with Telegram first." }, 401);
+        return setSecurityHeaders(await exportMyData(session, env));
+      }
+      const grant = path.match(/^\/api\/v1\/admin\/profiles\/([a-z0-9-]{1,32})\/badges$/);
+      if (grant && (request.method === "PUT" || request.method === "DELETE")) {
+        const session = await requireSession(request, env);
+        if (!session) return json({ error: "Sign in with Telegram first." }, 401);
+        return setSecurityHeaders(await adminBadge(request, env, session, grant[1], request.method));
       }
       if (path === "/api/v1/badges" && request.method === "GET") return setSecurityHeaders(await getBadges(url, env));
       if (path.startsWith("/api/v1/profiles/") && request.method === "GET") {
