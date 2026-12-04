@@ -30,6 +30,23 @@ database_name = "melloid-public"
 database_id = "c25a970f-9235-49f0-9e11-c68628c82a10"
 migrations_dir = "migrations"
 
+# Rate limits per client address (see rateLimit in src/worker.js): sign-in,
+# writes and reads. Namespace ids are numbers unique within the account.
+[[ratelimits]]
+name = "AUTH_LIMIT"
+namespace_id = "7101"
+simple = { limit = 20, period = 60 }
+
+[[ratelimits]]
+name = "WRITE_LIMIT"
+namespace_id = "7102"
+simple = { limit = 60, period = 60 }
+
+[[ratelimits]]
+name = "READ_LIMIT"
+namespace_id = "7103"
+simple = { limit = 600, period = 60 }
+
 # Keep Worker logs (sign-in failures log which bot the token belongs to).
 [observability]
 enabled = true

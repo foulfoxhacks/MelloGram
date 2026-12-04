@@ -37,7 +37,11 @@ function cookieHeader(name, value, maxAge) {
 function expiredCookie(name) {
   return cookieHeader(name, "", 0);
 }
+// Every error body is { error: "<sentence for people>", code: "<stable id>" }.
+// `error` was the only field before; `code` was added without breaking it.
+const ERROR_CODES = { 400: "bad_request", 401: "unauthorized", 403: "forbidden", 404: "not_found", 405: "method_not_allowed", 409: "conflict", 413: "too_large", 422: "invalid", 429: "rate_limited", 500: "internal", 502: "upstream", 503: "unavailable" };
 function json(data, status = 200, headers = {}) {
+  if (status >= 400 && data && typeof data === "object" && data.error && !data.code) data = { ...data, code: ERROR_CODES[status] || "error" };
   return new Response(JSON.stringify(data), {
     status,
     headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...headers },
@@ -877,7 +881,26 @@ async function staticAsset(path, request, env) {
 
 const communities = communityRoutes({ json, requireSameOrigin, requireSession, isAdmin });
 
-export default {
+// ---- rate limits -----------------------------------------------------------------
+// Per client address, using the Workers rate-limit bindings in wrangler.toml.
+// Sign-in and writes get tighter limits than reads. Without the bindings
+// (tests, a bare local run) nothing is limited.
+export function rateLimitClass(method, path) {
+  if (path.startsWith("/auth/") || path === "/login") return "AUTH_LIMIT";
+  if (!path.startsWith("/api/")) return null;
+  return method === "GET" || method === "HEAD" ? "READ_LIMIT" : "WRITE_LIMIT";
+}
+
+export async function rateLimit(request, env) {
+  const cls = rateLimitClass(request.method, new URL(request.url).pathname);
+  const limiter = cls && env?.[cls];
+  if (!limiter?.limit) return null;
+  const who = request.headers.get("CF-Connecting-IP") || "local";
+  const { success } = await limiter.limit({ key: `${cls}:${who}` });
+  return success ? null : json({ error: "Too many requests. Wait a minute and try again." }, 429, { "Retry-After": "60" });
+}
+
+const router = {
   async fetch(request, env) {
     try {
       const url = new URL(request.url);
@@ -981,10 +1004,26 @@ export default {
       // so the home page is named explicitly instead of relying on extension
       // mapping that would rewrite it.
       if (path === "/" || path === "/index.html") return setSecurityHeaders(await staticAsset("/index.html", request, env));
+      // An API path nothing above answered: a structured error, not a page.
+      if (path.startsWith("/api/")) return setSecurityHeaders(json({ error: "No such API route, or that method is not supported here." }, 404));
       return setSecurityHeaders(await env.ASSETS.fetch(request));
     } catch (error) {
       console.error("MelloID Worker error", error);
       return setSecurityHeaders(json({ error: "The MelloID service encountered an internal error." }, 500));
     }
+  },
+};
+
+export default {
+  async fetch(request, env, ctx) {
+    try {
+      const limited = await rateLimit(request, env);
+      if (limited) return setSecurityHeaders(limited);
+    } catch (error) {
+      // A limiter outage must not take the service down with it.
+      console.error("MelloID rate limiter error", error);
+    }
+    // Every response gets the security headers, including early returns.
+    return setSecurityHeaders(await router.fetch(request, env, ctx));
   },
 };
