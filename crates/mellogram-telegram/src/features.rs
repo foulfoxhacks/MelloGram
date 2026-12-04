@@ -105,7 +105,7 @@ pub struct Person {
 }
 
 impl Telegram {
-    fn person_from_user(&self, u: &tl::types::User) -> Person {
+    pub(crate) fn person_from_user(&self, u: &tl::types::User) -> Person {
         let photo = match &u.photo {
             Some(tl::enums::UserProfilePhoto::Photo(p)) => {
                 self.photo_dcs.lock().unwrap().insert(p.photo_id, p.dc_id);
@@ -146,14 +146,14 @@ impl Telegram {
 
     /// Remembers the access hashes of users and chats in a response, so they
     /// can be opened afterwards.
-    async fn remember(&self, users: &[tl::enums::User], chats: &[tl::enums::Chat]) {
+    pub(crate) async fn remember(&self, users: &[tl::enums::User], chats: &[tl::enums::Chat]) {
         let peers: Vec<PeerInfo> = users.iter().map(PeerInfo::from).chain(chats.iter().map(PeerInfo::from)).collect();
         if let Err(e) = self.session.cache_peers(peers).await {
             tracing::debug!("could not cache peers: {e}");
         }
     }
 
-    fn people(&self, users: &[tl::enums::User]) -> Vec<Person> {
+    pub(crate) fn people(&self, users: &[tl::enums::User]) -> Vec<Person> {
         users
             .iter()
             .filter_map(|u| match u {

@@ -8,6 +8,7 @@
 
 pub mod parity;
 pub mod features;
+pub mod admin;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;

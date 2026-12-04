@@ -891,3 +891,9 @@ body.mg-layout-community:not(.mg-phone) .mg-info-panel {
 .mg-topic-dot { flex: none; width: 12px; height: 12px; border-radius: 50%; }
 .mg-topic-messages { max-height: 50vh; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; margin-bottom: 8px; }
 .mg-topic-msg { padding: 6px 8px; border-radius: 8px; background: var(--mg-surface); }
+
+/* Group admin tools */
+.mg-admin { min-width: min(560px, 86vw); max-height: 62vh; overflow-y: auto; }
+.mg-admin-checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 6px 14px; margin: 8px 0 12px; }
+.mg-admin .mg-member .mg-toolbar { flex-wrap: wrap; justify-content: flex-end; }
+.mg-btn.mg-small { padding: 3px 8px; font-size: 12px; }
