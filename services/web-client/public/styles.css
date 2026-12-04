@@ -81,18 +81,10 @@ input:focus, textarea:focus { border-color: var(--mello-purple); }
 .mw-links-small a:hover { color: var(--mello-text); }
 .mw-card { background: rgba(29, 28, 42, .92); backdrop-filter: blur(12px); }
 
-.mw-details {
   width: min(640px, 100%); background: rgba(19, 18, 28, .72); border: 1px solid var(--mello-border);
   border-radius: 14px; padding: 10px 16px; color: var(--mello-text-2); font-size: .9em;
 }
-.mw-details summary { cursor: pointer; }
-.mw-details h2 { font-size: 1em; color: var(--mello-text); margin: 14px 0 6px; }
-.mw-capabilities { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
-.mw-capabilities li { display: flex; gap: 8px; align-items: flex-start; }
-.mw-capabilities .mark { width: 8px; height: 8px; border-radius: 50%; margin-top: 6px; flex: none; background: var(--mello-text-2); }
-.mw-capabilities li[data-ready="true"] .mark { background: var(--mello-online); }
-.mw-capabilities li[data-ready="beta"] .mark { background: var(--mello-pink); }
-.mw-capabilities .label { color: var(--mello-text); font-weight: 600; margin-right: 6px; }
+.mw-disclaimer { text-align: center; font-size: 0.75em; margin: 10px 0 0; }
 .mw-result div { display: grid; grid-template-columns: 120px 1fr; gap: 8px; }
 .mw-result dd { margin: 0; overflow-wrap: anywhere; font-family: ui-monospace, Consolas, monospace; }
 
