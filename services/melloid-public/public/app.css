@@ -64,3 +64,5 @@ h1,h2,h3{letter-spacing:-.035em}h1{font-weight:850;letter-spacing:-.05em}
 @media(max-width:520px){.tg-why-id .feature-grid{grid-template-columns:1fr}}
 .effect-pawprints .profile-banner:after{content:"🐾   🐾     🐾";position:absolute;right:22px;top:26px;font-size:26px;opacity:.55;letter-spacing:4px;pointer-events:none}
 .profile-avatar{position:relative;z-index:1}
+
+.profile-pronouns{color:#95a3bd;font-family:inherit}.profile-since{color:#8e9bb5;font-size:13px;margin-top:6px}.badge.official{color:#fff;background:linear-gradient(120deg,var(--accent),#5b6cff);border-color:transparent;font-weight:600}

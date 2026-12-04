@@ -41,8 +41,12 @@ function renderCard(profile) {
   const avatarUrl = safeUrl(profile.avatar_url);
   const avatar = avatarUrl ? el("img", `profile-avatar frame-${frame}`) : el("div", `profile-avatar initials frame-${frame}`, (profile.display_name || "M").split(/\s+/).slice(0, 2).map((x) => x[0] || "").join("").toUpperCase());
   if (avatarUrl) { avatar.src = avatarUrl; avatar.alt = "Profile avatar"; }
-  head.append(avatar, el("h1", "profile-name", profile.display_name), el("div", "profile-slug", "@" + profile.slug));
+  const slug = el("div", "profile-slug", "@" + profile.slug);
+  if (profile.pronouns) slug.append(el("span", "profile-pronouns", " · " + profile.pronouns));
+  head.append(avatar, el("h1", "profile-name", profile.display_name), slug);
   if (profile.headline) head.append(el("p", "profile-headline", profile.headline));
+  const since = profile.member_since ? new Date(profile.member_since) : null;
+  if (since && !Number.isNaN(since.getTime())) head.append(el("div", "profile-since", "MelloID member since " + since.toLocaleDateString(undefined, { year: "numeric", month: "long" })));
   const content = el("div", "profile-content");
 
   for (const bio of profile.bio_sections || []) {
@@ -93,7 +97,12 @@ function renderCard(profile) {
   const badges = section("Badges");
   if ((profile.badges || []).length) {
     const list = el("div", "badges");
-    for (const badge of profile.badges) list.append(el("span", "badge", "✦ " + badge.title));
+    for (const badge of profile.badges) {
+      const official = badge.issuer === "melloid" && badge.server_issued;
+      const chip = el("span", official ? "badge official" : "badge", (official ? "✔ " : "✦ ") + badge.title);
+      chip.title = (badge.description || badge.title) + (official ? " — issued by MelloID" : "");
+      list.append(chip);
+    }
     badges.append(list);
   } else badges.append(el("p", "", "No public collectible badges."));
   content.append(badges);

@@ -122,7 +122,7 @@ mod tests {
         let p = AnonymiseUploads;
         let ctx = PluginContext::with_defaults(&p);
         let mut m = OutgoingMessage::text(1, "");
-        m.attachments.push(OutgoingFile { path: "/home/me/Passport Scan.PNG".into(), file_name: "Passport Scan.PNG".into() });
+        m.attachments.push(OutgoingFile { path: "/home/me/Passport Scan.PNG".into(), file_name: "Passport Scan.PNG".into(), voice: None });
         p.before_send(&ctx, &mut m);
         let name = &m.attachments[0].file_name;
         assert!(name.ends_with(".PNG") && name.len() == 12, "{name}");

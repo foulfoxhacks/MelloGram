@@ -30,6 +30,8 @@
     },
     chats: () => state.chats,
     addMessage: (m) => upsert(m),
+    me: () => state.me || null,
+    avatar: (name, id, photo) => avatar(name, id, photo),
     openChat: (c) => openChat(c),
   };
   window.MelloGram.App = App;
@@ -368,11 +370,14 @@
   // Layout style (Settings → General), applied once per launch.
   Bridge.invoke("get_settings").then((s) => {
     const layout = s?.general?.layout;
-    if (["classic", "compact", "wide"].includes(layout)) document.body.classList.add(`mg-layout-${layout}`);
+    if (["classic", "compact", "wide", "community"].includes(layout)) document.body.classList.add(`mg-layout-${layout}`);
+    if (layout === "community") window.MelloGram.Community?.mount();
   }).catch(() => {});
 
   async function onReady(me) {
     document.title = `MelloGram — ${me.name}`;
+    state.me = me;
+    for (const fn of Hooks.ready || []) { try { fn(me); } catch (e) { console.error(e); } }
     // "Check for updates on launch" (Settings → General): one request to
     // GitHub's public releases API, nothing about this install is sent.
     Bridge.invoke("get_settings").then((s) => s?.general?.auto_check_updates && Bridge.invoke("check_for_update"))
@@ -605,7 +610,8 @@
     const phone = document.body.classList.contains("mg-phone");
     const folder = !phone && chatFilter.startsWith("folder:") ? Folders.list.find((f) => `folder:${f.id}` === chatFilter) : null;
     const keep = phone ? CHAT_FILTERS.all : folder ? (c) => Folders.match(folder, c) : (CHAT_FILTERS[chatFilter] || CHAT_FILTERS.all);
-    let chats = state.chats.filter((c) => keep(c) && (!q || c.title.toLowerCase().includes(q) || (c.username || "").toLowerCase().includes(q)));
+    const extra = [...Hooks.chatFilters];
+    let chats = state.chats.filter((c) => keep(c) && extra.every((f) => f(c)) && (!q || c.title.toLowerCase().includes(q) || (c.username || "").toLowerCase().includes(q)));
     if (folder) chats = Folders.order(folder, chats);
     const sorters = [...Hooks.chatSorters];
     if (sorters.length) {
@@ -634,6 +640,7 @@
       return el;
     }));
     Typing.repaint();
+    for (const fn of Hooks.chatsRendered) { try { fn(state.chats); } catch (e) { console.error(e); } }
   }
   $("chat-search").addEventListener("input", renderChats);
 

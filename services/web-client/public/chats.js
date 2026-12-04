@@ -1,4 +1,5 @@
 import { parseFormatting, renderEntities, reactionList, QUICK_REACTIONS, showMenu, showDialog } from "./message-tools.js";
+import { installFeatures } from "./web-features.js";
 import { avatarColor, chatPreview, chatSubtitle, chatTime, dayLabel, initials, messageTime, unreadBadge } from "./chat-format.js";
 
 const byId = (id) => document.getElementById(id);
@@ -392,8 +393,11 @@ export function openChats(client, sdk, user, onExit) {
         bubble.append(body);
       }
 
-      const media = sdk.mediaFor(message);
-      if (media) {
+      const special = features?.renderMedia(message);
+      const media = special ? null : sdk.mediaFor(message);
+      if (special) {
+        bubble.append(special);
+      } else if (media) {
         const button = document.createElement("button");
         button.type = "button";
         button.className = "tg-download";
@@ -688,6 +692,7 @@ export function openChats(client, sdk, user, onExit) {
   }, { signal });
 
   function close(message) {
+    features.dispose();
     lifetime.abort();
     view?.abort();
     clearTimeout(refreshTimer);
@@ -746,6 +751,29 @@ export function openChats(client, sdk, user, onExit) {
     await sdk.forgetDevice().catch(() => {});
     close("This browser was cleared. If the session was not signed out, end it in Telegram Settings → Devices.");
   }, { signal });
+
+  // Opens a chat that may not be in the list yet (contacts, search results,
+  // a new group): resolves it and adds it to the conversations first.
+  async function openPeer(info) {
+    const key = String(info.id);
+    if (!conversations.has(key)) {
+      try {
+        conversations.set(key, {
+          id: info.id, displayName: info.name, inputPeer: await client.resolvePeer(info.id),
+          unreadCount: 0, kind: info.kind === "user" ? "user" : "group", pinned: false, username: info.username ?? null,
+          members: null, status: null, lastSeen: null, bot: false, lastText: "", lastOutgoing: false, lastRead: false, photo: null, lastDate: null,
+        });
+      } catch (error) { status.textContent = sdk.telegramError(error, "That chat can't be opened here."); return; }
+    }
+    search.value = "";
+    choose(key);
+    if (info.jump) {
+      for (let i = 0; i < 25 && !messagesEl.querySelector(`[data-id="${info.jump}"]`); i++) await new Promise((r) => setTimeout(r, 200));
+      jumpTo(info.jump);
+    }
+  }
+
+  const features = installFeatures({ client, sdk, signal, selected, openPeer, refreshSoon, status, me: user });
 
   choose();
   void loadChats();

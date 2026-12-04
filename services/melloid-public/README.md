@@ -18,15 +18,11 @@ at MelloGram's scale.
     for `id.mellogram.foulfoxhacks.dev`, then set the secret
     `TELEGRAM_BOT_TOKEN` and the variable `TELEGRAM_BOT_USERNAME`.
   - **OpenID Connect**: secrets `TELEGRAM_CLIENT_ID` and `TELEGRAM_CLIENT_SECRET`
-    (takes precedence when set). Account
-  linking additionally needs the GitHub / Discord client secrets and
+    (takes precedence when set).
+- Account linking additionally needs the GitHub / Discord client secrets and
   `STEAM_WEB_API_KEY`. Public profile pages work without them.
 
 ## When sign-in says it failed
-
-<!-- coderabbit-ai-generated:v1 -->
-
-<!-- coderabbit-ai-generated-section:v1:759abdcf2388c85e4650d0eadef3f656d281233b14ba6918e3f062e0537e57ec -->
 
 The error page ends with a `Reference:` code. The Worker warning in
 `npx wrangler tail` also reports the configured widget username and the
@@ -50,12 +46,6 @@ if the token was replaced. If needed, put the current token on the production
 If it still fails, check whether redirects or proxy rules add or alter
 parameters on `/auth/telegram/widget`. Keep the signed callback URL private.
 
-
-
-<!-- /coderabbit-ai-generated:v1 --><!-- coderabbit-ai-generated:v1 -->
-
-<!-- coderabbit-ai-generated-section:v1:2142de5495360f88ed075ec8d5e7567a0de535bee0849a591d58a3c0c890ba14 -->
-
 Fresh widget sign-ins are bound to the browser and consumed once. Apply the
 D1 migrations before deploying this Worker. A `state` or `used` reference
 means the user should start again from **Continue with Telegram**.
@@ -73,10 +63,30 @@ and sign out. If you support both methods, also check the same account
 through both. The automated deployment smoke check covers the configured
 entry point and redirects without a real user account.
 
-The bot token is trimmed before use
-
-<!-- /coderabbit-ai-generated:v1 -->, so a trailing space or newline left by a
+The bot token is trimmed before use, so a trailing space or newline left by a
 copy/paste no longer breaks verification. Fields this build does not know are
 part of the signature rather than a rejection, so a new field from Telegram
 cannot lock everyone out; an added field that Telegram did not sign fails as
 `signature`.
+
+## Profiles, badges and your data
+
+- **Pronouns and member since.** Profiles can carry optional pronouns (up to
+  40 characters). Public profiles show when the profile was first created
+  (`member_since`, from the `created_at` column added in migration 0005).
+- **MelloID badges** are issued by the server and can't be uploaded or edited
+  by the profile owner. Uploaded badges are always stored as `issuer: "self"`.
+  - Automatic: *Early member* (profiles created before 2027) and *Verified
+    GitHub / Discord / Steam* for each visible verified connection.
+  - Granted: admins can issue or revoke a badge for a profile:
+    `PUT /api/v1/admin/profiles/{slug}/badges` with
+    `{"key":"beta-tester","title":"Beta tester","description":"…"}` and
+    `DELETE /api/v1/admin/profiles/{slug}/badges?key=beta-tester`. Both
+    need a signed-in, same-origin session whose Telegram ID is listed in the
+    `ADMIN_TELEGRAM_IDS` variable (comma-separated; unset means nobody is an
+    admin). Keys are lowercase letters, digits and hyphens and can't reuse the
+    automatic keys.
+- **Download my data.** `GET /api/v1/me/export` (the dashboard's *Download my
+  data* button) returns the signed-in user's profile, connections and issued
+  badges as a JSON attachment. It never includes session secrets or OAuth
+  tokens. Deleting the hosted profile also deletes its issued badges.

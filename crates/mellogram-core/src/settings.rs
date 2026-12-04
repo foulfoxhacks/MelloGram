@@ -152,12 +152,13 @@ pub struct GeneralSettings {
     /// Start MelloGram when you sign in to your computer (desktop).
     pub launch_at_login: bool,
     /// Window layout: "telegram" (default), "classic" (Discord-classic style
-    /// rail and flat messages), "compact" or "wide". Applied at startup.
+    /// rail and flat messages), "compact", "wide" or "community" (server rail,
+    /// direct-messages column, docked profile). Applied at startup.
     pub layout: String,
 }
 
 /// Known layouts; anything else falls back to the default.
-pub const LAYOUTS: &[&str] = &["telegram", "classic", "compact", "wide"];
+pub const LAYOUTS: &[&str] = &["telegram", "classic", "compact", "wide", "community"];
 
 impl Default for GeneralSettings {
     fn default() -> Self {

@@ -51,6 +51,7 @@
               <span class="dash-prefix"><span>@</span><input name="slug" maxlength="32" required pattern="[a-z0-9-]{1,32}" autocomplete="off" spellcheck="false"></span>
             </label>
           </div>
+          <label>Pronouns<input name="pronouns" maxlength="40" placeholder="she/her, they/them…" autocomplete="off"></label>
           <label>Headline<input name="headline" maxlength="120" placeholder="Designer, gamer, night owl…"></label>
           <label>About you<textarea name="about" maxlength="2000" rows="5" placeholder="A few lines about you. Links and emoji welcome."></textarea></label>
           <label class="dash-check"><input type="checkbox" name="about_visible"> Show this section on my public profile</label>
@@ -98,9 +99,10 @@
             <button id="export" class="button" type="button">Export JSON</button>
             <label class="button" for="profile-file">Import from MelloGram</label>
             <input id="profile-file" type="file" accept="application/json,.json" hidden>
+            <button id="download-data" class="button" type="button" disabled>Download my data</button>
             <button id="delete" class="button danger" type="button" disabled>Delete hosted profile</button>
           </div>
-          <p class="dash-hint">Import takes the JSON exported by MelloGram → MelloID Studio. The server removes any verification claims it did not issue itself.</p>
+          <p class="dash-hint">Import takes the JSON exported by MelloGram → MelloID Studio. The server removes any verification claims it did not issue itself. "Download my data" saves everything MelloID stores about you (profile, connections, MelloID badges); it never includes session secrets.</p>
         </section>
 
         <section class="dash-card">

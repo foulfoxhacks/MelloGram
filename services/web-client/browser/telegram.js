@@ -1,6 +1,9 @@
 import { connectWs } from "@fuman/net";
-import { FileLocation, IdbStorage, IntermediatePacketCodec, TelegramClient, tl } from "@mtcute/web";
+import { Document, FileLocation, IdbStorage, IntermediatePacketCodec, TelegramClient, tl } from "@mtcute/web";
 import qrcode from "qrcode-generator";
+
+// Picker GIFs arrive as raw TL documents; the page wraps them to send by file id.
+export { Document };
 
 const MAX_MEDIA = 4 * 1024 * 1024;
 // One IndexedDB database per browser profile. It holds the authorization key

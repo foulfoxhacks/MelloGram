@@ -92,6 +92,7 @@ function fillForm() {
   f.display_name.value = profile.display_name || "";
   f.slug.value = profile.slug || "";
   f.headline.value = profile.headline || "";
+  f.pronouns.value = profile.pronouns || "";
   f.about.value = aboutSection().body || "";
   f.about_visible.checked = aboutSection().visible !== false;
   for (const name of ["profile_theme", "avatar_frame", "profile_effect"]) {
@@ -110,6 +111,7 @@ function readForm() {
   profile.display_name = f.display_name.value;
   profile.slug = f.slug.value.trim().toLowerCase();
   profile.headline = f.headline.value;
+  profile.pronouns = f.pronouns.value.trim() || null;
   aboutSection().body = f.about.value;
   // Its own checkbox: an imported private section must never turn public
   // just because the user edited something else.
@@ -227,6 +229,7 @@ function updateState() {
   else if (dirty) { pill.textContent = "Unpublished changes"; pill.dataset.state = "changed"; }
   else { pill.textContent = published.visibility === "private" ? "Saved · private" : "Live"; pill.dataset.state = "live"; }
   byId("delete").disabled = !published;
+  byId("download-data").disabled = !published;
   const view = byId("view-public");
   view.hidden = !published || published.visibility === "private";
   if (published) view.href = published.public_url;
@@ -269,6 +272,7 @@ async function publish(event) {
 async function removeProfile() {
   if (!confirm("Remove your hosted MelloID profile and its verified connections? Your local MelloGram profile is not affected.")) return;
   byId("delete").disabled = true;
+  byId("download-data").disabled = true;
   try {
     await request("/api/v1/me/profile", { method: "DELETE" });
     published = null;
@@ -288,6 +292,23 @@ function exportJson() {
   const link = el("a", { href: URL.createObjectURL(blob), download: `melloid-${profile.slug || "profile"}.json` });
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+
+async function downloadData() {
+  const button = byId("download-data");
+  button.disabled = true;
+  try {
+    const response = await fetch("/api/v1/me/export", { credentials: "same-origin" });
+    if (!response.ok) throw new Error("Could not download your data.");
+    const blob = await response.blob();
+    const link = el("a", { href: URL.createObjectURL(blob), download: "melloid-data.json" });
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  } catch (error) {
+    alert(error.message);
+  } finally {
+    button.disabled = false;
+  }
 }
 
 async function importJson(event) {
@@ -431,6 +452,7 @@ byId("add-link").addEventListener("click", () => {
   byId("links").lastElementChild.querySelector("input").focus();
 });
 byId("delete").addEventListener("click", removeProfile);
+byId("download-data").addEventListener("click", downloadData);
 byId("export").addEventListener("click", exportJson);
 byId("profile-file").addEventListener("change", importJson);
 byId("logout").addEventListener("click", async () => {

@@ -2987,6 +2987,7 @@ dependencies = [
  "mellogram-e2e",
  "mellogram-plugins",
  "mellogram-telegram",
+ "mellogram-voice",
  "melloid-core",
  "mellorpc-core",
  "qrcodegen",
@@ -3054,6 +3055,10 @@ dependencies = [
  "tokio",
  "tracing",
 ]
+
+[[package]]
+name = "mellogram-voice"
+version = "0.1.0"
 
 [[package]]
 name = "melloid-core"

@@ -19,6 +19,7 @@ const DEFAULT_API = "https://wc-api.mellogram.foulfoxhacks.dev";
 const csp = (apiOrigin) => [
   "default-src 'self'",
   "img-src 'self' data: blob:",
+  "media-src 'self' blob:",
   "style-src 'self'",
   "script-src 'self' 'wasm-unsafe-eval'",
   // The relay is a WebSocket; the page may only open it on our own API host.
@@ -40,7 +41,7 @@ export function withSecurityHeaders(response, env = {}) {
   headers.set("X-Content-Type-Options", "nosniff");
   headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
   headers.set("X-Frame-Options", "DENY");
-  headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+  headers.set("Permissions-Policy", "camera=(), microphone=(self), geolocation=()");
   headers.set("Cross-Origin-Opener-Policy", "same-origin");
   headers.set("Content-Security-Policy", csp(originOf(env.API_BASE_URL || DEFAULT_API)));
   headers.set("Strict-Transport-Security", "max-age=63072000");
