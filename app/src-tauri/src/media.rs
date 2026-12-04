@@ -32,9 +32,7 @@ pub struct MediaState {
 }
 
 fn cache_dir(state: &AppState) -> R<PathBuf> {
-    let dir = state.app.path().app_cache_dir().map_err(|e| e.to_string())?.join("media");
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    Ok(dir)
+    state.media_dir()
 }
 
 /// File extension from a MIME type, from a fixed allow-list.

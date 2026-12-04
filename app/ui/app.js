@@ -164,7 +164,16 @@
     // a copy to type.
     offline: {
       busy: "Reconnecting…",
-      help: (s) => `MelloGram has no Telegram connection yet${s && s.reason ? `: ${s.reason}` : ""}. Check the connection (or Settings → Network & Tunnels if you use a proxy), then try again.`,
+      help: (s) => {
+        // The backend's reason often already says "check the connection";
+        // don't repeat the advice or end with a double full stop.
+        const reason = String(s?.reason || "").trim().replace(/[.\s]+$/, "");
+        const advice = "Check the connection (or Settings → Network & Tunnels if you use a proxy), then try again.";
+        if (!reason) return `MelloGram has no Telegram connection yet. ${advice}`;
+        return /check the connection/i.test(reason)
+          ? `MelloGram has no Telegram connection yet: ${reason}. If you use a proxy, see Settings → Network & Tunnels.`
+          : `MelloGram has no Telegram connection yet: ${reason}. ${advice}`;
+      },
       fields: () => [],
       submit: () => withDeadline(Bridge.invoke("login_state"), BOOT_STALL, BOOT_CONNECT_MS),
     },

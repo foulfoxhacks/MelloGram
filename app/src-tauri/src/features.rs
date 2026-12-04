@@ -9,7 +9,7 @@ use mellogram_telegram::features::{
     DocPart, ForumTopic, GlobalResults, InviteLink, NewPoll, Person, PickerItem, PrivacyKey, PrivacyLevel, PrivacySetting, SharedKind, StickerCatalog,
 };
 use serde::Deserialize;
-use tauri::{Manager, State};
+use tauri::State;
 
 use crate::state::AppState;
 
@@ -121,8 +121,7 @@ pub async fn picker_file(state: S<'_>, id: String, part: String, mime: Option<St
     let thumb = part == "thumb";
     let ext = crate::media::extension_for(if thumb { Some("image/webp") } else { mime.as_deref() }, false);
     let ext = if thumb { "webp" } else { ext };
-    let dir = state.app.path().app_cache_dir().map_err(err)?.join("media");
-    std::fs::create_dir_all(&dir).map_err(err)?;
+    let dir = state.media_dir()?;
     let stored_ext = if ext == "tgs" { "json" } else { ext };
     let name = format!("doc{}_{}.{stored_ext}", doc.unsigned_abs(), if thumb { "thumb" } else { "full" });
     if !crate::media_vault::valid_name(&name) {

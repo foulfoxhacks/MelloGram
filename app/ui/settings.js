@@ -32,6 +32,7 @@
     e2e: { group: "Security", label: "End-to-End Overlay", render: () => P().e2e() },
     diagnostics: { group: "System", label: "Diagnostics", render: () => P().diagnostics() },
     telegram: { group: "System", label: "Telegram", render: renderTelegram },
+    accounts: { group: "System", label: "Accounts", render: () => window.MelloGram.Accounts.page() },
     mellorpc: { group: "System", label: "MelloRPC Presence", render: renderMelloRpc },
     notifications: { group: "System", label: "Notifications", render: renderNotifications },
     media: { group: "System", label: "Media & Storage", render: renderMedia },

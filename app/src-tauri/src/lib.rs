@@ -16,6 +16,8 @@ mod network;
 mod parity;
 mod extras;
 mod features;
+mod admin;
+mod accounts;
 mod mellorpc;
 mod state;
 mod wallpapers;
@@ -233,6 +235,19 @@ pub fn run() {
             features::forum_topics,
             features::topic_history,
             features::send_to_topic,
+            admin::chat_admin,
+            admin::manage_members,
+            admin::kick_member,
+            admin::restrict_member,
+            admin::unrestrict_member,
+            admin::set_admin,
+            admin::set_default_permissions,
+            admin::set_slow_mode,
+            admin::admin_log,
+            accounts::list_accounts,
+            accounts::add_account,
+            accounts::switch_account,
+            accounts::remove_account,
         ])
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
