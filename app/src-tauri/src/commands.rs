@@ -334,7 +334,7 @@ pub async fn list_chats(state: S<'_>, limit: Option<usize>) -> R<Vec<ChatSummary
             kind: mellogram_core::relationships::MembershipKind::AccessLost,
             until: None,
             is_self: true,
-            date: chrono::Utc::now().timestamp(),
+            date: jiff::Timestamp::now().as_second(),
             source: mellogram_core::relationships::EventSource::ChatList,
         };
         let ui = state.membership(event);

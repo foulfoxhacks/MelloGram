@@ -686,7 +686,7 @@ impl AppState {
                 kind: mellogram_core::relationships::MembershipKind::AccessLost,
                 until: None,
                 is_self: true,
-                date: chrono::Utc::now().timestamp(),
+                date: jiff::Timestamp::now().as_second(),
                 source: mellogram_core::relationships::EventSource::ChatList,
             };
             let ui = self.membership(event);

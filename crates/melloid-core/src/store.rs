@@ -27,7 +27,7 @@ impl MelloIdStore {
     pub fn save(&mut self, mut profile: MelloProfile) -> Result<()> {
         profile.validate().map_err(crate::IdentityError::Invalid)?;
         profile.created_at = self.profile.created_at.clone();
-        profile.updated_at = chrono::Utc::now().to_rfc3339();
+        profile.updated_at = jiff::Timestamp::now().to_string();
         let bytes = serde_json::to_vec_pretty(&profile)?;
         let tmp = self.path.with_extension("json.tmp");
         fs::write(&tmp, bytes)?;

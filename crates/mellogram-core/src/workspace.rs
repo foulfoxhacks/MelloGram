@@ -64,7 +64,7 @@ pub struct WorkspaceSummary {
 }
 
 fn now() -> String {
-    chrono::Utc::now().to_rfc3339()
+    jiff::Timestamp::now().to_string()
 }
 
 fn slug(name: &str) -> String {

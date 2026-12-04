@@ -7,7 +7,6 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
-use chrono::Timelike as _;
 use mellogram_core::background::notification_for;
 use mellogram_core::relationships::{lost_chats, MembershipEvent, MembershipKind};
 use mellogram_core::IncomingMessage;
@@ -123,7 +122,7 @@ pub fn set_mobile_focus(_: bool) {}
 pub fn notify_message(state: &AppState, msg: &IncomingMessage) {
     let settings = state.store.lock().unwrap().settings.notifications.clone();
     let title = state.background.chat_titles.lock().unwrap().get(&msg.chat_id).cloned();
-    let hour = chrono::Local::now().hour() as u8;
+    let hour = jiff::Zoned::now().hour() as u8;
     let Some(content) = notification_for(&settings, msg, title.as_deref(), window_focused(&state.app), hour) else {
         return;
     };

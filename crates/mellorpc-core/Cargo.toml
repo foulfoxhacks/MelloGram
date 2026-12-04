@@ -3,6 +3,7 @@ name = "mellorpc-core"
 description = "MelloGram native presence protocol and Discord Rich Presence compatibility core"
 version.workspace = true
 edition.workspace = true
+publish.workspace = true
 license.workspace = true
 
 [dependencies]

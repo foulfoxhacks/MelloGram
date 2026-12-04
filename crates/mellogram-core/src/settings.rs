@@ -380,7 +380,7 @@ impl SettingsStore {
         Backup {
             format: BACKUP_FORMAT.into(),
             version: SETTINGS_VERSION,
-            created_at: chrono::Utc::now().to_rfc3339(),
+            created_at: jiff::Timestamp::now().to_string(),
             app_version: env!("CARGO_PKG_VERSION").into(),
             settings,
             themes: themes
