@@ -26,6 +26,10 @@ CI uses them like this:
 
 ## Rotating the hash
 
+my.telegram.org does not let you reset an api_hash (only the app title and
+short name can be edited, and each account has one api_id). A new hash means a
+new app under a different Telegram account. If you do get one:
+
 1. Get the new hash (and ID, if it changed) from my.telegram.org.
 2. Set the repository secrets: GitHub → Settings → Secrets and variables →
    Actions → `MELLOGRAM_TELEGRAM_API_HASH` (and `MELLOGRAM_TELEGRAM_API_ID`).
