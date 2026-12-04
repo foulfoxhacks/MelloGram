@@ -1,4 +1,4 @@
-/* MelloGram website system — Vencord-inspired information hierarchy, original MelloGram identity. */
+/* MelloGram website system. */
 :root{
   color-scheme:dark;
   --bg:#10101a;--bg-2:#171727;--surface:#1b1b2d;--surface-2:#22223a;
@@ -110,7 +110,7 @@ thead th{background:var(--surface-2)}
 .dl-list li{display:flex;flex-direction:column;gap:6px}
 .dl-list .btn{align-self:flex-start}
 
-/* Homepage — Vencord-inspired centered layout with MelloGram branding */
+/* Homepage — centered layout */
 .home-hero{display:flex;flex-direction:column;align-items:center;gap:32px;text-align:center;padding:clamp(54px,7.5vw,90px) 0 54px}
 .home-hero-copy{max-width:860px;margin:0 auto}
 .home-hero-mark{display:flex;justify-content:center;margin:0 auto 18px}

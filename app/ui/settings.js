@@ -500,7 +500,7 @@
       h("h2", { text: "General" }),
       h("div", { class: "mg-field" },
         h("label", { text: "Layout style" }),
-        h("div", { class: "mg-hint", text: "Changes the whole window arrangement, so it applies after a restart." }),
+        h("div", { class: "mg-hint", text: "Changes the whole window arrangement, right away." }),
         h("div", { class: "mg-layout-picker" }, ...[
           ["telegram", "Telegram", "Chat list beside rounded message bubbles."],
           ["classic", "Classic", "Discord-classic style: a narrow avatar rail, flat left-aligned messages with avatars."],
@@ -511,8 +511,8 @@
           class: `mg-layout-option${(g.layout || "telegram") === id ? " mg-active" : ""}`,
           onclick: async () => {
             g.layout = id; await save();
-            UI.confirm?.("Restart to apply?", `The ${name} layout takes effect after MelloGram restarts.`, "Restart now")
-              ?.then?.((ok) => ok && Bridge.invoke("restart_app", { safeMode: false }));
+            window.MelloGram.applyLayout?.(id);
+            UI.toast(`${name} layout`, "success");
             show("general");
           },
         }, h("b", { text: name }), h("span", { class: "mg-hint", text: hint }))))),

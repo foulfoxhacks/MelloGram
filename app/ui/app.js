@@ -376,12 +376,17 @@
     }
   });
 
-  // Layout style (Settings → General), applied once per launch.
-  Bridge.invoke("get_settings").then((s) => {
-    const layout = s?.general?.layout;
-    if (["classic", "compact", "wide", "community"].includes(layout)) document.body.classList.add(`mg-layout-${layout}`);
+  // Layout style (Settings → General). Switching is live: the arrangement is
+  // CSS classes plus the Community layout's own rail and column.
+  const LAYOUTS = ["classic", "compact", "wide", "community"];
+  function applyLayout(layout) {
+    for (const l of LAYOUTS) document.body.classList.toggle(`mg-layout-${l}`, l === layout);
     if (layout === "community") window.MelloGram.Community?.mount();
-  }).catch(() => {});
+    else window.MelloGram.Community?.unmount?.();
+    window.dispatchEvent(new Event("resize"));
+  }
+  window.MelloGram.applyLayout = applyLayout;
+  Bridge.invoke("get_settings").then((s) => applyLayout(s?.general?.layout)).catch(() => {});
 
   async function onReady(me) {
     document.title = `MelloGram — ${me.name}`;
