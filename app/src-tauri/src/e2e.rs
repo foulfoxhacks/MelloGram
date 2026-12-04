@@ -100,9 +100,17 @@ pub fn e2e_group_disable(state: S<'_>, chat_id: i64) -> R<()> {
     state.e2e.group_disable(chat_id)
 }
 
-/// Replaces our sender key; the group must be given the new one afterwards.
+/// Replaces our sender key. Members get the new one on demand, and only
+/// members in the remembered list are answered, so that list is refreshed
+/// from Telegram first: someone who just left must not be able to ask.
 #[tauri::command]
-pub fn e2e_group_rotate(state: S<'_>, chat_id: i64) -> R<GroupView> {
+pub async fn e2e_group_rotate(state: S<'_>, chat_id: i64) -> R<GroupView> {
+    let tg = state.telegram().await?;
+    let me = tg.ensure_self_id().await.map_err(|e| e.to_string())?;
+    state.e2e.set_self_id(me);
+    let (members, complete) = tg.chat_members_all(chat_id, SHARE_MEMBER_CAP).await.map_err(|e| e.to_string())?;
+    let ids: Vec<i64> = members.iter().map(|m| m.id).filter(|id| *id != me).collect();
+    state.e2e.group_note_members(chat_id, &ids, complete);
     state.e2e.group_rotate(chat_id)
 }
 

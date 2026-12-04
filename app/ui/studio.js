@@ -449,7 +449,7 @@
     const tg = d.telegram;
     return [
       h("h2", { text: "Diagnostics" }),
-      h("p", { class: "mg-muted", text: "Everything here is computed locally. Nothing is sent anywhere." }),
+      h("p", { class: "mg-muted", text: "Everything here is computed locally. Nothing is sent anywhere unless you press Check services." }),
       h("div", { class: "mg-stats" },
         stat("Uptime", fmtUptime(d.uptime_s)),
         stat("Telegram", !tg.configured ? "not set up" : tg.authorized ? "signed in" : "signed out", tg.authorized ? "good" : "warn"),
@@ -479,7 +479,102 @@
       testsBox,
       h("h3", { text: "Media" }),
       mediaCheck(),
+      h("h3", { text: "Service health" }),
+      healthCheck(),
+      h("h3", { text: "Traffic" }),
+      await trafficSection(),
     ];
+  }
+
+  // ---- MelloStats: service health and traffic ------------------------------------------
+  // Health history lives in memory for this session only.
+
+  const healthHistory = [];
+  const SVG = "http://www.w3.org/2000/svg";
+
+  // A small line chart of response times; one line per service.
+  function sparkline(runs) {
+    const names = [...new Set(runs.flatMap((r) => r.map((c) => c.name)))];
+    const w = 320, hgt = 60;
+    const max = Math.max(100, ...runs.flatMap((r) => r.map((c) => c.ms)));
+    const svg = document.createElementNS(SVG, "svg");
+    svg.setAttribute("viewBox", `0 0 ${w} ${hgt}`);
+    svg.setAttribute("class", "mg-spark");
+    svg.setAttribute("role", "img");
+    svg.setAttribute("aria-label", `Response times over the last ${runs.length} checks, up to ${Math.round(max)} ms`);
+    names.forEach((name, i) => {
+      const pts = runs.map((r, x) => { const c = r.find((k) => k.name === name); return c && c.ok ? `${(runs.length < 2 ? w / 2 : (x / (runs.length - 1)) * w).toFixed(1)},${(hgt - 4 - (c.ms / max) * (hgt - 8)).toFixed(1)}` : null; }).filter(Boolean);
+      if (!pts.length) return;
+      const line = document.createElementNS(SVG, pts.length > 1 ? "polyline" : "circle");
+      if (pts.length > 1) line.setAttribute("points", pts.join(" "));
+      else { const [cx, cy] = pts[0].split(","); line.setAttribute("cx", cx); line.setAttribute("cy", cy); line.setAttribute("r", "3"); }
+      line.setAttribute("class", `mg-spark-${i % 4}`);
+      svg.append(line);
+    });
+    return svg;
+  }
+
+  function healthCheck() {
+    const box = h("div", { class: "mg-health" }, h("p", { class: "mg-hint", text: "Times one request to each MelloGram service. Only the status and timing are kept, for this session." }));
+    const draw = () => {
+      const last = healthHistory[healthHistory.length - 1];
+      if (!last) return;
+      box.replaceChildren(
+        h("table", { class: "mg-table" },
+          h("thead", {}, h("tr", {}, ...["", "Service", "Status", "Time"].map((t) => h("th", { text: t })))),
+          h("tbody", {}, ...last.map((c, i) => h("tr", { class: c.ok ? "mg-test-pass" : "mg-test-fail" },
+            h("td", {}, h("span", { class: `mg-spark-key mg-spark-${i % 4}`, "aria-hidden": "true" })),
+            h("td", { text: `${c.ok ? "✅" : "❌"} ${c.name}` }),
+            h("td", { class: "mg-hint", text: c.status != null ? `HTTP ${c.status}` : c.error || "no reply" }),
+            h("td", { class: "mg-hint", text: `${Math.round(c.ms)} ms` }))))),
+        healthHistory.length > 1 && healthHistory.some((r) => r.some((c) => c.ok)) ? sparkline(healthHistory) : null,
+        h("p", { class: "mg-hint", text: `${healthHistory.length} check${healthHistory.length === 1 ? "" : "s"} this session.` }));
+    };
+    const run = async (btn) => {
+      btn.disabled = true;
+      try {
+        healthHistory.push(await Bridge.invoke("service_health"));
+        if (healthHistory.length > 30) healthHistory.shift();
+        draw();
+      } catch (e) { box.replaceChildren(h("p", { class: "mg-error", text: String(e) })); }
+      btn.disabled = false;
+    };
+    draw();
+    return h("div", {}, h("div", { class: "mg-toolbar" },
+      h("button", { class: "mg-btn", id: "health-check", text: "Check services", onclick: (e) => run(e.target) }),
+      h("button", { class: "mg-btn", text: "Export results", onclick: () => Kit().download(`mellogram-health-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(healthHistory, null, 2), "application/json") })), box);
+  }
+
+  async function trafficSection() {
+    const wrap = h("div", { class: "mg-traffic" });
+    const csv = (rows) => ["time,direction,channel,endpoint,bytes,note", ...rows.map((e) => [new Date(e.at * 1000).toISOString(), e.dir, e.channel, e.endpoint, e.bytes, e.note].map((v) => `"${String(v).replace(/"/g, '""')}"`).join(","))].join("\n");
+    const draw = async () => {
+      const t = await Bridge.invoke("traffic_log").catch(() => ({ entries: [], totals: { sent_bytes: 0, received_bytes: 0, entries: 0 } }));
+      const byHost = new Map();
+      for (const e of t.entries) byHost.set(e.endpoint, (byHost.get(e.endpoint) || 0) + e.bytes);
+      const hosts = [...byHost].sort((a, b) => b[1] - a[1]).slice(0, 8);
+      const top = Math.max(1, ...hosts.map(([, b]) => b));
+      wrap.replaceChildren(
+        h("p", { class: "mg-hint", text: "Every network exchange MelloGram makes, without its content: direction, host or API method, size. Kept in memory only (newest 1000) and gone when MelloGram quits." }),
+        h("div", { class: "mg-stats" },
+          h("div", { class: "mg-stat" }, h("div", { class: "mg-stat-value", text: fmtBytes(t.totals.sent_bytes) }), h("div", { class: "mg-hint", text: "Sent" })),
+          h("div", { class: "mg-stat" }, h("div", { class: "mg-stat-value", text: fmtBytes(t.totals.received_bytes) }), h("div", { class: "mg-hint", text: "Received" })),
+          h("div", { class: "mg-stat" }, h("div", { class: "mg-stat-value", text: String(t.totals.entries) }), h("div", { class: "mg-hint", text: "Exchanges" }))),
+        hosts.length ? h("div", { class: "mg-bars", role: "list", "aria-label": "Data by destination" }, ...hosts.map(([host, b]) => h("div", { class: "mg-bar-row", role: "listitem" },
+          h("span", { class: "mg-bar-label", text: host }),
+          h("span", { class: "mg-bar-track" }, h("span", { class: "mg-bar-fill", style: `width:${Math.max(2, (b / top) * 100).toFixed(1)}%` })),
+          h("span", { class: "mg-hint", text: fmtBytes(b) })))) : h("p", { class: "mg-hint", text: "Nothing recorded yet." }),
+        t.entries.length ? h("details", {}, h("summary", { text: `Latest ${Math.min(50, t.entries.length)} exchanges` }),
+          h("table", { class: "mg-table" }, h("tbody", {}, ...t.entries.slice(0, 50).map((e) => h("tr", {},
+            h("td", { class: "mg-hint", text: new Date(e.at * 1000).toLocaleTimeString() }), h("td", { text: e.dir === "out" ? "↑" : "↓" }),
+            h("td", { text: e.endpoint }), h("td", { class: "mg-hint", text: e.note }), h("td", { class: "mg-hint", text: fmtBytes(e.bytes) })))))) : null,
+        h("div", { class: "mg-toolbar" },
+          h("button", { class: "mg-btn", text: "Refresh", onclick: draw }),
+          h("button", { class: "mg-btn", text: "Export CSV", onclick: () => Kit().download(`mellogram-traffic-${new Date().toISOString().slice(0, 10)}.csv`, csv(t.entries), "text/csv") }),
+          h("button", { class: "mg-btn mg-danger", text: "Clear log", onclick: async () => { await Bridge.invoke("traffic_clear"); UI.toast("Traffic log cleared", "success"); draw(); } })));
+    };
+    await draw();
+    return wrap;
   }
 
   // Seals a small image into the encrypted media cache and loads it back

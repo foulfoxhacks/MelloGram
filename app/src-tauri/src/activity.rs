@@ -135,6 +135,54 @@ pub async fn melloid_badges(state: S<'_>, ids: Vec<i64>) -> R<serde_json::Value>
     Ok(value.get("users").cloned().unwrap_or_else(|| serde_json::json!({})))
 }
 
+#[derive(Serialize)]
+pub struct ServiceCheck {
+    name: &'static str,
+    host: &'static str,
+    ok: bool,
+    status: Option<u16>,
+    ms: f64,
+    error: Option<String>,
+}
+
+/// The fixed set of MelloGram services the health check pings. No user input
+/// reaches these URLs.
+const SERVICES: [(&str, &str, &str); 4] = [
+    ("MelloID", "id.mellogram.foulfoxhacks.dev", "/"),
+    ("Web client", "wc.mellogram.foulfoxhacks.dev", "/api/health"),
+    ("Website", "mellogram.foulfoxhacks.dev", "/"),
+    ("Updates (GitHub)", "api.github.com", "/repos/foulfoxhacks/MelloGram/releases/latest"),
+];
+
+/// Times one HTTPS request to each MelloGram service. A reply below 500 counts
+/// as reachable; only the status and timing are kept.
+#[tauri::command]
+pub async fn service_health(state: S<'_>) -> R<Vec<ServiceCheck>> {
+    let checks = tauri::async_runtime::spawn_blocking(|| {
+        let agent = ureq::AgentBuilder::new().try_proxy_from_env(true).timeout(std::time::Duration::from_secs(10)).build();
+        SERVICES
+            .iter()
+            .map(|&(name, host, path)| {
+                let start = std::time::Instant::now();
+                let res = agent.get(&format!("https://{host}{path}")).set("User-Agent", concat!("MelloGram/", env!("CARGO_PKG_VERSION"))).call();
+                let ms = start.elapsed().as_secs_f64() * 1000.0;
+                let (status, error) = match res {
+                    Ok(r) => (Some(r.status()), None),
+                    Err(ureq::Error::Status(code, _)) => (Some(code), None),
+                    Err(e) => (None, Some(e.kind().to_string())),
+                };
+                ServiceCheck { name, host, ok: status.is_some_and(|c| c < 500), status, ms, error }
+            })
+            .collect::<Vec<_>>()
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    for c in &checks {
+        state.traffic.record("out", "https", c.host, 0, "health check");
+    }
+    Ok(checks)
+}
+
 /// MelloZone communities that list a public Telegram chat, looked up by its
 /// username. Only the username leaves the device; private chats are never sent.
 #[tauri::command]

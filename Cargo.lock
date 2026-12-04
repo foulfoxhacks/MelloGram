@@ -78,6 +78,7 @@ version = "0.1.0"
 dependencies = [
  "ametherian-truee2e",
  "base64 0.23.1",
+ "mellogram-envelopes",
  "serde_json",
  "wasm-bindgen",
 ]
@@ -3035,10 +3036,19 @@ dependencies = [
  "ametherian-truee2e",
  "base64 0.22.1",
  "mellogram-core",
+ "mellogram-envelopes",
  "serde",
  "serde_json",
  "sha2 0.10.9",
  "tracing",
+]
+
+[[package]]
+name = "mellogram-envelopes"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "serde_json",
 ]
 
 [[package]]

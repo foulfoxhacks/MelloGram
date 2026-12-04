@@ -127,7 +127,7 @@
             : "On for this group.",
       }),
       !state.enabled
-        ? h("p", { class: "mg-hint", text: "Members who have not exchanged one-to-one overlay keys with you will see ciphertext until they do." })
+        ? h("p", { class: "mg-hint", text: "Keys are shared on demand: a member who can't read a message asks its sender, inside your one-to-one encrypted chat. Members without one-to-one overlay keys see ciphertext until they add them." })
         : h("p", { class: "mg-hint", text: `${senders.length} member key${senders.length === 1 ? "" : "s"} on this device · ${group.members || 0} member${group.members === 1 ? "" : "s"} seen · ${group.pairwise_peers} contact${group.pairwise_peers === 1 ? "" : "s"} can receive keys.` }),
       senders.length
         ? h("div", { class: "mg-raw" }, senders.map((sender) =>
@@ -142,7 +142,7 @@
                   await invoke("e2e_group_enable", { chatId: chat.id });
                   close();
                   await paint(chat.id);
-                  await shareKeys(chat);
+                  UI.toast("On. Members ask for your key when they first see a message from you; use Share my key to send it now.", "success");
                 } catch (e) { UI.toast(String(e), "error"); }
               },
             })
@@ -153,7 +153,7 @@
           onclick: async () => {
             const sure = await UI.confirm(
               "Rotate this group's key?",
-              "Your next messages use a new key. Share it with the group or nobody can read them.",
+              "Your next messages use a new key. Members who can still see the group ask for it automatically; anyone who left can't.",
               "Rotate",
             );
             if (!sure) return;
@@ -161,7 +161,7 @@
               await invoke("e2e_group_rotate", { chatId: chat.id });
               close();
               await paint(chat.id);
-              await shareKeys(chat);
+              UI.toast("New key ready. Members get it when they ask, the first time they see your next message.", "success");
             } catch (e) { UI.toast(String(e), "error"); }
           },
         }) : null,

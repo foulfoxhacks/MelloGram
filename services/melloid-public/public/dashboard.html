@@ -12,6 +12,7 @@
   <script src="/dashboard.js" defer></script>
   <script src="/zone-common.js" defer></script>
   <script src="/dashboard-communities.js" defer></script>
+  <script src="/dashboard-admin.js" defer></script>
 </head>
 <body class="dash-body">
   <header class="dash-top">
@@ -125,6 +126,11 @@
       <p class="dash-hint">A MelloZone community is a public page for your Telegram groups and channels: description, art, rules, announcements and a team list. Telegram stays in charge of the chats themselves.</p>
       <div id="zone-mine"><p class="muted">Loading…</p></div>
       <div id="zone-manage"></div>
+    </section>
+    <section class="dash-card zone" id="control" aria-labelledby="control-title" hidden>
+      <header class="dash-card-head"><h2 id="control-title">MelloControl</h2></header>
+      <p class="dash-hint">MelloID admin tools. Every action here is checked on the server and written to the audit log below.</p>
+      <div id="control-body"><p class="muted">Loading…</p></div>
     </section>
   </main>
 </body>

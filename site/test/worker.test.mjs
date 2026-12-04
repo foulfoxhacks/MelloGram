@@ -80,6 +80,8 @@ test("cache policy covers every asset class", () => {
   assert.equal(cacheControl("/assets/x.webp"), "public, max-age=31536000, immutable");
   assert.equal(cacheControl("/assets/site.css"), "public, max-age=0, must-revalidate");
   assert.equal(cacheControl("/assets/site.js"), "public, max-age=0, must-revalidate");
+  assert.equal(cacheControl("/assets/site.0123abcdef.css"), "public, max-age=31536000, immutable");
+  assert.equal(cacheControl("/assets/site.0123abcdef.js"), "public, max-age=31536000, immutable");
   assert.equal(cacheControl("/download/"), "no-cache");
   assert.equal(cacheControl("/faq/index.html"), "no-cache");
   assert.equal(cacheControl("/favicon.ico"), "public, max-age=86400");

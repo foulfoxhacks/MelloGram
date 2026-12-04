@@ -353,3 +353,4 @@ input:focus, textarea:focus { border-color: var(--mello-purple); }
 .tg-play:disabled { cursor: default; opacity: .8; }
 .tg-save-link { background: none; border: 0; padding: 0 0 2px; color: inherit; opacity: .75; font-size: 12px; text-decoration: underline; cursor: pointer; }
 .has-sticker { background: transparent !important; box-shadow: none !important; }
+.mw-row { display: flex; gap: 8px; flex-wrap: wrap; }

@@ -51,9 +51,9 @@ const PADDED_MAX: usize = 1020;
 /// restart without touching the ratchet.
 const PLAINTEXT_VAULT_MAX: usize = 5000;
 /// Envelope for a sender key delivered inside a pairwise encrypted message.
-const DISTRIBUTION_PREFIX: &str = "mg-e2e-groupkey:v1:";
+use mellogram_envelopes::{DISTRIBUTION_PREFIX, REQUEST_PREFIX};
+pub use mellogram_envelopes as envelopes;
 /// Envelope asking a member for the sender key of one group.
-const REQUEST_PREFIX: &str = "mg-e2e-groupkeyreq:v1:";
 
 #[derive(Clone, Default)]
 struct Peer {
@@ -278,10 +278,7 @@ fn key_fingerprint(id: &[u8; 16]) -> String {
 }
 
 fn distribution_text(group_id: i64, key: &SenderKey) -> String {
-    let payload = serde_json::json!({ "group": group_id, "key": key.to_armored() });
-    let mut text = String::from(DISTRIBUTION_PREFIX);
-    text.push_str(&STANDARD.encode(payload.to_string()));
-    text
+    mellogram_envelopes::distribution(group_id, &key.to_armored())
 }
 
 impl E2eStore {
@@ -566,7 +563,15 @@ pub struct E2eState {
     store: Mutex<E2eStore>,
     /// Our own Telegram user id (0 until we learn it).
     self_id: AtomicI64,
+    /// When we last asked a member for their key in a group, by
+    /// (group, member). Memory only: it just keeps one unreadable message
+    /// burst from turning into a burst of requests.
+    asked: Mutex<std::collections::HashMap<(i64, i64), std::time::Instant>>,
 }
+
+/// How long to wait before asking the same member for the same group's key
+/// again.
+const ASK_AGAIN_AFTER: std::time::Duration = std::time::Duration::from_secs(10 * 60);
 
 impl E2eState {
     /// Loads the overlay from the app config directory. Never fails: a broken
@@ -576,6 +581,7 @@ impl E2eState {
         E2eState {
             store: Mutex::new(E2eStore::open(dir)),
             self_id: AtomicI64::new(0),
+            asked: Mutex::new(std::collections::HashMap::new()),
         }
     }
 
@@ -971,9 +977,34 @@ impl E2eState {
             Err(reason) => {
                 message.add_class("mg-e2e-locked");
                 group_badge(message, false);
-                Some(reason)
+                if self.ask_for_missing_key(message.chat_id, sender) {
+                    Some(format!("{reason}; asked them for their key"))
+                } else {
+                    Some(reason)
+                }
             }
         }
+    }
+
+    /// Keys are shared on demand: when a group message from `sender` cannot be
+    /// read, queue a key request to them over our pairwise session, at most once
+    /// per [`ASK_AGAIN_AFTER`]. The sender answers only if they saw us in the
+    /// group's member list. Returns whether a request was queued.
+    fn ask_for_missing_key(&self, chat_id: i64, sender: i64) -> bool {
+        if chat_id >= 0 || sender <= 0 || sender == self.self_id() || !self.has_pairwise(sender) {
+            return false;
+        }
+        {
+            let mut asked = self.asked.lock().unwrap_or_else(|p| p.into_inner());
+            let now = std::time::Instant::now();
+            if asked.get(&(chat_id, sender)).is_some_and(|at| now.duration_since(*at) < ASK_AGAIN_AFTER) {
+                return false;
+            }
+            asked.insert((chat_id, sender), now);
+        }
+        let Ok(text) = self.request_group_key(chat_id) else { return false };
+        self.lock().replies.push(GroupDistribution { peer_id: sender, text });
+        true
     }
 
     /// A pairwise message may ask for a group key; answer it when we hold one
@@ -1164,13 +1195,7 @@ impl E2eState {
     /// Text asking a member for their sender key for one group. The caller
     /// encrypts it with [`Self::encrypt_for_peer`].
     pub fn request_group_key(&self, chat_id: i64) -> Result<String, String> {
-        if chat_id >= 0 {
-            return Err("Group keys only exist for groups and supergroups.".into());
-        }
-        let payload = serde_json::json!({ "group": chat_id });
-        let mut text = String::from(REQUEST_PREFIX);
-        text.push_str(&STANDARD.encode(payload.to_string()));
-        Ok(text)
+        mellogram_envelopes::request(chat_id).map_err(|_| "Group keys only exist for groups and supergroups.".to_string())
     }
 
     /// Answers a key request from `from_peer` when we hold that group's key,
@@ -1180,21 +1205,10 @@ impl E2eState {
         from_peer: i64,
         text: &str,
     ) -> Result<Option<GroupInstall>, String> {
-        let Some(body) = text.trim().strip_prefix(REQUEST_PREFIX) else {
+        let Some(parsed) = mellogram_envelopes::parse_request(text) else {
             return Ok(None);
         };
-        let json = STANDARD
-            .decode(body)
-            .map_err(|_| "the key request is malformed".to_string())?;
-        let value: serde_json::Value = serde_json::from_slice(&json)
-            .map_err(|_| "the key request is malformed".to_string())?;
-        let group_id = value
-            .get("group")
-            .and_then(|v| v.as_i64())
-            .ok_or_else(|| "the key request has no group id".to_string())?;
-        if group_id >= 0 {
-            return Err("the key request names a chat that is not a group".into());
-        }
+        let group_id = parsed.map_err(|e| format!("key request: {e}"))?;
         let mut store = self.lock();
         let Some(group) = store.groups.get(&group_id) else {
             return Ok(None);
@@ -1320,26 +1334,12 @@ impl E2eState {
         from_peer: i64,
         text: &str,
     ) -> Result<Option<GroupInstall>, String> {
-        let Some(body) = text.trim().strip_prefix(DISTRIBUTION_PREFIX) else {
+        let Some(parsed) = mellogram_envelopes::parse_distribution(text) else {
             return Ok(None);
         };
-        let json = STANDARD
-            .decode(body)
-            .map_err(|_| "the group key message is malformed".to_string())?;
-        let value: serde_json::Value = serde_json::from_slice(&json)
-            .map_err(|_| "the group key message is malformed".to_string())?;
-        let group_id = value
-            .get("group")
-            .and_then(|v| v.as_i64())
-            .ok_or_else(|| "the group key message has no group id".to_string())?;
-        if group_id >= 0 {
-            return Err("the group key message names a chat that is not a group".into());
-        }
-        let key_text = value
-            .get("key")
-            .and_then(|v| v.as_str())
-            .ok_or_else(|| "the group key message has no key".to_string())?;
-        let key = SenderKey::from_armored(key_text)
+        let parsed = parsed.map_err(|e| format!("group key message: {e}"))?;
+        let group_id = parsed.group_id;
+        let key = SenderKey::from_armored(&parsed.key)
             .map_err(|e| format!("the group key is invalid: {e}"))?;
         let mut store = self.lock();
         let identity = store

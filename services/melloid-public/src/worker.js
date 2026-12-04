@@ -1,4 +1,5 @@
 import { automaticBadges, isAdmin, serverBadges, validateGrant } from "./badges.js";
+import { adminRoutes, audit } from "./admin.js";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { publicProfileProjection, validateAndSanitizeProfile } from "./profile.js";
 import { normalizeProviderIdentity, normalizeSteamIdentity, validateSteamOpenIdResponse } from "./connections.js";
@@ -37,7 +38,11 @@ function cookieHeader(name, value, maxAge) {
 function expiredCookie(name) {
   return cookieHeader(name, "", 0);
 }
+// Every error body is { error: "<sentence for people>", code: "<stable id>" }.
+// `error` was the only field before; `code` was added without breaking it.
+const ERROR_CODES = { 400: "bad_request", 401: "unauthorized", 403: "forbidden", 404: "not_found", 405: "method_not_allowed", 409: "conflict", 413: "too_large", 422: "invalid", 429: "rate_limited", 500: "internal", 502: "upstream", 503: "unavailable" };
 function json(data, status = 200, headers = {}) {
+  if (status >= 400 && data && typeof data === "object" && data.error && !data.code) data = { ...data, code: ERROR_CODES[status] || "error" };
   return new Response(JSON.stringify(data), {
     status,
     headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...headers },
@@ -125,16 +130,19 @@ async function getMe(request, env) {
     identity = await env.DB.prepare("SELECT tg_name, tg_username, tg_photo_url FROM sessions WHERE session_hash = ?1")
       .bind(session.sessionHash).first() || identity;
   } catch {}
-  const profile = await env.DB.prepare("SELECT slug, visibility, updated_at FROM profiles WHERE owner_telegram_id = ?1")
+  const profile = await env.DB.prepare("SELECT slug, visibility, updated_at, moderation FROM profiles WHERE owner_telegram_id = ?1")
     .bind(session.telegramId).first();
   return json({
     telegram_id: session.telegramId,
+    is_admin: isAdmin(env, session.telegramId),
     name: identity.tg_name,
     username: identity.tg_username,
     photo_url: identity.tg_photo_url,
     profile: profile ? {
       slug: profile.slug,
       visibility: profile.visibility,
+      // "hidden" when a MelloID admin took it out of public view.
+      moderation: profile.moderation || "ok",
       updated_at: profile.updated_at,
       public_url: new URL(`/@/${profile.slug}`, env.PUBLIC_BASE_URL).toString(),
     } : null,
@@ -778,9 +786,10 @@ async function unlinkConnection(request, env, session, provider) {
 async function getPublicProfile(slug, env) {
   if (!/^[a-z0-9-]{1,32}$/.test(slug)) return json({ error: "Profile not found." }, 404);
   const row = await env.DB.prepare(
-    "SELECT owner_telegram_id, profile_json, visibility, updated_at, created_at FROM profiles WHERE slug = ?1"
+    "SELECT owner_telegram_id, profile_json, visibility, updated_at, created_at, moderation FROM profiles WHERE slug = ?1"
   ).bind(slug).first();
-  if (!row || row.visibility === "private") return json({ error: "Profile not found." }, 404);
+  // Hidden by a MelloID admin reads exactly like a private profile.
+  if (!row || row.visibility === "private" || row.moderation === "hidden") return json({ error: "Profile not found." }, 404);
   const linked = await env.DB.prepare(
     "SELECT provider, provider_user_id, username, display_name, profile_url, avatar_url, verified_at, visible FROM connections WHERE owner_telegram_id = ?1 AND visible = 1"
   ).bind(row.owner_telegram_id).all();
@@ -835,6 +844,7 @@ async function exportMyData(session, env) {
   const sessions = await env.DB.prepare("SELECT created_at, expires_at FROM sessions WHERE owner_telegram_id = ?1 ORDER BY created_at").bind(id).all();
   const roles = await env.DB.prepare("SELECT slug, role, granted_at FROM community_roles WHERE telegram_id = ?1").bind(id).all();
   const reports = await env.DB.prepare("SELECT slug, reason, detail, status, created_at FROM community_reports WHERE reporter_telegram_id = ?1").bind(id).all();
+  const profileReports = await env.DB.prepare("SELECT slug, reason, detail, status, created_at FROM profile_reports WHERE reporter_telegram_id = ?1").bind(String(id)).all();
   return json({
     exported_at: new Date().toISOString(),
     telegram_id: id,
@@ -843,6 +853,7 @@ async function exportMyData(session, env) {
     melloid_badges: badges.results || [],
     community_roles: roles.results || [],
     community_reports_filed: reports.results || [],
+    profile_reports_filed: profileReports.results || [],
     // Session secrets are never stored in clear and are not exported.
     sessions: (sessions.results || []).map((s) => ({ created_at: new Date(s.created_at * 1000).toISOString(), expires_at: new Date(s.expires_at * 1000).toISOString() })),
   }, 200, { "Content-Disposition": "attachment; filename=\"melloid-export.json\"", "Cache-Control": "no-store" });
@@ -859,6 +870,7 @@ async function adminBadge(request, env, session, slug, method) {
     if (!key) { try { key = (await request.json())?.key; } catch { key = null; } }
     if (!/^[a-z0-9-]{1,32}$/.test(String(key || ""))) return json({ error: "Name the badge key to revoke." }, 400);
     await env.DB.prepare("DELETE FROM issued_badges WHERE owner_telegram_id = ?1 AND badge_key = ?2").bind(row.owner_telegram_id, key).run();
+    await audit(env, session.telegramId, "badge.revoke", slug, key);
     return json({ ok: true });
   }
   let body;
@@ -868,6 +880,7 @@ async function adminBadge(request, env, session, slug, method) {
   await env.DB.prepare(
     "INSERT INTO issued_badges (owner_telegram_id, badge_key, title, description, issued_by, issued_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6) ON CONFLICT(owner_telegram_id, badge_key) DO UPDATE SET title = excluded.title, description = excluded.description, issued_by = excluded.issued_by, issued_at = excluded.issued_at"
   ).bind(row.owner_telegram_id, badge.key, badge.title, badge.description, String(session.telegramId), Math.floor(Date.now() / 1000)).run();
+  await audit(env, session.telegramId, "badge.grant", slug, badge.key);
   return json({ ok: true, badge });
 }
 
@@ -875,9 +888,29 @@ async function staticAsset(path, request, env) {
   return env.ASSETS.fetch(new Request(new URL(path, request.url), request));
 }
 
-const communities = communityRoutes({ json, requireSameOrigin, requireSession, isAdmin });
+const communities = communityRoutes({ json, requireSameOrigin, requireSession, isAdmin, audit });
+const adminApi = adminRoutes({ json, requireSameOrigin, requireSession, isAdmin });
 
-export default {
+// ---- rate limits -----------------------------------------------------------------
+// Per client address, using the Workers rate-limit bindings in wrangler.toml.
+// Sign-in and writes get tighter limits than reads. Without the bindings
+// (tests, a bare local run) nothing is limited.
+export function rateLimitClass(method, path) {
+  if (path.startsWith("/auth/") || path === "/login") return "AUTH_LIMIT";
+  if (!path.startsWith("/api/")) return null;
+  return method === "GET" || method === "HEAD" ? "READ_LIMIT" : "WRITE_LIMIT";
+}
+
+export async function rateLimit(request, env) {
+  const cls = rateLimitClass(request.method, new URL(request.url).pathname);
+  const limiter = cls && env?.[cls];
+  if (!limiter?.limit) return null;
+  const who = request.headers.get("CF-Connecting-IP") || "local";
+  const { success } = await limiter.limit({ key: `${cls}:${who}` });
+  return success ? null : json({ error: "Too many requests. Wait a minute and try again." }, 429, { "Retry-After": "60" });
+}
+
+const router = {
   async fetch(request, env) {
     try {
       const url = new URL(request.url);
@@ -936,6 +969,10 @@ export default {
         if (!session) return json({ error: "Sign in with Telegram first." }, 401);
         return setSecurityHeaders(await unlinkConnection(request, env, session, connectionVisibility[1]));
       }
+      if (path.startsWith("/api/v1/admin/") || /^\/api\/v1\/profiles\/[^/]+\/reports$/.test(path)) {
+        const response = await adminApi(request, env, url, path);
+        if (response) return setSecurityHeaders(response);
+      }
       if (path.startsWith("/api/v1/communities") || path.startsWith("/api/v1/me/communities") || path.startsWith("/api/v1/admin/communities")) {
         const response = await communities(request, env, url, path);
         if (response) return setSecurityHeaders(response);
@@ -957,6 +994,7 @@ export default {
         const owned = await env.DB.prepare("SELECT slug FROM communities WHERE owner_telegram_id = ?1").bind(session.telegramId).all();
         for (const c of owned.results || []) await deleteCommunity(env, c.slug);
         await env.DB.prepare("DELETE FROM community_roles WHERE telegram_id = ?1").bind(session.telegramId).run();
+        await env.DB.prepare("DELETE FROM profile_reports WHERE reporter_telegram_id = ?1").bind(String(session.telegramId)).run();
         return setSecurityHeaders(json({ ok: true }));
       }
       if (path === "/api/v1/me/export" && request.method === "GET") {
@@ -981,10 +1019,26 @@ export default {
       // so the home page is named explicitly instead of relying on extension
       // mapping that would rewrite it.
       if (path === "/" || path === "/index.html") return setSecurityHeaders(await staticAsset("/index.html", request, env));
+      // An API path nothing above answered: a structured error, not a page.
+      if (path.startsWith("/api/")) return setSecurityHeaders(json({ error: "No such API route, or that method is not supported here." }, 404));
       return setSecurityHeaders(await env.ASSETS.fetch(request));
     } catch (error) {
       console.error("MelloID Worker error", error);
       return setSecurityHeaders(json({ error: "The MelloID service encountered an internal error." }, 500));
     }
+  },
+};
+
+export default {
+  async fetch(request, env, ctx) {
+    try {
+      const limited = await rateLimit(request, env);
+      if (limited) return setSecurityHeaders(limited);
+    } catch (error) {
+      // A limiter outage must not take the service down with it.
+      console.error("MelloID rate limiter error", error);
+    }
+    // Every response gets the security headers, including early returns.
+    return setSecurityHeaders(await router.fetch(request, env, ctx));
   },
 };

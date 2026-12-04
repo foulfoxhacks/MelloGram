@@ -234,3 +234,48 @@ fn a_member_can_ask_for_the_group_key() {
     carol.apply_incoming(&mut carol_request);
     assert_eq!(alice.take_replies().len(), 0);
 }
+
+#[test]
+fn an_unreadable_group_message_asks_its_sender_once() {
+    const GROUP: i64 = -1004445556660;
+    let alice = device("auto-a", 1);
+    let bob = device("auto-b", 2);
+    let bob_key = bob.identity_bundle().unwrap();
+    let alice_key = alice.identity_bundle().unwrap();
+    alice.import_peer(2, &bob_key).unwrap();
+    alice.set_chat(2, true).unwrap();
+    bob.import_peer(1, &alice_key).unwrap();
+    bob.set_chat(1, true).unwrap();
+    alice.group_enable(GROUP).unwrap();
+    alice.group_note_members(GROUP, &[1, 2], true);
+
+    // Alice never shared her key. Bob's client asks for it when he can't read
+    // her message, and only once for a burst of messages.
+    let mut first = msg(GROUP, 1, 1, alice.group_encrypt(GROUP, "one").unwrap(), false);
+    let reason = bob.apply_incoming(&mut first).unwrap();
+    assert!(reason.contains("asked them for their key"), "{reason}");
+    let mut second = msg(GROUP, 2, 1, alice.group_encrypt(GROUP, "two").unwrap(), false);
+    assert!(!bob.apply_incoming(&mut second).unwrap().contains("asked"));
+    let requests = bob.take_replies();
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0].peer_id, 1);
+
+    // The request travels to Alice, she answers, and Bob reads the next message.
+    let armored = bob.encrypt_for_peer(1, &requests[0].text).unwrap();
+    let mut incoming = msg(2, 3, 2, armored, false);
+    assert_eq!(alice.apply_incoming(&mut incoming), None);
+    let replies = alice.take_replies();
+    assert_eq!(replies.len(), 1);
+    let mut key = msg(1, 4, 1, alice.encrypt_for_peer(2, &replies[0].text).unwrap(), false);
+    assert_eq!(bob.apply_incoming(&mut key), None);
+    let mut third = msg(GROUP, 5, 1, alice.group_encrypt(GROUP, "three").unwrap(), false);
+    assert_eq!(bob.apply_incoming(&mut third), None);
+    assert_eq!(third.text, "three");
+
+    // No pairwise session with the sender: nothing is asked.
+    let carol = device("auto-c", 3);
+    carol.identity_bundle().unwrap();
+    let mut locked = msg(GROUP, 6, 1, alice.group_encrypt(GROUP, "four").unwrap(), false);
+    assert!(!carol.apply_incoming(&mut locked).unwrap().contains("asked"));
+    assert!(carol.take_replies().is_empty());
+}

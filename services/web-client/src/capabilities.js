@@ -63,13 +63,13 @@ export function capabilities(beta = false) {
       id: "overlay-wasm",
       label: "Overlay protocol in the browser",
       ready: true,
-      detail: "The Rust protocol runs as WebAssembly: identities, safety numbers and pairwise sessions, in memory only.",
+      detail: "The Rust protocol runs as WebAssembly: identities, safety numbers, pairwise sessions, group sender keys and the same key envelopes the desktop app sends.",
     },
     {
       id: "overlay",
       label: "Overlay in chats",
       ready: false,
-      detail: "Deciding where secrets live in the browser comes first; nothing is persisted or wired into messaging yet.",
+      detail: "This browser's own overlay key is sealed in its storage under a key page scripts cannot read, and stays locked until you unlock it. Pairing with the desktop app and encrypting chats come next.",
     },
   ];
 }

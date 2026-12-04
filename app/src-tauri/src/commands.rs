@@ -348,6 +348,16 @@ pub async fn load_history(state: S<'_>, chat_id: i64, before: Option<i32>) -> R<
     let mut msgs = state.telegram().await?.history(chat_id, 50, before).await.map_err(err)?;
     crate::state::Counters::bump(&state.counters.history_loads);
     state.decorate(&mut msgs);
+    // Group messages we could not read may have queued key requests.
+    let replies = state.e2e.take_replies();
+    if !replies.is_empty() {
+        let s = std::sync::Arc::clone(state.inner());
+        tauri::async_runtime::spawn(async move {
+            if let Err(e) = s.deliver_group_replies(replies).await {
+                tracing::warn!("group key requests were not delivered: {e}");
+            }
+        });
+    }
     Ok(msgs)
 }
 
