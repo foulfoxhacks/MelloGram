@@ -56,6 +56,25 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: npm run deploy
+      # Browser sign-in needs the Telegram API hash, which is never committed.
+      # It goes to the Worker as an encrypted secret, read from stdin so it is
+      # not on a command line. Without the repository secret, sign-in stays off.
+      - name: Set the Telegram API secrets on the Worker
+        if: steps.creds.outputs.ready == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          API_ID: ${{ secrets.MELLOGRAM_TELEGRAM_API_ID }}
+          API_HASH: ${{ secrets.MELLOGRAM_TELEGRAM_API_HASH }}
+        run: |
+          if [ -z "$API_HASH" ]; then
+            echo "::warning::MELLOGRAM_TELEGRAM_API_HASH is not set; browser sign-in stays off."
+            exit 0
+          fi
+          printf '%s' "$API_HASH" | npx --no-install wrangler secret put TELEGRAM_API_HASH
+          if [ -n "$API_ID" ]; then
+            printf '%s' "$API_ID" | npx --no-install wrangler secret put TELEGRAM_API_ID
+          fi
       # A brand-new custom domain can take a while to get its certificate. TLS
       # handshake failures (curl exit 35/60) are reported as warnings, not
       # failures; a reachable endpoint answering with an error still fails.

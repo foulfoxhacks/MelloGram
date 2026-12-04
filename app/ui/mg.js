@@ -32,9 +32,25 @@ function h(tag, props = {}, ...children) {
 const UI = {
   toast(message, level = "info", plugin) {
     const box = document.getElementById("toasts");
+    const key = `${level}\u0000${plugin || ""}\u0000${message}`;
+    // The same message again while it is still showing: count it on the
+    // visible toast instead of stacking copies down the screen.
+    const same = [...box.children].find((t) => t.mgKey === key);
+    if (same) {
+      same.mgCount = (same.mgCount || 1) + 1;
+      let badge = same.querySelector(".mg-toast-count");
+      if (!badge) { badge = h("span", { class: "mg-toast-count" }); same.append(badge); }
+      badge.textContent = `×${same.mgCount}`;
+      clearTimeout(same.mgTimer);
+      same.mgTimer = setTimeout(() => same.remove(), UI.toastTimeout || 5000);
+      return;
+    }
     const el = h("div", { class: `mg-toast ${level}` }, plugin ? h("small", { text: plugin }) : null, message);
+    el.mgKey = key;
     box.append(el);
-    setTimeout(() => el.remove(), UI.toastTimeout || 5000);
+    // Never more than five on screen; the oldest goes first.
+    while (box.children.length > 5) box.firstElementChild.remove();
+    el.mgTimer = setTimeout(() => el.remove(), UI.toastTimeout || 5000);
   },
 
   modal(title, content) {

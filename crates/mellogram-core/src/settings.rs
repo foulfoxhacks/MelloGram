@@ -221,23 +221,26 @@ pub struct TelegramSettings {
     pub api_hash: Option<String>,
 }
 
-// Built-in application credentials, read from the one file both clients share
-// (`config/telegram-app.json`). These are client application identifiers, not a
-// user's Telegram login/session token. Optional build environment values can
-// override them for development or alternate distributions.
+// Built-in application credentials. `config/telegram-app.json` (shared with the
+// web client) holds only the public API ID; the API hash is never committed.
+// Release builds get it from the `MELLOGRAM_TELEGRAM_API_HASH` build variable
+// (a CI secret), and can override the ID with `MELLOGRAM_TELEGRAM_API_ID`.
+// A build without the hash asks the user for their own credentials instead.
+// These identify the client application; they are not a user's login or session.
 const SHARED_TELEGRAM_APP: &str = include_str!("../../../config/telegram-app.json");
 
 #[derive(Debug, Deserialize)]
 struct SharedTelegramApp {
     api_id: i32,
-    api_hash: String,
+    #[serde(default)]
+    api_hash: Option<String>,
 }
 
 fn shared_telegram_app() -> &'static SharedTelegramApp {
     static APP: std::sync::OnceLock<SharedTelegramApp> = std::sync::OnceLock::new();
     APP.get_or_init(|| {
         serde_json::from_str(SHARED_TELEGRAM_APP)
-            .expect("config/telegram-app.json must contain a valid api_id and api_hash")
+            .expect("config/telegram-app.json must contain a valid api_id")
     })
 }
 
@@ -270,7 +273,7 @@ impl Default for TelegramSettings {
             .map(str::trim)
             .filter(|value| value.len() == 32 && value.chars().all(|c| c.is_ascii_hexdigit()))
             .map(str::to_owned)
-            .or_else(|| Some(shared.api_hash.clone()));
+            .or_else(|| shared.api_hash.clone().filter(|hash| hash.len() == 32));
         Self { api_id, api_hash }
     }
 }
@@ -563,7 +566,13 @@ mod tests {
         fs::write(dir.join("settings.json"), r#"{"telegram":{"api_id":null,"api_hash":"  "}}"#).unwrap();
         let store = SettingsStore::open(&dir).unwrap();
         assert!(store.settings.telegram.api_id.is_some_and(|id| id > 0));
-        assert_eq!(store.settings.telegram.api_hash.as_deref().map(str::len), Some(32));
+        assert_eq!(store.settings.telegram, TelegramSettings::default());
+    }
+
+    #[test]
+    fn the_repository_never_carries_an_api_hash() {
+        let shared: SharedTelegramApp = serde_json::from_str(SHARED_TELEGRAM_APP).unwrap();
+        assert!(shared.api_hash.is_none(), "the API hash belongs in a CI secret, not config/telegram-app.json");
     }
 
     #[test]

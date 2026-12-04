@@ -1,5 +1,5 @@
 import { connectWs } from "@fuman/net";
-import { Document, FileLocation, IdbStorage, IntermediatePacketCodec, TelegramClient, tl } from "@mtcute/web";
+import { Document, FileLocation, IdbStorage, IntermediatePacketCodec, TelegramClient, networkMiddlewares, tl } from "@mtcute/web";
 import qrcode from "qrcode-generator";
 
 // Picker GIFs arrive as raw TL documents; the page wraps them to send by file id.
@@ -23,6 +23,9 @@ export function createTelegram(config, page = location.href) {
     apiHash: config.apiHash,
     storage: new IdbStorage(SESSION_DB),
     logLevel: 0,
+    // Wait out Telegram's flood limits (up to a minute, three times) instead of
+    // failing the request; the default gives up after 10 seconds.
+    network: { middlewares: networkMiddlewares.basic({ floodWaiter: { maxWait: 60_000, maxRetries: 3 } }) },
     transport: {
       connect: (dc, signal) => connectWs({
         url: relaySocketUrl(page, dc.id),
@@ -100,10 +103,14 @@ export function telegramError(error, fallback) {
     ["PHONE_CODE_EXPIRED", "The code expired. Cancel and request a new code."],
     ["SEND_CODE_UNAVAILABLE", "Telegram did not offer another delivery method for this login. Use the code already sent to a signed-in Telegram app, or choose a different number."],
     ["PASSWORD_HASH_INVALID", "Telegram rejected that password. Try again."],
-    ["FLOOD_WAIT_%d", "Telegram is limiting requests. Try again later."],
     ["AUTH_KEY_UNREGISTERED", "Your Telegram session ended. Sign out locally, then sign in again."],
   ]) {
     if (tl.RpcError.is(error, code)) return message;
+  }
+  if (tl.RpcError.is(error) && error.code === 420) {
+    const seconds = Number(error.seconds ?? /_(\d+)$/.exec(error.text)?.[1]);
+    const wait = Number.isFinite(seconds) && seconds > 0 ? ` Try again in ${seconds} seconds.` : " Try again later.";
+    return `Telegram is limiting requests.${wait}`;
   }
   return fallback;
 }

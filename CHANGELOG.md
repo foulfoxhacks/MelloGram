@@ -1,3 +1,11 @@
+## Fewer Telegram errors — 2026-12-04
+
+- No more stack of "FLOOD_WAIT caused by messages.getDialogs" errors. The chat list is loaded once at a time and reused for a few seconds; the check for chats you lost access to runs at most every two minutes; and short flood waits from Telegram (up to a minute) are waited out instead of shown.
+- "server msgkey mismatches with ours" no longer reaches the screen: a reply that cannot be decrypted drops that connection, and the request is sent again on a new one.
+- Errors read as sentences, and the same message repeated shows once with a count.
+- The web client waits out flood limits up to a minute too, and says how long to wait when one is longer.
+- The Telegram API hash is no longer in the repository; builds and the web client get it from a secret.
+
 ## MelloConnect, MelloStats and MelloZone — 2026-12-04
 
 - MelloConnect (Settings → MelloConnect) lists every service MelloGram talks to besides Telegram, with its status, what it can access, how it connects, troubleshooting, and configure or disconnect buttons.

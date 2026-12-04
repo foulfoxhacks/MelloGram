@@ -240,6 +240,7 @@ input:focus, textarea:focus, select:focus { border-color: var(--mg-accent); }
 .mg-toasts.bottom-left { left: 16px; bottom: 16px; }
 .mg-toasts.top-right { right: 16px; top: 50px; }
 .mg-toasts.top-left { left: 16px; top: 50px; }
+.mg-toast-count { margin-left: 8px; padding: 0 6px; border-radius: 999px; background: color-mix(in srgb, currentColor 18%, transparent); font-size: 12px; font-weight: 600; }
 .mg-toast { pointer-events: auto; background: var(--mg-surface); border-left: 4px solid var(--mg-accent); border-radius: 8px; padding: 10px 14px; max-width: 360px; box-shadow: 0 6px 24px rgba(0,0,0,.35); }
 .mg-toast.success { border-color: var(--mg-success); }
 .mg-toast.warning { border-color: var(--mg-warning); }

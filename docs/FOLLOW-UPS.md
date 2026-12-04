@@ -21,7 +21,9 @@ plus `SHA256SUMS` to the tag. `scripts/release.sh publish v0.1.0` does the same
 by hand if you prefer to upload from your machine.
 
 What must be true before the tag: the version in `Cargo.toml` is the version you
-want to ship (`MelloGram 0.1.0` today), and CI is green on the branch you tag.
+want to ship (`MelloGram 0.1.0` today), CI is green on the branch you tag, and
+the `MELLOGRAM_TELEGRAM_API_HASH` repository secret is set (the release job
+refuses the tag without it; see docs/CREDENTIALS.md).
 
 ## 2. Signatures for distribution
 
@@ -260,18 +262,17 @@ queue is GitHub's Apple Silicon pool, not the label. Options: keep it and accept
 release latency, pay for larger macOS runners, or build the universal DMG on a
 self-hosted Mac. The matrix needs no code change for either.
 
-## 10. Web client beyond the shell
+## 10. Web client beyond the shell — done as a beta
 
-The honest order:
+Sign-in (QR and phone, with 2FA) runs in the browser over the Worker's MTProto
+relay; the session stays in the browser's own storage. Chats, history,
+sending and most message tools are in; see `/api/status` for the current
+list. Left:
 
-1. **Sign-in.** Telegram's web login is MTProto over WebSocket; doing it
-   properly means shipping the protocol and a session store in the browser, or
-   pairing with the desktop app as a companion (same QR flow as the overlay).
-   The companion route reuses work already planned in item 3 and avoids storing
-   a Telegram session in a page.
-2. **Chat list and messages**, read-only first, from the companion link.
-3. **IndexedDB cache** with an explicit "clear this device" action.
-4. **Service worker** for offline shell and queued sends, after the send path
-   exists.
+1. **Pairing with the desktop app** so the browser joins the overlay as its
+   own device (the sealed key store from item 3 is ready for it).
+2. **Media past 4 MiB** (streamed downloads) and uploads beyond voice notes.
+3. **Service worker** for an offline shell, only after (1) and (2).
 
-Do not start at (4); offline sends without a session are a demo, not a feature.
+Sign-in is off on a deployment until the `TELEGRAM_API_HASH` Worker secret is
+set (docs/CREDENTIALS.md).

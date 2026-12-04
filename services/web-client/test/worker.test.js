@@ -29,11 +29,13 @@ test("health and status answer JSON with security headers", async () => {
   assert.match(health.headers.get("content-security-policy"), /default-src 'self'/);
   assert.equal((await health.json()).ok, true);
 
-  const status = await call("/api/status");
+  const status = await worker.fetch(new Request("https://wc.example.com/api/status"), env({ TELEGRAM_API_HASH: "c".repeat(32) }));
   const body = await status.json();
   assert.equal(body.service, "mellogram-web-client");
   assert.equal(body.stage, "beta");
   assert.equal(body.telegramBeta, true);
+  // Without the hash secret the page says sign-in is off instead of failing later.
+  assert.equal((await (await call("/api/status")).json()).telegramBeta, false);
   assert.equal(body.origin, "https://wc.example.com");
   assert.equal(body.capabilities.length, capabilities().length);
 });
@@ -129,16 +131,19 @@ test("plain HTTP is upgraded and HSTS is always sent", async () => {
   assert.match(page.headers.get("content-security-policy"), /upgrade-insecure-requests/);
 });
 
-test("the Telegram beta is on by default, can be disabled, and validates overrides", async () => {
+test("the Telegram beta needs the hash secret, can be disabled, and validates overrides", async () => {
   const configured = {
     TELEGRAM_API_ID: "1234",
     TELEGRAM_API_HASH: "a".repeat(32),
   };
   const fetch = (path, overrides, init) =>
     worker.fetch(new Request(`https://wc.example.com${path}`, init), env(overrides));
-  // Nothing configured: the deployment uses MelloGram's own public application.
-  const builtin = await (await fetch("/api/telegram-config", {})).json();
-  assert.deepEqual(builtin, { apiId: sharedApp.api_id, apiHash: sharedApp.api_hash });
+  // The repository carries no hash, so nothing configured means no sign-in.
+  assert.equal(sharedApp.api_hash, undefined, "the API hash belongs in a Worker secret");
+  assert.equal((await fetch("/api/telegram-config", {})).status, 404);
+  // The hash secret alone uses the shared API ID.
+  const hashOnly = await (await fetch("/api/telegram-config", { TELEGRAM_API_HASH: "b".repeat(32) })).json();
+  assert.deepEqual(hashOnly, { apiId: sharedApp.api_id, apiHash: "b".repeat(32) });
   for (const off of ["false", "FALSE", "0", "off"]) {
     const disabled = { TELEGRAM_WEB_BETA: off };
     assert.equal((await fetch("/api/telegram-config", disabled)).status, 404, off);
