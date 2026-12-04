@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MelloZone — Communities on Telegram</title>
+  <meta name="description" content="Find Telegram groups and channels by topic, with rules, announcements and verified admins.">
+  <link rel="stylesheet" href="/app.css">
+  <link rel="stylesheet" href="/zone.css">
+  <script src="/zone-common.js" defer></script>
+  <script src="/communities.js" defer></script>
+</head>
+<body>
+  <main class="shell tg-shell zone">
+    <header class="zone-head">
+      <a class="zone-brand" href="/"><img src="/mark.png" alt="" width="36" height="36"><span>MelloZone</span></a>
+      <a class="button" href="/dashboard#communities">Your communities</a>
+    </header>
+    <section class="zone-hero">
+      <h1>Communities</h1>
+      <p class="lead">Telegram groups and channels, organised by topic. Every linked chat was confirmed with Telegram as run by the people listed.</p>
+      <form id="search" class="zone-search" role="search">
+        <input id="q" type="search" placeholder="Search communities, topics or #tags" aria-label="Search communities" maxlength="64">
+        <select id="sort" aria-label="Sort">
+          <option value="featured">Featured</option>
+          <option value="popular">Popular</option>
+          <option value="recent">Recently updated</option>
+          <option value="new">New</option>
+        </select>
+      </form>
+      <nav class="zone-cats" id="cats" aria-label="Categories"></nav>
+    </section>
+    <section id="recommended" class="zone-section" hidden>
+      <h2>Suggested for you</h2>
+      <div class="zone-grid" id="recommended-grid"></div>
+    </section>
+    <section class="zone-section">
+      <p id="status" class="muted" role="status">Loading…</p>
+      <div class="zone-grid" id="grid"></div>
+      <button class="button" id="more" type="button" hidden>Show more</button>
+    </section>
+    <footer class="tg-foot-id">
+      <nav aria-label="MelloGram"><a href="/">MelloID</a><a href="https://mellogram.foulfoxhacks.dev/">MelloGram</a><a href="https://github.com/foulfoxhacks/MelloGram" rel="noopener">GitHub</a></nav>
+      <p>Independent MelloGram service, not affiliated with Telegram.</p>
+    </footer>
+  </main>
+</body>
+</html>

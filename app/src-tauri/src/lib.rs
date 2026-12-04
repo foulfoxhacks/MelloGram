@@ -131,6 +131,7 @@ pub fn run() {
             activity::wakatime_set_key,
             activity::wakatime_heartbeat,
             activity::melloid_badges,
+            activity::zone_for_chat,
             commands::check_for_update,
             network::get_network_settings,
             network::set_network_settings,

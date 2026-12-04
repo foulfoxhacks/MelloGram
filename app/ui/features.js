@@ -467,6 +467,31 @@
     if (members) members.before(...add); else panel.append(...add);
   });
 
+  // ---- MelloZone: the community a public group or channel belongs to -------------------
+  // Looked up only when asked, so opening a chat's info never contacts MelloID.
+
+  const ZONE = "https://id.mellogram.foulfoxhacks.dev";
+  window.MelloGram.Info?.extras.add((chat, info, panel) => {
+    if (info.kind === "user" || !info.username) return;
+    const box = h("div");
+    const btn = h("button", { class: "mg-btn", text: "Find on MelloZone", onclick: async () => {
+      btn.disabled = true;
+      try {
+        const found = await Bridge.invoke("zone_for_chat", { username: info.username });
+        box.replaceChildren(...(found.length ? found.map((c) => h("div", { class: "mg-info-row" },
+          h("span", { text: c.name }),
+          /^https:\/\/id\.mellogram\.foulfoxhacks\.dev\/c\/[a-z0-9-]+$/.test(c.url || "") ? h("a", { href: c.url, target: "_blank", rel: "noopener noreferrer", text: "Open ↗" }) : null))
+          : [h("p", { class: "mg-hint", text: "This chat isn't listed in a MelloZone community." }),
+             h("a", { href: `${ZONE}/dashboard#communities`, target: "_blank", rel: "noopener noreferrer", text: "Create a community ↗" })]));
+        btn.remove();
+      } catch (e) { box.replaceChildren(h("p", { class: "mg-hint", text: `MelloZone couldn't be reached: ${e}` })); btn.disabled = false; }
+    } });
+    const section = h("section", { class: "mg-info-section" }, h("h4", { text: "MelloZone" }), btn, box,
+      h("p", { class: "mg-hint" }, h("a", { href: `${ZONE}/communities`, target: "_blank", rel: "noopener noreferrer", text: "Browse communities ↗" })));
+    const members = panel.querySelector(".mg-info-members");
+    if (members) members.before(section); else panel.append(section);
+  });
+
   // ---- Settings → Telegram Privacy ----------------------------------------------------
 
   const PRIVACY = {

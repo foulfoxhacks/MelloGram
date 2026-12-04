@@ -7,8 +7,11 @@
   <link rel="icon" href="/mark.png" type="image/png">
   <link rel="stylesheet" href="/app.css">
   <link rel="stylesheet" href="/dashboard.css">
+  <link rel="stylesheet" href="/zone.css">
   <script src="/profile-card.js" defer></script>
   <script src="/dashboard.js" defer></script>
+  <script src="/zone-common.js" defer></script>
+  <script src="/dashboard-communities.js" defer></script>
 </head>
 <body class="dash-body">
   <header class="dash-top">
@@ -117,6 +120,12 @@
         <div id="preview"></div>
       </aside>
     </div>
+    <section class="dash-card zone" id="communities" aria-labelledby="communities-title">
+      <header class="dash-card-head"><h2 id="communities-title">Your communities</h2><a class="button small" href="/communities">Browse MelloZone</a></header>
+      <p class="dash-hint">A MelloZone community is a public page for your Telegram groups and channels: description, art, rules, announcements and a team list. Telegram stays in charge of the chats themselves.</p>
+      <div id="zone-mine"><p class="muted">Loading…</p></div>
+      <div id="zone-manage"></div>
+    </section>
   </main>
 </body>
 </html>
