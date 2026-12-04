@@ -53,7 +53,7 @@ impl MessageCache {
 }
 
 /// Secret-store name for Telegram future-auth tokens.
-const LOGOUT_TOKENS_SECRET: &str = "telegram-future-auth";
+pub(crate) const LOGOUT_TOKENS_SECRET: &str = "telegram-future-auth";
 
 /// Payload of the `mg://event` channel the UI listens on.
 #[derive(Debug, Clone, Serialize)]

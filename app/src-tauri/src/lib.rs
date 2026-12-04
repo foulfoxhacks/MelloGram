@@ -12,6 +12,7 @@ mod commands;
 mod e2e;
 mod media;
 mod media_vault;
+mod unlock;
 mod network;
 mod parity;
 mod extras;
@@ -211,7 +212,13 @@ pub fn run() {
             extras::pin_strength,
             extras::qr_svg,
             extras::clear_lock_pin,
-            extras::verify_lock_pin,
+            unlock::unlock,
+            unlock::unlock_status,
+            unlock::totp_begin,
+            unlock::totp_confirm,
+            unlock::totp_disable,
+            unlock::recovery_codes_regenerate,
+            unlock::set_duress_pin,
             extras::set_lock_options,
             extras::plugin_storage_get,
             extras::plugin_storage_set,

@@ -142,6 +142,10 @@
       $("lock").hidden = false;
       $("lock-error").hidden = true;
       $("lock-pin").value = "";
+      $("lock-pin").hidden = false;
+      $("lock-code").value = "";
+      $("lock-code").hidden = true;
+      pendingPin = null;
       $("lock-pin").focus();
     },
     configure(minutes) { this.minutes = minutes || 0; },
@@ -155,22 +159,42 @@
     if (!Lock.locked && Lock.minutes > 0 && Date.now() - Lock.lastInput > Lock.minutes * 60_000) Lock.lockNow();
   }, 15_000);
 
+  // The PIN is held only between the PIN step and the code step.
+  let pendingPin = null;
+  const lockError = (text) => { $("lock-error").textContent = text; $("lock-error").hidden = !text; };
   $("lock-form").addEventListener("submit", async (e) => {
     e.preventDefault();
+    const pin = pendingPin ?? $("lock-pin").value;
+    const code = pendingPin === null ? null : $("lock-code").value;
     try {
-      if (await Bridge.invoke("verify_lock_pin", { pin: $("lock-pin").value })) {
+      const { result } = await Bridge.invoke("unlock", { pin, code });
+      if (result === "ok") {
         Lock.locked = false;
         Lock.lastInput = Date.now();
+        pendingPin = null;
         $("lock").hidden = true;
+        $("lock-pin").hidden = false;
+        $("lock-code").hidden = true;
+        lockError("");
+      } else if (result === "code") {
+        pendingPin = pin;
+        $("lock-pin").hidden = true;
+        $("lock-code").hidden = false;
+        $("lock-code").focus();
+        lockError("");
+      } else if (result === "wrong-code") {
+        lockError("That code doesn't match");
       } else {
-        $("lock-error").textContent = "Wrong PIN";
-        $("lock-error").hidden = false;
+        pendingPin = null;
+        $("lock-pin").hidden = false;
+        $("lock-code").hidden = true;
+        lockError("Wrong PIN");
       }
     } catch (err) {
-      $("lock-error").textContent = String(err);
-      $("lock-error").hidden = false;
+      lockError(String(err));
     }
     $("lock-pin").value = "";
+    $("lock-code").value = "";
   });
 
   // ---- shortcuts ------------------------------------------------------------------------
