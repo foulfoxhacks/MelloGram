@@ -308,11 +308,24 @@ ${faqList.map(([q, a]) => `<section class="section faq-item" id="${slug(q)}" ari
 <section class="section" aria-labelledby="telegram"><h2 id="telegram">What goes to Telegram</h2>
 <p>Your phone number, login code, two-step password and messages go directly to Telegram over Telegram's encrypted MTProto protocol, exactly as with any Telegram client. MelloGram never sends them anywhere else.</p></section>
 <section class="section" aria-labelledby="optional"><h2 id="optional">Optional services</h2>
-<p>MelloID public profiles and verified connections are opt-in. If you publish a profile, only the fields you mark public are shown, and verification of GitHub, Discord or Steam accounts happens on the server, never from imported data. MelloRPC rich presence is off until you enable it.</p></section>
+<p>MelloID public profiles and verified connections are opt-in. If you publish a profile, only the fields you mark public are shown, and verification of GitHub, Discord or Steam accounts happens on the server, never from imported data. MelloRPC rich presence is off until you enable it. MelloZone lookups send a public chat's username only when you press the button, and WakaTime gets only the app name and a timestamp once you add your key. Settings → MelloConnect lists every one of these services, and Diagnostics shows each request MelloGram makes.</p></section>
 <section class="section" aria-labelledby="exports"><h2 id="exports">Backups and shared profiles</h2>
 <p>Backups and shared workspace profiles never include your Telegram credentials, session or app-lock PIN. Support bundles redact them too.</p></section>
 <section class="section" aria-labelledby="limits"><h2 id="limits">What privacy tools cannot do</h2>
 <p>Privacy Mode, the app lock and other local controls change what your own screen shows. They cannot stop someone you message from screenshotting, forwarding or copying what you send.</p></section>`,
+    },
+
+    {
+      path: "/changelog/",
+      crumb: "Changelog",
+      title: "MelloGram Changelog: What's New in Each Update",
+      description: "Every MelloGram update in one place: new features, fixes and security changes for the desktop, Android and web clients, and for MelloID.",
+      h1: "MelloGram changelog",
+      priority: 0.6,
+      body: () => `
+<header class="page-head"><h1>MelloGram changelog</h1>
+<p class="lead">What changed in MelloGram, newest first. Downloads for each build are on <a href="${c.REPO}/releases" rel="noopener">GitHub Releases</a>.</p></header>
+${c.changelog.map((e, i) => `<section class="section changelog-entry" aria-labelledby="cl-${i}"><h2 id="cl-${i}">${esc(e.title)}</h2>${e.date ? `<p class="muted"><time>${esc(e.date)}</time></p>` : ""}<ul class="ticks">${e.items.map((it) => `<li>${it}</li>`).join("")}</ul></section>`).join("")}`,
     },
 
     {

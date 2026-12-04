@@ -9,6 +9,7 @@
 // SITE_URL sets the public origin + base path (default: https://mellogram.foulfoxhacks.dev).
 
 import { appendFileSync, cpSync, mkdirSync, readFileSync, rmSync, writeFileSync, statSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { pages } from "./pages.mjs";
@@ -33,7 +34,10 @@ const today = new Date().toISOString().slice(0, 10);
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const url = (path) => SITE + path; // absolute, for canonical / OG / JSON-LD
 const href = (path) => (path.startsWith("http") ? path : BASE + path.replace(/^\//, "")); // site-relative
-const asset = (file) => BASE + "assets/" + file;
+// Styles and scripts get a content hash in their name (filled in at build
+// time) so the Worker can cache them for a year like images.
+const HASHED = {};
+const asset = (file) => BASE + "assets/" + (HASHED[file] || file);
 
 const IMAGES = {}; // file -> [w, h], filled at startup
 function img(file, alt, title, { eager = false, cls = "", sizes = "" } = {}) {
@@ -187,7 +191,7 @@ ${body}
       <li><a href="${esc(WEB)}" rel="noopener">Web client</a></li></ul></nav>
     <nav aria-label="Project"><p class="footer-title">Project</p><ul>
       <li><a href="${href("/developers/")}">Developers</a></li><li><a href="${href("/privacy/")}">Privacy</a></li>
-      <li><a href="${REPO}" rel="noopener">Source code on GitHub</a></li><li><a href="${REPO}/releases" rel="noopener">Releases &amp; changelog</a></li></ul></nav>
+      <li><a href="${REPO}" rel="noopener">Source code on GitHub</a></li><li><a href="${href("/changelog/")}">Changelog</a></li><li><a href="${REPO}/releases" rel="noopener">Releases</a></li></ul></nav>
   </div>
   <p class="muted small">MelloGram ${esc(version)} · Page updated ${today}</p>
 </footer>
@@ -205,7 +209,17 @@ const downloads = {
   linux: [["Debian / Ubuntu (.deb)", DL("MelloGram-linux-amd64.deb"), "Install with your software centre or sudo apt install ./MelloGram-linux-amd64.deb."], ["Fedora / openSUSE (.rpm)", DL("MelloGram-linux-x86_64.rpm"), "Install with sudo dnf install ./MelloGram-linux-x86_64.rpm."], ["AppImage", DL("MelloGram-linux-x86_64.AppImage"), "Portable for any distribution: chmod +x, then run it."]],
   android: [["Android app (.apk)", DL("MelloGram-android.apk"), "Allow installs from your browser when Android asks."]],
 };
-const ctx = { url, href, asset, img, esc, plugins, wallpapers, version, REPO, SITE, WEB, today, downloads };
+// CHANGELOG.md → [{ title, date, items: [html] }]: "## Title — date" headings
+// and "- " bullets, with `code` spans. Everything else is ignored.
+const inline = (t) => esc(t).replace(/`([^`]+)`/g, "<code>$1</code>");
+const changelog = [];
+for (const line of readFileSync(join(here, "..", "CHANGELOG.md"), "utf8").split(/\r?\n/)) {
+  const head = line.match(/^## (.+?)(?: — (.+))?$/);
+  if (head) changelog.push({ title: head[1].trim(), date: (head[2] || "").trim(), items: [] });
+  else if (/^- /.test(line) && changelog.length) changelog.at(-1).items.push(inline(line.slice(2).trim()));
+}
+if (!changelog.length) throw new Error("CHANGELOG.md has no entries");
+const ctx = { url, href, asset, img, esc, plugins, wallpapers, version, REPO, SITE, WEB, today, downloads, changelog };
 
 // ---- build ------------------------------------------------------------------
 
@@ -220,6 +234,12 @@ const swatchCss = wallpapers.map((wallpaper, index) => {
   return `.swatches li:nth-child(${index + 1}) .swatch { ${css} }`;
 }).join("\n");
 appendFileSync(join(OUT, "assets/site.css"), `\n${swatchCss}\n`);
+for (const f of ["site.css", "site.js"]) {
+  const body = readFileSync(join(OUT, "assets", f));
+  const hash = createHash("sha256").update(body).digest("hex").slice(0, 10);
+  HASHED[f] = f.replace(/\.(\w+)$/, `.${hash}.$1`);
+  writeFileSync(join(OUT, "assets", HASHED[f]), body); // the unhashed copy stays for old cached pages
+}
 for (const f of ["logo.png", "og-image.png", "icon-512.png", ...readFileSync(join(here, "src/assets/.images"), "utf8").split(/\r?\n/).map((s) => s.trim()).filter(Boolean)]) {
   const d = dimensions(join(here, "src/assets", f));
   if (!d) throw new Error(`cannot read dimensions of ${f}`);

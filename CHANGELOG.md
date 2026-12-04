@@ -1,3 +1,43 @@
+## MelloConnect, MelloStats and MelloZone — 2026-12-04
+
+- MelloConnect (Settings → MelloConnect) lists every service MelloGram talks to besides Telegram, with its status, what it can access, how it connects, troubleshooting, and configure or disconnect buttons.
+- WakaTime works end to end: enter the key in MelloConnect (kept in the sealed secret store), and heartbeats go out at most every two minutes while you use MelloGram.
+- Diagnostics gains a service health check with a response-time graph, and the traffic log: totals, data by destination, latest exchanges, CSV export and clear.
+- MelloZone: community pages for public Telegram groups and channels on MelloID, with roles, announcements, reports and analytics. A chat can be linked only by its owner or an admin, as confirmed by the Telegram Bot API.
+- The chat info panel can look up a public group or channel on MelloZone when you ask; only its username is sent.
+
+## App lock factors, security gates and live layouts — 2026-12-04
+
+- App lock can ask for an authenticator code after the PIN, with ten one-time recovery codes, and a duress PIN that wipes local data and signs out.
+- CI now fails on licence or source problems (cargo-deny), clippy warnings and committed secrets (gitleaks). chrono was replaced with jiff.
+- Layout styles switch instantly, without a restart.
+- Photos and avatars that fail to load are retried, and failures show up under Diagnostics → Media.
+- The web client shows photos inline, and pinned messages show their text.
+
+## Accounts, admin tools and MelloID profiles — 2026-12-04
+
+- Multiple Telegram accounts: add, switch and remove.
+- Group admin tools: members, ban, restrict and remove, admin rights, default permissions, slow mode and recent actions.
+- MelloID profiles gain pronouns, member since, MelloID-issued badges and a full data download.
+
+## Pickers, voice messages and parity — 2026-12-03
+
+- Sticker, GIF and emoji pickers; polls; global search; contacts; new groups and channels; shared media; forum topics; Telegram privacy settings. On desktop, Android and the web client.
+- Voice messages: record and send as Telegram voice notes.
+- The media cache is encrypted on disk.
+- App lock PINs are hashed with Argon2id and checked for strength.
+- Translation, code highlighting and spell-check; formatting, replies, reactions, edit and delete, forwarding, pins, search, mute and archive.
+- Community layout: server rail, direct-messages column and account panel.
+- Attach files and photos from desktop and Android.
+
+## Chat folders, QR login and the web client — 2026-11-28 to 2026-12-02
+
+- Chat folders as filter chips, QR code login, read receipts and profile photos.
+- A browser client at wc.mellogram.foulfoxhacks.dev with a real MTProto connection.
+- Network & Tunnels page for Tor, SOCKS5, WireGuard and Tailscale.
+- Send Later, the traffic log backend, the activity tracker and global badges.
+- Update checker, signed Android bundle and dependency audit.
+
 ## Login code delivery and resend — 2026-11-27
 
 - Invoke `auth.sendCode` directly so the login screen can report the actual delivery channel: another signed-in Telegram session, SMS, a phone call, email, or Fragment. Third-party clients can be refused SMS entirely, so "we sent a code" was often false.

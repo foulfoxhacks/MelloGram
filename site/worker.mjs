@@ -22,7 +22,8 @@ export function cacheControl(pathname) {
     // Images and fonts never change under the same name, so they cache for a
     // year. Styles and scripts do change, and their names do not, so a browser
     // must revalidate them or it keeps an old design forever.
-    return /\.(?:webp|png|jpe?g|gif|svg|ico|woff2?)$/i.test(pathname)
+    // Hashed styles and scripts (site.<hash>.css) are named by their content.
+    return /\.(?:webp|png|jpe?g|gif|svg|ico|woff2?)$/i.test(pathname) || /\.[0-9a-f]{10}\.(?:css|js)$/.test(pathname)
       ? "public, max-age=31536000, immutable"
       : "public, max-age=0, must-revalidate";
   }
