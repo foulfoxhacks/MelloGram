@@ -474,13 +474,34 @@
     };
   })();
 
-  async function refreshChats() {
-    try {
-      state.chats = await Bridge.invoke("list_chats", { limit: 300 });
-      renderChats();
-    } catch (e) {
-      UI.toast(String(e), "error");
-    }
+  // One chat-list load at a time: callers during a load share it, and one
+  // more load runs afterwards if any of them asked. Bursts of updates used to
+  // start a load each, which Telegram answers with FLOOD_WAIT.
+  let chatsLoading = null;
+  let chatsAgain = false;
+  function refreshChats() {
+    if (chatsLoading) { chatsAgain = true; return chatsLoading; }
+    chatsLoading = (async () => {
+      try {
+        do {
+          chatsAgain = false;
+          state.chats = await Bridge.invoke("list_chats", { limit: 300 });
+          renderChats();
+        } while (chatsAgain);
+      } catch (e) {
+        UI.toast(String(e), "error");
+      } finally {
+        chatsLoading = null;
+      }
+    })();
+    return chatsLoading;
+  }
+
+  // For update-driven reloads: wait for the burst to settle first.
+  let chatsTimer = null;
+  function refreshChatsSoon(ms = 1500) {
+    clearTimeout(chatsTimer);
+    chatsTimer = setTimeout(() => { chatsTimer = null; refreshChats(); }, ms);
   }
 
   function shortTime(seconds) {
@@ -1073,7 +1094,7 @@
           state.chats = [chat, ...state.chats.filter((c) => c !== chat)];
           renderChats();
         } else {
-          refreshChats();
+          refreshChatsSoon();
         }
         break;
       }
@@ -1089,7 +1110,7 @@
         break;
       case "typing": Typing.set(ev.chat_id, ev.user_id, ev.action); break;
       case "disconnected": UI.toast(`Disconnected: ${ev.reason}`, "warning"); break;
-      case "logged-in": refreshChats(); break;
+      case "logged-in": refreshChatsSoon(0); break;
     }
   });
   Bridge.listen("mg://toast", (t) => UI.toast(t.message, t.level, t.plugin));

@@ -28,7 +28,7 @@ use tokio::sync::{mpsc, Mutex};
 
 #[derive(Debug, thiserror::Error)]
 pub enum TgError {
-    #[error("Telegram error: {0}")]
+    #[error("{}", describe_invocation(.0))]
     Rpc(#[from] grammers_client::InvocationError),
     #[error("session error: {0}")]
     Session(String),
@@ -223,7 +223,61 @@ fn connection_params(config: &TelegramConfig) -> grammers_client::sender::Connec
                 Box::new(grammers_mtproto::transport::Full::new())
             }
         }),
+        retry_policy: Box::new(Patient),
         ..Default::default()
+    }
+}
+
+/// How long a single flood wait may be slept out before the error is shown.
+const FLOOD_SLEEP_MAX: u64 = 60;
+/// How many times one request is retried (flood waits and broken connections).
+const RETRIES: u32 = 3;
+
+/// Retry policy for every request.
+///
+/// - `FLOOD_WAIT` / `SLOWMODE_WAIT` (420) up to a minute is slept out, up to
+///   three times, instead of failing straight away (grammers' default retries
+///   once).
+/// - A broken connection — an I/O error, a transport error, or a response that
+///   does not decrypt ("server msgkey mismatches with ours") — drops that
+///   connection inside grammers; the request is re-sent on a fresh one. The
+///   re-sent bytes are identical, so Telegram de-duplicates sends by their
+///   random id.
+struct Patient;
+
+impl grammers_client::sender::RetryPolicy for Patient {
+    fn should_retry(&self, ctx: &grammers_client::sender::RetryContext) -> std::ops::ControlFlow<(), std::time::Duration> {
+        use grammers_client::InvocationError as E;
+        use std::ops::ControlFlow::{Break, Continue};
+        use std::time::Duration;
+        if ctx.fail_count.get() > RETRIES {
+            return Break(());
+        }
+        match &ctx.error {
+            E::Rpc(rpc) if rpc.code == 420 => match rpc.value {
+                Some(seconds) if u64::from(seconds) <= FLOOD_SLEEP_MAX => Continue(Duration::from_secs(u64::from(seconds).max(1))),
+                _ => Break(()),
+            },
+            E::Io(_) | E::Transport(_) | E::Deserialize(_) => Continue(Duration::from_millis(500 * u64::from(ctx.fail_count.get()))),
+            _ => Break(()),
+        }
+    }
+}
+
+/// Turns a request error into a sentence for the UI. Flood waits and broken
+/// connections are the ones people see; everything else keeps grammers' text.
+pub fn describe_invocation(error: &grammers_client::InvocationError) -> String {
+    use grammers_client::InvocationError as E;
+    match error {
+        E::Rpc(rpc) if rpc.code == 420 => match rpc.value {
+            Some(seconds) => format!("Telegram is limiting requests from this account. MelloGram will try again; wait {seconds} seconds before retrying by hand."),
+            None => "Telegram is limiting requests from this account. Wait a little and try again.".to_owned(),
+        },
+        E::Deserialize(_) | E::Transport(_) | E::Io(_) => {
+            "The connection to Telegram was interrupted and MelloGram reconnected. Try again.".to_owned()
+        }
+        E::Dropped(_) => "The connection to Telegram closed before the answer arrived. Try again.".to_owned(),
+        other => format!("Telegram error: {other}"),
     }
 }
 
@@ -606,8 +660,20 @@ impl Pending {
     }
 }
 
+/// How long a fetched chat list answers further requests without a new walk.
+const DIALOGS_FRESH: std::time::Duration = std::time::Duration::from_secs(5);
+
+struct DialogsCache {
+    at: std::time::Instant,
+    limit: usize,
+    list: Vec<ChatSummary>,
+}
+
 pub struct Telegram {
     client: Client,
+    /// One chat-list walk at a time, and its last result (see [`Telegram::dialogs`]).
+    dialogs_lock: Mutex<()>,
+    dialogs_cache: std::sync::Mutex<Option<DialogsCache>>,
     sender: SenderPoolHandle,
     session: Arc<SqliteSession>,
     api_id: i32,
@@ -638,6 +704,8 @@ impl Telegram {
         tokio::spawn(runner.run());
         Ok(Arc::new(Self {
             client: Client::new(handle.clone()),
+            dialogs_lock: Mutex::new(()),
+            dialogs_cache: std::sync::Mutex::new(None),
             sender: handle.thin,
             session,
             api_id: config.api_id,
@@ -1100,7 +1168,45 @@ impl Telegram {
         Ok(list.filters.iter().filter_map(|f| folder_from(f, self_id)).collect())
     }
 
+    /// The chat list, newest first.
+    ///
+    /// Callers (the chat list, the lost-access scan, plugins) can ask at the
+    /// same moment. Requests are run one at a time, and a list fetched in the
+    /// last few seconds is reused, so a burst of updates costs Telegram one
+    /// `messages.getDialogs` walk instead of one per caller. When Telegram
+    /// rate-limits the walk anyway, the last good list is returned instead of
+    /// an error.
     pub async fn dialogs(&self, limit: usize) -> Result<Vec<ChatSummary>> {
+        let _one_at_a_time = self.dialogs_lock.lock().await;
+        if let Some(list) = self.cached_dialogs(limit, DIALOGS_FRESH) {
+            return Ok(list);
+        }
+        match self.fetch_dialogs(limit).await {
+            Ok(list) => {
+                *self.dialogs_cache.lock().unwrap() = Some(DialogsCache { at: std::time::Instant::now(), limit, list: list.clone() });
+                Ok(list)
+            }
+            Err(TgError::Rpc(grammers_client::InvocationError::Rpc(rpc))) if rpc.code == 420 => {
+                match self.cached_dialogs(limit, std::time::Duration::MAX) {
+                    Some(list) => Ok(list),
+                    None => Err(TgError::Rpc(grammers_client::InvocationError::Rpc(rpc))),
+                }
+            }
+            Err(e) => Err(e),
+        }
+    }
+
+    /// A cached chat list that answers a request for `limit` chats and is no
+    /// older than `max_age`.
+    fn cached_dialogs(&self, limit: usize, max_age: std::time::Duration) -> Option<Vec<ChatSummary>> {
+        let cache = self.dialogs_cache.lock().unwrap();
+        let c = cache.as_ref()?;
+        // A list shorter than its own limit is the whole chat list.
+        let covers = c.limit >= limit || c.list.len() < c.limit;
+        (covers && c.at.elapsed() <= max_age).then(|| c.list.iter().take(limit).cloned().collect())
+    }
+
+    async fn fetch_dialogs(&self, limit: usize) -> Result<Vec<ChatSummary>> {
         let mut iter = self.client.iter_dialogs();
         let mut out = Vec::new();
         while out.len() < limit {
@@ -1639,6 +1745,52 @@ pub fn membership_from_service(m: &grammers_client::message::Message, self_id: i
         date: m.date().as_second(),
         source: EventSource::ServiceMessage,
     })
+}
+
+#[cfg(test)]
+mod retry_tests {
+    use super::*;
+    use grammers_client::sender::{RetryContext, RetryPolicy};
+    use grammers_client::InvocationError;
+    use std::num::NonZeroU32;
+    use std::ops::ControlFlow;
+    use std::time::Duration;
+
+    fn rpc(code: i32, message: &str) -> InvocationError {
+        InvocationError::Rpc(tl::types::RpcError { error_code: code, error_message: message.into() }.into())
+    }
+    fn msgkey() -> InvocationError {
+        InvocationError::Deserialize(grammers_mtproto::mtp::DeserializeError::DecryptionError(grammers_crypto::Error::MessageKeyMismatch))
+    }
+    fn retry(error: InvocationError, attempt: u32) -> ControlFlow<(), Duration> {
+        Patient.should_retry(&RetryContext { fail_count: NonZeroU32::new(attempt).unwrap(), slept_so_far: Duration::ZERO, error })
+    }
+
+    #[test]
+    fn flood_waits_up_to_a_minute_are_slept_out_three_times() {
+        assert_eq!(retry(rpc(420, "FLOOD_WAIT_31"), 1), ControlFlow::Continue(Duration::from_secs(31)));
+        assert_eq!(retry(rpc(420, "FLOOD_WAIT_31"), 3), ControlFlow::Continue(Duration::from_secs(31)));
+        assert_eq!(retry(rpc(420, "FLOOD_WAIT_31"), 4), ControlFlow::Break(()));
+        assert_eq!(retry(rpc(420, "FLOOD_WAIT_600"), 1), ControlFlow::Break(()));
+        assert_eq!(retry(rpc(420, "SLOWMODE_WAIT_10"), 1), ControlFlow::Continue(Duration::from_secs(10)));
+    }
+
+    #[test]
+    fn a_response_that_does_not_decrypt_is_resent_on_a_new_connection() {
+        assert!(matches!(retry(msgkey(), 1), ControlFlow::Continue(_)));
+        assert!(matches!(retry(msgkey(), 4), ControlFlow::Break(())));
+        // Real errors from Telegram are never retried.
+        assert_eq!(retry(rpc(400, "PEER_ID_INVALID"), 1), ControlFlow::Break(()));
+    }
+
+    #[test]
+    fn errors_read_as_sentences() {
+        let flood = TgError::Rpc(rpc(420, "FLOOD_WAIT_31")).to_string();
+        assert!(flood.contains("31 seconds") && !flood.contains("rpc error"), "{flood}");
+        let broken = TgError::Rpc(msgkey()).to_string();
+        assert!(broken.contains("reconnected") && !broken.contains("msgkey"), "{broken}");
+        assert!(TgError::Rpc(rpc(400, "PEER_ID_INVALID")).to_string().contains("PEER_ID_INVALID"));
+    }
 }
 
 #[cfg(test)]

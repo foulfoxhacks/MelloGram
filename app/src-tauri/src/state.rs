@@ -92,6 +92,12 @@ impl Counters {
     }
 }
 
+/// At most one queued lost-access scan, and the time the last one started.
+static LOST_SCAN_QUEUED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static LOST_SCAN_LAST: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
+/// Minimum time between two full chat-list scans for lost access.
+const LOST_SCAN_EVERY: std::time::Duration = std::time::Duration::from_secs(120);
+
 pub struct AppState {
     pub app: AppHandle,
     pub started: Instant,
@@ -667,10 +673,26 @@ impl AppState {
     }
 
     /// Re-reads the full chat list and reports chats that disappeared.
+    ///
+    /// Channel updates arrive in bursts, and each full scan walks up to 2000
+    /// dialogs. Only one scan is ever queued: further triggers while one is
+    /// waiting are folded into it, and scans start at most once per
+    /// [`LOST_SCAN_EVERY`], so Telegram never sees a stream of
+    /// `messages.getDialogs` walks (which it answers with FLOOD_WAIT).
     pub async fn check_lost_access(self: &Arc<Self>) {
+        use std::sync::atomic::Ordering::SeqCst;
+        if LOST_SCAN_QUEUED.swap(true, SeqCst) {
+            return;
+        }
+        let since = LOST_SCAN_LAST.lock().unwrap().map(|t| t.elapsed());
+        let wait = match since {
+            Some(elapsed) if elapsed < LOST_SCAN_EVERY => LOST_SCAN_EVERY - elapsed,
+            _ => std::time::Duration::from_secs(3),
+        };
+        tokio::time::sleep(wait).await;
+        *LOST_SCAN_LAST.lock().unwrap() = Some(std::time::Instant::now());
+        LOST_SCAN_QUEUED.store(false, SeqCst);
         let Ok(tg) = self.telegram().await else { return };
-        // Debounce bursts of channel updates.
-        tokio::time::sleep(std::time::Duration::from_secs(3)).await;
         const LIMIT: usize = 2000;
         let Ok(chats) = tg.dialogs(LIMIT).await else { return };
         let complete = chats.len() < LIMIT;

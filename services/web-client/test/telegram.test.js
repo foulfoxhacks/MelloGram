@@ -77,3 +77,11 @@ test("read receipts and avatars come from the dialog", async () => {
   assert.equal(await downloadAvatar({ downloadAsBuffer: async () => new Uint8Array(300 * 1024) }, photo), null);
   assert.equal(await downloadAvatar({}, null), null);
 });
+
+test("flood waits read as a wait, not a raw RPC error", async () => {
+  const { telegramError } = await import("../browser/telegram.js");
+  const parsed = tl.RpcError.fromTl({ _: "mt_rpc_error", errorCode: 420, errorMessage: "FLOOD_WAIT_31" });
+  assert.equal(telegramError(parsed, "x"), "Telegram is limiting requests. Try again in 31 seconds.");
+  assert.equal(telegramError(new tl.RpcError(420, "FLOOD_WAIT_12"), "x"), "Telegram is limiting requests. Try again in 12 seconds.");
+  assert.equal(telegramError(new tl.RpcError(420, "FLOOD_PREMIUM_WAIT_5"), "x"), "Telegram is limiting requests. Try again in 5 seconds.");
+});
