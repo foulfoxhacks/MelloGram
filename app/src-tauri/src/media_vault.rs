@@ -223,7 +223,7 @@ fn serve<Rt: Runtime>(app: &AppHandle<Rt>, request: &Request<Vec<u8>>) -> Result
     let state = app.state::<std::sync::Arc<crate::state::AppState>>();
     let internal = |e: String| (StatusCode::INTERNAL_SERVER_ERROR, e);
     let key = state.media.key.get(&state.secrets).map_err(internal)?;
-    let dir = app.path().app_cache_dir().map_err(|e| internal(e.to_string()))?.join("media");
+    let dir = state.media_dir().map_err(internal)?;
     let path = sealed_path(&dir, name);
     if !path.is_file() {
         return Err((StatusCode::NOT_FOUND, "not found".into()));

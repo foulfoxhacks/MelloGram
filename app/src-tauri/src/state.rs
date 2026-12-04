@@ -11,7 +11,7 @@ use melloid_core::MelloIdStore;
 use mellorpc_core::PresenceRegistry;
 use mellogram_telegram::{Telegram, TelegramConfig, TgEvent};
 use serde::Serialize;
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::{mpsc, watch, Mutex as AsyncMutex};
 
 use mellogram_e2e::{E2eState, GroupDistribution};
@@ -114,6 +114,8 @@ pub struct AppState {
     pub background: crate::background::BackgroundState,
     pub media: crate::media::MediaState,
     pub tg: AsyncMutex<Option<Arc<Telegram>>>,
+    /// Telegram accounts on this device; one is active.
+    pub accounts: Mutex<crate::accounts::Accounts>,
     /// Held across a connect attempt: concurrent callers wait for the one in
     /// flight instead of opening a second socket and update loop.
     pub connect_lock: AsyncMutex<()>,
@@ -141,6 +143,7 @@ impl AppState {
         let melloid = MelloIdStore::open(&dir)?;
         let themes = ThemeManager::new(dir.join("themes"))?;
         let e2e = E2eState::open(&dir);
+        let accounts = crate::accounts::Accounts::load(&dir);
         // Crash / safe-mode bookkeeping.
         let running = dir.join("running.lock");
         let unclean_shutdown = running.exists();
@@ -191,6 +194,7 @@ impl AppState {
             background: Default::default(),
             media: Default::default(),
             tg: AsyncMutex::new(None),
+            accounts: Mutex::new(accounts),
             connect_lock: AsyncMutex::new(()),
             updates_stop: AsyncMutex::new(None),
             connection_stale: AtomicBool::new(false),
@@ -226,7 +230,49 @@ impl AppState {
     }
 
     pub fn session_path(&self) -> PathBuf {
-        self.dir.join("telegram.session")
+        let slot = self.accounts.lock().unwrap().active;
+        crate::accounts::Accounts::session_path(&self.dir, slot)
+    }
+
+    /// The active account's encrypted media cache folder (created if needed).
+    pub fn media_dir(&self) -> Result<PathBuf, String> {
+        let cache = self.app.path().app_cache_dir().map_err(|e| e.to_string())?;
+        let dir = crate::accounts::Accounts::media_dir(&cache, self.accounts.lock().unwrap().active);
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        Ok(dir)
+    }
+
+    /// Remembers who is signed in on the active account slot.
+    pub fn record_me(&self, me: &mellogram_telegram::Me) {
+        let mut accounts = self.accounts.lock().unwrap();
+        // Signing in to an account that is already on another slot replaces
+        // that older copy rather than listing the same account twice.
+        if let Some(old) = accounts.duplicate_of(me.id) {
+            if accounts.remove(old).is_ok() {
+                let _ = std::fs::remove_file(crate::accounts::Accounts::session_path(&self.dir, old));
+                let _ = accounts.save(&self.dir);
+            }
+        }
+        if accounts.set_me(me.id, &me.name, me.username.as_deref()) {
+            if let Err(e) = accounts.save(&self.dir) {
+                tracing::warn!("could not save the account list: {e}");
+            }
+        }
+    }
+
+    /// Drops the current client and everything cached for it, then connects
+    /// the (newly) active account. The UI reloads afterwards.
+    pub async fn reopen_account(self: &Arc<Self>) {
+        let _serial = self.connect_lock.lock().await;
+        self.connection_stale.store(true, Ordering::Relaxed);
+        self.stop_updates().await;
+        *self.tg.lock().await = None;
+        *self.cache.lock().unwrap() = MessageCache::default();
+        self.background.forget_chats();
+        drop(_serial);
+        if let Err(e) = self.ensure_connected(CONNECT_TIMEOUT).await {
+            tracing::warn!("could not connect the selected account: {e}");
+        }
     }
 
     /// Connects with the saved credentials, bounded by `timeout` and serialised
@@ -308,10 +354,14 @@ impl AppState {
     async fn connect_locked(self: &Arc<Self>, api_id: i32, api_hash: String) -> Result<(), String> {
         let net = self.store.lock().unwrap().settings.network.clone();
         let proxy_url = crate::network::proxy_for_connect(self, net.proxy_url).filter(|u| mellogram_core::settings::validate_proxy_url(u).is_ok());
+        let session_path = self.session_path();
+        if let Some(parent) = session_path.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        }
         let tg = Telegram::connect(TelegramConfig {
             api_id,
             api_hash,
-            session_path: self.session_path(),
+            session_path,
             obfuscated: net.obfuscated_transport,
             proxy_url,
             app_version: env!("CARGO_PKG_VERSION").into(),
@@ -338,6 +388,7 @@ impl AppState {
             // The overlay binds messages to our own user id.
             if let Ok(mellogram_telegram::LoginState::Ready { me }) = tg.login_state().await {
                 self.e2e.set_self_id(me.id);
+                self.record_me(&me);
             }
             // Errors from here leave `self.tg` untouched, so the attempt has
             // nothing half-connected to clean up.

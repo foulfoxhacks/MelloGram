@@ -37,6 +37,12 @@ const LOG_CAP: usize = 500;
 impl BackgroundState {
     /// Records the chat list; returns chats that vanished since the last
     /// complete list. Incomplete lists never report anything.
+    /// Forget the chat list (another account became active), so the next
+    /// listing isn't compared with a different account's chats.
+    pub fn forget_chats(&self) {
+        *self.known_chats.lock().unwrap() = None;
+    }
+
     pub fn update_known_chats(&self, chats: &[mellogram_telegram::ChatSummary], complete: bool) -> Vec<(i64, String)> {
         let now: Vec<(i64, String)> = chats.iter().map(|c| (c.id, c.title.clone())).collect();
         {
