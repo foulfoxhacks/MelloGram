@@ -52,11 +52,11 @@ test("every MelloID API route is documented in docs/API.md", async () => {
   const { readFileSync } = await import("node:fs");
   const read = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
   const doc = read("../../../docs/API.md");
-  const code = read("../src/worker.js") + read("../src/communities.js");
+  const code = read("../src/worker.js") + read("../src/communities.js") + read("../src/admin.js");
   const routes = new Set();
   for (const [, p] of code.matchAll(/"(\/api\/v1\/[a-z0-9/_-]*)"/g)) routes.add(p);
   // Regex routes: the fixed part before the first group.
-  for (const [, p] of code.matchAll(/\/\^(\\\/api\\\/v1\\\/[^(]*)/g)) routes.add(p.replace(/\\\//g, "/"));
+  for (const [, p] of code.matchAll(/\/\^(\\\/api\\\/v1\\\/[^([]*)/g)) routes.add(p.replace(/\\\//g, "/"));
   const missing = [...routes].filter((r) => !doc.includes(r));
   // Sub-routes of one community: rest === "/x" or rest.match(/^\/x\/...).
   for (const [, a, b] of code.matchAll(/rest === "\/([a-z]+)"|rest\.match\(\/\^\\\/([a-z]+)/g)) { const sub = a || b; if (!doc.includes(`{slug}/${sub}`)) missing.push(`{slug}/${sub}`); }

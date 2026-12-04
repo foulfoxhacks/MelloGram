@@ -66,3 +66,4 @@ h1,h2,h3{letter-spacing:-.035em}h1{font-weight:850;letter-spacing:-.05em}
 .profile-avatar{position:relative;z-index:1}
 
 .profile-pronouns{color:#95a3bd;font-family:inherit}.profile-since{color:#8e9bb5;font-size:13px;margin-top:6px}.badge.official{color:#fff;background:linear-gradient(120deg,var(--accent),#5b6cff);border-color:transparent;font-weight:600}
+.profile-report{margin:18px auto;max-width:720px;display:block}.profile-report summary{cursor:pointer;color:inherit;opacity:.8}.profile-report select,.profile-report textarea{display:block;width:100%;margin:8px 0;box-sizing:border-box}

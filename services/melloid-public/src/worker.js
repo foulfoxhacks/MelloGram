@@ -1,4 +1,5 @@
 import { automaticBadges, isAdmin, serverBadges, validateGrant } from "./badges.js";
+import { adminRoutes, audit } from "./admin.js";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { publicProfileProjection, validateAndSanitizeProfile } from "./profile.js";
 import { normalizeProviderIdentity, normalizeSteamIdentity, validateSteamOpenIdResponse } from "./connections.js";
@@ -129,16 +130,19 @@ async function getMe(request, env) {
     identity = await env.DB.prepare("SELECT tg_name, tg_username, tg_photo_url FROM sessions WHERE session_hash = ?1")
       .bind(session.sessionHash).first() || identity;
   } catch {}
-  const profile = await env.DB.prepare("SELECT slug, visibility, updated_at FROM profiles WHERE owner_telegram_id = ?1")
+  const profile = await env.DB.prepare("SELECT slug, visibility, updated_at, moderation FROM profiles WHERE owner_telegram_id = ?1")
     .bind(session.telegramId).first();
   return json({
     telegram_id: session.telegramId,
+    is_admin: isAdmin(env, session.telegramId),
     name: identity.tg_name,
     username: identity.tg_username,
     photo_url: identity.tg_photo_url,
     profile: profile ? {
       slug: profile.slug,
       visibility: profile.visibility,
+      // "hidden" when a MelloID admin took it out of public view.
+      moderation: profile.moderation || "ok",
       updated_at: profile.updated_at,
       public_url: new URL(`/@/${profile.slug}`, env.PUBLIC_BASE_URL).toString(),
     } : null,
@@ -782,9 +786,10 @@ async function unlinkConnection(request, env, session, provider) {
 async function getPublicProfile(slug, env) {
   if (!/^[a-z0-9-]{1,32}$/.test(slug)) return json({ error: "Profile not found." }, 404);
   const row = await env.DB.prepare(
-    "SELECT owner_telegram_id, profile_json, visibility, updated_at, created_at FROM profiles WHERE slug = ?1"
+    "SELECT owner_telegram_id, profile_json, visibility, updated_at, created_at, moderation FROM profiles WHERE slug = ?1"
   ).bind(slug).first();
-  if (!row || row.visibility === "private") return json({ error: "Profile not found." }, 404);
+  // Hidden by a MelloID admin reads exactly like a private profile.
+  if (!row || row.visibility === "private" || row.moderation === "hidden") return json({ error: "Profile not found." }, 404);
   const linked = await env.DB.prepare(
     "SELECT provider, provider_user_id, username, display_name, profile_url, avatar_url, verified_at, visible FROM connections WHERE owner_telegram_id = ?1 AND visible = 1"
   ).bind(row.owner_telegram_id).all();
@@ -839,6 +844,7 @@ async function exportMyData(session, env) {
   const sessions = await env.DB.prepare("SELECT created_at, expires_at FROM sessions WHERE owner_telegram_id = ?1 ORDER BY created_at").bind(id).all();
   const roles = await env.DB.prepare("SELECT slug, role, granted_at FROM community_roles WHERE telegram_id = ?1").bind(id).all();
   const reports = await env.DB.prepare("SELECT slug, reason, detail, status, created_at FROM community_reports WHERE reporter_telegram_id = ?1").bind(id).all();
+  const profileReports = await env.DB.prepare("SELECT slug, reason, detail, status, created_at FROM profile_reports WHERE reporter_telegram_id = ?1").bind(String(id)).all();
   return json({
     exported_at: new Date().toISOString(),
     telegram_id: id,
@@ -847,6 +853,7 @@ async function exportMyData(session, env) {
     melloid_badges: badges.results || [],
     community_roles: roles.results || [],
     community_reports_filed: reports.results || [],
+    profile_reports_filed: profileReports.results || [],
     // Session secrets are never stored in clear and are not exported.
     sessions: (sessions.results || []).map((s) => ({ created_at: new Date(s.created_at * 1000).toISOString(), expires_at: new Date(s.expires_at * 1000).toISOString() })),
   }, 200, { "Content-Disposition": "attachment; filename=\"melloid-export.json\"", "Cache-Control": "no-store" });
@@ -863,6 +870,7 @@ async function adminBadge(request, env, session, slug, method) {
     if (!key) { try { key = (await request.json())?.key; } catch { key = null; } }
     if (!/^[a-z0-9-]{1,32}$/.test(String(key || ""))) return json({ error: "Name the badge key to revoke." }, 400);
     await env.DB.prepare("DELETE FROM issued_badges WHERE owner_telegram_id = ?1 AND badge_key = ?2").bind(row.owner_telegram_id, key).run();
+    await audit(env, session.telegramId, "badge.revoke", slug, key);
     return json({ ok: true });
   }
   let body;
@@ -872,6 +880,7 @@ async function adminBadge(request, env, session, slug, method) {
   await env.DB.prepare(
     "INSERT INTO issued_badges (owner_telegram_id, badge_key, title, description, issued_by, issued_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6) ON CONFLICT(owner_telegram_id, badge_key) DO UPDATE SET title = excluded.title, description = excluded.description, issued_by = excluded.issued_by, issued_at = excluded.issued_at"
   ).bind(row.owner_telegram_id, badge.key, badge.title, badge.description, String(session.telegramId), Math.floor(Date.now() / 1000)).run();
+  await audit(env, session.telegramId, "badge.grant", slug, badge.key);
   return json({ ok: true, badge });
 }
 
@@ -879,7 +888,8 @@ async function staticAsset(path, request, env) {
   return env.ASSETS.fetch(new Request(new URL(path, request.url), request));
 }
 
-const communities = communityRoutes({ json, requireSameOrigin, requireSession, isAdmin });
+const communities = communityRoutes({ json, requireSameOrigin, requireSession, isAdmin, audit });
+const adminApi = adminRoutes({ json, requireSameOrigin, requireSession, isAdmin });
 
 // ---- rate limits -----------------------------------------------------------------
 // Per client address, using the Workers rate-limit bindings in wrangler.toml.
@@ -959,6 +969,10 @@ const router = {
         if (!session) return json({ error: "Sign in with Telegram first." }, 401);
         return setSecurityHeaders(await unlinkConnection(request, env, session, connectionVisibility[1]));
       }
+      if (path.startsWith("/api/v1/admin/") || /^\/api\/v1\/profiles\/[^/]+\/reports$/.test(path)) {
+        const response = await adminApi(request, env, url, path);
+        if (response) return setSecurityHeaders(response);
+      }
       if (path.startsWith("/api/v1/communities") || path.startsWith("/api/v1/me/communities") || path.startsWith("/api/v1/admin/communities")) {
         const response = await communities(request, env, url, path);
         if (response) return setSecurityHeaders(response);
@@ -980,6 +994,7 @@ const router = {
         const owned = await env.DB.prepare("SELECT slug FROM communities WHERE owner_telegram_id = ?1").bind(session.telegramId).all();
         for (const c of owned.results || []) await deleteCommunity(env, c.slug);
         await env.DB.prepare("DELETE FROM community_roles WHERE telegram_id = ?1").bind(session.telegramId).run();
+        await env.DB.prepare("DELETE FROM profile_reports WHERE reporter_telegram_id = ?1").bind(String(session.telegramId)).run();
         return setSecurityHeaders(json({ ok: true }));
       }
       if (path === "/api/v1/me/export" && request.method === "GET") {

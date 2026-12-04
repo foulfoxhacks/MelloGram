@@ -164,7 +164,7 @@ export async function verifyChatAdmin(env, username, telegramId, fetchImpl = fet
  * Returns a handler `(request, env, url, path) => Response | null` for every
  * MelloZone route. `deps` supplies the worker's helpers.
  */
-export function communityRoutes({ json, requireSameOrigin, requireSession, isAdmin, fetchImpl }) {
+export function communityRoutes({ json, requireSameOrigin, requireSession, isAdmin, fetchImpl, audit }) {
   const now = () => Math.floor(Date.now() / 1000);
   const base = (env) => env.PUBLIC_BASE_URL;
   const log = (env, slug, actor, action, detail = "") =>
@@ -471,6 +471,7 @@ export function communityRoutes({ json, requireSameOrigin, requireSession, isAdm
       if (b.status === "active") await env.DB.prepare("UPDATE community_reports SET status = 'dismissed' WHERE slug = ?1 AND status = 'open'").bind(slug).run();
     }
     await log(env, slug, s.session.telegramId, "melloid-admin", JSON.stringify({ featured: b.featured, status: b.status }));
+    await audit?.(env, s.session.telegramId, "community.update", slug, JSON.stringify({ featured: b.featured, status: b.status }));
     return json({ ok: true });
   }
 

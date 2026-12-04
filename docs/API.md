@@ -45,7 +45,7 @@ cannot be added without documenting it here.
 
 | Method | Path | Body / query | Response |
 | --- | --- | --- | --- |
-| GET | `/api/v1/me` | | *Signed in.* `{ telegram_id, name, username, photo_url, profile: { slug, visibility, updated_at, public_url } \| null }` |
+| GET | `/api/v1/me` | | *Signed in.* `{ telegram_id, is_admin, name, username, photo_url, profile: { slug, visibility, moderation, updated_at, public_url } \| null }`. `moderation` is `hidden` when an admin took the profile out of public view. |
 | GET | `/api/v1/me/profile` | | *Signed in.* Your editable profile. |
 | PUT | `/api/v1/me/profile` | profile JSON (same shape as the desktop export) | *Signed in.* The saved, sanitised profile. Verified connections and issued badges are kept from the server, never taken from the body. |
 | DELETE | `/api/v1/me/profile` | | *Signed in.* Deletes your profile, connections, badges, communities you own and your roles. `{ ok: true }` |
@@ -60,7 +60,21 @@ cannot be added without documenting it here.
 | --- | --- | --- |
 | GET | `/api/v1/profiles/{handle}` | Public projection only: sections marked public. 404 for private or unknown. |
 | GET | `/api/v1/badges?ids=1,2,3` | Up to 50 Telegram ids → `{ users: { "<id>": [badge, ...] } }`. Cacheable. |
-| PUT, DELETE | `/api/v1/admin/profiles/{handle}/badges` | *MelloID admin.* Grant or remove a MelloID-issued badge. Logged. |
+| POST | `/api/v1/profiles/{handle}/reports` | *Signed in.* `{ reason, detail }`; reason is `spam`, `scam`, `impersonation`, `abuse`, `illegal` or `other`. One per profile per day; not your own. |
+| PUT, DELETE | `/api/v1/admin/profiles/{handle}/badges` | *MelloID admin.* Grant or remove a MelloID-issued badge. Audited. |
+
+### MelloControl (MelloID admins only)
+
+Admins are the Telegram ids in `ADMIN_TELEGRAM_IDS`. Every write below, and
+every badge or community admin action, adds an entry to the audit log.
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/api/v1/admin/overview` | Counts: profiles (total, public, hidden by admins, open reports), communities (total, hidden, open reports), linked accounts by provider, badges issued, active sessions. |
+| GET | `/api/v1/admin/reports` | Open profile reports and communities with open reports. Reporter ids are not shown. |
+| PUT | `/api/v1/admin/profiles/{handle}/moderation` | `{ status: "ok" \| "hidden", reason }` (reason required to hide). Hidden reads as not found publicly; open reports on it are settled. |
+| PUT | `/api/v1/admin/profile-reports/{id}` | `{ status: "resolved" \| "dismissed" }` |
+| GET | `/api/v1/admin/audit` | `limit` ≤ 200. Newest first: `{ actor_telegram_id, action, target, detail, at }`. |
 
 ### MelloZone communities
 
