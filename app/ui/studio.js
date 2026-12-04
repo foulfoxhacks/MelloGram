@@ -416,7 +416,45 @@
         } }),
         h("button", { class: "mg-btn", text: "Restart in safe mode", onclick: () => Bridge.invoke("restart_app", { safeMode: true }) })),
       testsBox,
+      h("h3", { text: "Media" }),
+      mediaCheck(),
     ];
+  }
+
+  // Seals a small image into the encrypted media cache and loads it back
+  // through the mgmedia: protocol, then lists recent media failures.
+  function mediaCheck() {
+    const result = h("p", { class: "mg-hint", text: "Checks that photos, avatars and stickers can be stored and shown." });
+    const errors = h("div", { class: "mg-list" });
+    const showErrors = async () => {
+      const list = await Bridge.invoke("media_errors").catch(() => []);
+      errors.replaceChildren(...(list.length ? list.map((e) => h("div", { class: "mg-list-item" }, h("div", { class: "mg-list-main" },
+        h("div", { text: e.what }), h("div", { class: "mg-hint", text: new Date(e.at * 1000).toLocaleString() }))))
+        : [h("p", { class: "mg-hint", text: "No media errors this session." })]));
+    };
+    const run = async (btn) => {
+      btn.disabled = true;
+      result.textContent = "Checking…";
+      try {
+        const url = await Bridge.invoke("media_selftest");
+        const img = new Image();
+        const ok = await new Promise((resolve) => {
+          const t = setTimeout(() => resolve(false), 8000);
+          img.onload = () => { clearTimeout(t); resolve(img.naturalWidth === 8); };
+          img.onerror = () => { clearTimeout(t); resolve(false); };
+          img.src = `${url}?t=${Date.now()}`;
+        });
+        result.textContent = ok ? `✅ Encrypted media works (${url.split("/")[0]}//…).` : `❌ The image was stored but could not be shown from ${url}.`;
+        result.dataset.ok = String(ok);
+      } catch (e) {
+        result.textContent = `❌ ${e}`;
+        result.dataset.ok = "false";
+      }
+      btn.disabled = false;
+      showErrors();
+    };
+    showErrors();
+    return h("div", { class: "mg-media-check" }, h("div", { class: "mg-toolbar" }, h("button", { class: "mg-btn", id: "media-check", text: "Check media", onclick: (e) => run(e.target) })), result, errors);
   }
 
   window.MelloGram.Pages = {

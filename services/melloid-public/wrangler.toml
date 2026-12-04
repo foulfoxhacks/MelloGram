@@ -29,3 +29,7 @@ binding = "DB"
 database_name = "melloid-public"
 database_id = "c25a970f-9235-49f0-9e11-c68628c82a10"
 migrations_dir = "migrations"
+
+# Keep Worker logs (sign-in failures log which bot the token belongs to).
+[observability]
+enabled = true

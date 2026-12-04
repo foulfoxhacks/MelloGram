@@ -29,7 +29,59 @@ pub struct MediaState {
     inflight: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
     /// Device key for the encrypted cache.
     pub key: crate::media_vault::VaultKey,
+    /// The last few media failures, shown in Settings → Diagnostics (on
+    /// Windows and Android there is no console to read warnings from).
+    errors: Mutex<std::collections::VecDeque<MediaError>>,
 }
+
+#[derive(Clone, Serialize)]
+pub struct MediaError {
+    at: i64,
+    what: String,
+}
+
+impl MediaState {
+    pub fn note(&self, what: String) {
+        tracing::warn!("{what}");
+        let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
+        let mut list = self.errors.lock().unwrap();
+        if list.len() >= 30 {
+            list.pop_front();
+        }
+        list.push_back(MediaError { at, what });
+    }
+}
+
+#[tauri::command]
+pub fn media_errors(state: S<'_>) -> Vec<MediaError> {
+    state.media.errors.lock().unwrap().iter().rev().cloned().collect()
+}
+
+/// An 8×8 PNG sealed into the encrypted cache and served back through the
+/// `mgmedia:` protocol: checks the whole media path without Telegram.
+const SELFTEST_PNG: [u8; 74] = [
+    137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 8, 0, 0, 0, 8, 8, 2, 0, 0, 0, 75, 109, 41, 220, 0, 0, 0, 17, 73, 68, 65, 84, 120, 156, 99, 168,
+    137, 249, 143, 21, 49, 12, 45, 9, 0, 225, 171, 117, 193, 249, 229, 170, 134, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130,
+];
+
+#[tauri::command]
+pub fn media_selftest(state: S<'_>) -> R<String> {
+    let run = || -> R<String> {
+        let dir = cache_dir(&state)?;
+        let key = state.media.key.get(&state.secrets)?;
+        let name = "selftest.png";
+        let path = crate::media_vault::sealed_path(&dir, name);
+        crate::media_vault::seal_from(&key, name, &SELFTEST_PNG[..], SELFTEST_PNG.len() as u64, &path)?;
+        Ok(crate::media_vault::url(name))
+    };
+    run().map_err(|e| {
+        state.media.note(format!("media self-test could not write the encrypted cache: {e}"));
+        e
+    })
+}
+
+/// Longest wait for one profile photo or thumbnail.
+const PHOTO_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(25);
 
 fn cache_dir(state: &AppState) -> R<PathBuf> {
     state.media_dir()
@@ -102,7 +154,22 @@ pub async fn media_file(state: S<'_>, chat_id: i64, message_id: i32, variant: St
         let tg = state.telegram().await?;
         let raw = dir.join(format!("{stem}.{ext}.dl"));
         let variant = if thumb { MediaVariant::Thumbnail } else { MediaVariant::Full };
-        if !tg.download_media(chat_id, message_id, variant, &raw, max_bytes).await.map_err(|e| e.to_string())? {
+        // Thumbnails are small: give up quickly so the next one can load.
+        let limit = if thumb { PHOTO_TIMEOUT } else { std::time::Duration::from_secs(600) };
+        let got = tokio::time::timeout(limit, tg.download_media(chat_id, message_id, variant, &raw, max_bytes))
+            .await
+            .map_err(|_| format!("timed out after {}s", limit.as_secs()))
+            .and_then(|r| r.map_err(|e| e.to_string()));
+        let got = match got {
+            Ok(g) => g,
+            Err(e) => {
+                state.media.inflight.lock().unwrap().remove(&stem);
+                state.media.note(format!("media {chat_id}/{message_id} ({}): {e}", if thumb { "thumbnail" } else { "file" }));
+                return Err(e);
+            }
+        };
+        if !got {
+            state.media.inflight.lock().unwrap().remove(&stem);
             return Ok(None);
         }
         let (raw2, name2, final2, key2) = (raw.clone(), name.clone(), final_path.clone(), key.clone());
@@ -153,7 +220,12 @@ pub async fn chat_photo(state: S<'_>, chat_id: i64, photo_id: String, big: Optio
         match state.telegram().await {
             Ok(tg) => {
                 let raw = dir.join(format!("{name}.dl"));
-                match tg.download_profile_photo(chat_id, id, big, &raw).await.map_err(|e| e.to_string()) {
+                // Bounded: a download from another data centre that never
+                // answers would otherwise hold one of the UI's four avatar
+                // slots forever, and every avatar after it stays as initials.
+                let dl = tokio::time::timeout(PHOTO_TIMEOUT, tg.download_profile_photo(chat_id, id, big, &raw)).await;
+                let dl = dl.map_err(|_| format!("timed out after {}s", PHOTO_TIMEOUT.as_secs())).and_then(|r| r.map_err(|e| e.to_string()));
+                match dl {
                     Ok(true) => crate::media_vault::seal_file(&key, &name, &raw, &path).map(|()| true),
                     other => {
                         let _ = std::fs::remove_file(&raw);
@@ -168,7 +240,7 @@ pub async fn chat_photo(state: S<'_>, chat_id: i64, photo_id: String, big: Optio
     if let Err(e) = &result {
         // Previously swallowed by the UI, which is how most avatars silently
         // stayed as initials. Chat ids are not secret; photo bytes are not logged.
-        tracing::warn!("chat_photo {chat_id} failed: {e}");
+        state.media.note(format!("profile photo for chat {chat_id}: {e}"));
     }
     let ok = result?;
     if ok && !cached {

@@ -879,6 +879,12 @@ impl Telegram {
         Ok(out)
     }
 
+    /// One message by id (for example the pinned message), if it still exists.
+    pub async fn message(&self, chat_id: i64, message_id: i32) -> Result<Option<IncomingMessage>> {
+        let peer = self.peer_ref(chat_id).await?;
+        Ok(self.client.get_messages_by_id(peer, &[message_id]).await?.into_iter().flatten().next().map(|m| convert(&m)))
+    }
+
     /// Sends text into a forum topic.
     pub async fn send_to_topic(&self, chat_id: i64, topic_id: i32, text: &str) -> Result<()> {
         let text = text.trim();

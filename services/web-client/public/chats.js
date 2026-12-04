@@ -83,6 +83,100 @@ export function openChats(client, sdk, user, onExit) {
     });
   }
 
+  // Inline media: photos, stickers, GIFs and video posters load as they
+  // scroll into view, three at a time. Object URLs are cached per message so
+  // a history refresh does not download again, and released on chat change.
+  const previewUrls = new Map();
+  const previewQueue = [];
+  let previewRunning = 0;
+  function pumpPreviews() {
+    while (previewRunning < 3 && previewQueue.length) {
+      const job = previewQueue.shift();
+      if (job.signal.aborted) { job.resolve(null); continue; }
+      previewRunning++;
+      const timeout = AbortSignal.any([job.signal, AbortSignal.timeout(60000)]);
+      Promise.resolve()
+        .then(() => sdk.downloadPreview(client, job.message, job.part, timeout))
+        .then((blob) => (blob && !job.signal.aborted ? URL.createObjectURL(blob) : null))
+        .catch(() => null)
+        .then((url) => { previewRunning--; job.resolve(url); pumpPreviews(); });
+    }
+  }
+  function previewUrl(message, part) {
+    const key = `${message.chat.id}:${message.id}:${part}`;
+    if (!previewUrls.has(key)) {
+      const signal = view.signal;
+      previewUrls.set(key, new Promise((resolve) => { previewQueue.push({ message, part, signal, resolve }); pumpPreviews(); }));
+    }
+    return previewUrls.get(key);
+  }
+  function forgetPreviews() {
+    for (const p of previewUrls.values()) p.then((u) => u && URL.revokeObjectURL(u));
+    previewUrls.clear();
+    previewQueue.length = 0;
+  }
+  const previewObserver = "IntersectionObserver" in window
+    ? new IntersectionObserver((entries) => {
+      for (const e of entries) if (e.isIntersecting) { previewObserver.unobserve(e.target); e.target._load?.(); }
+    }, { rootMargin: "300px" })
+    : null;
+
+  function previewEl(message, info) {
+    const box = document.createElement("div");
+    box.className = `tg-preview tg-preview-${info.kind}${info.sticker ? " is-sticker" : ""}${info.round ? " is-round" : ""}`;
+    const w = Math.max(1, info.width || 320);
+    const h = Math.max(1, info.height || 240);
+    const maxW = info.sticker ? 180 : 320;
+    const scale = Math.min(1, maxW / w, 360 / h);
+    box.style.width = `${Math.round(w * scale)}px`;
+    box.style.aspectRatio = `${w} / ${h}`;
+    const play = (url) => {
+      const video = document.createElement("video");
+      video.src = url;
+      video.muted = info.loop;
+      video.loop = Boolean(info.loop);
+      video.autoplay = true;
+      video.playsInline = true;
+      video.controls = !info.loop;
+      box.replaceChildren(video);
+      video.play().catch(() => {});
+    };
+    box._load = async () => {
+      if (info.kind === "video") {
+        const url = await previewUrl(message, "motion");
+        if (url && box.isConnected) play(url);
+        else if (box.isConnected) box.classList.add("is-failed");
+        return;
+      }
+      const url = await previewUrl(message, "still");
+      if (!box.isConnected) return;
+      if (!url) { box.classList.add("is-failed"); return; }
+      const img = document.createElement("img");
+      img.alt = info.sticker ? "Sticker" : "Photo";
+      img.src = url;
+      img.decoding = "async";
+      img.addEventListener("error", () => box.classList.add("is-failed"));
+      box.replaceChildren(img);
+      if (info.kind === "poster") {
+        const badge = document.createElement("button");
+        badge.type = "button";
+        badge.className = "tg-play";
+        badge.textContent = info.playable ? "▶" : "⤓";
+        badge.title = info.playable ? "Play" : "Too large to play here — use Download";
+        badge.disabled = !info.playable;
+        badge.addEventListener("click", async () => {
+          badge.disabled = true;
+          badge.textContent = "…";
+          const motion = await previewUrl(message, "motion");
+          if (motion && box.isConnected) play(motion); else { badge.textContent = "✕"; }
+        });
+        box.append(badge);
+      }
+    };
+    if (previewObserver) previewObserver.observe(box); else box._load();
+    return box;
+  }
+
   const selected = () => conversations.get(selectedId);
 
   panel.hidden = false;
@@ -395,8 +489,23 @@ export function openChats(client, sdk, user, onExit) {
 
       const special = features?.renderMedia(message);
       const media = special ? null : sdk.mediaFor(message);
+      const preview = special || typeof sdk.previewFor !== "function" ? null : sdk.previewFor(message);
+      if (preview) {
+        bubble.append(previewEl(message, preview));
+        if (preview.sticker) bubble.classList.add("has-sticker");
+      }
       if (special) {
         bubble.append(special);
+      } else if (media && preview && (preview.kind === "image")) {
+        // The picture itself is shown; a small save link replaces the big button.
+        const link = document.createElement("button");
+        link.type = "button";
+        link.className = "tg-save-link";
+        link.textContent = "Save";
+        link.addEventListener("click", () => void save(media, link));
+        if (!preview.sticker) bubble.append(link);
+      } else if (preview && !media) {
+        // Protected chat: viewable, not downloadable.
       } else if (media) {
         const button = document.createElement("button");
         button.type = "button";
@@ -530,6 +639,7 @@ export function openChats(client, sdk, user, onExit) {
   function choose(id = "") {
     setReply(null);
     view?.abort();
+    forgetPreviews();
     view = new AbortController();
     selectedId = conversations.has(id) ? id : "";
     const chat = selected();
