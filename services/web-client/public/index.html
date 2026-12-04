@@ -49,41 +49,9 @@
           <a href="https://mellogram.foulfoxhacks.dev/privacy/">Privacy</a>
           <a href="https://github.com/foulfoxhacks/MelloGram" rel="noopener">GitHub</a>
         </nav>
+        <p class="mw-muted mw-disclaimer">MelloGram is an independent client and is not affiliated with Telegram.</p>
       </section>
 
-      <details class="mw-details">
-        <summary>Web · <span id="stage">checking</span> — technical details</summary>
-        <section aria-labelledby="status-heading">
-          <h2 id="status-heading">What works today <span class="mw-muted" id="version"></span></h2>
-          <ul class="mw-capabilities" id="capabilities"><li class="mw-muted">Loading status…</li></ul>
-          <p class="mw-muted" id="status-note"></p>
-        </section>
-        <section aria-labelledby="overlay-heading">
-          <h2 id="overlay-heading">End-to-end overlay demo <span class="mw-muted">In memory only</span></h2>
-          <p class="mw-muted">Runs the Rust overlay protocol in WebAssembly with two temporary identities. It does not use your account or chats.</p>
-          <button class="mw-btn" id="overlay-run" type="button">Run the protocol</button>
-          <dl class="mw-result" id="overlay-out" hidden>
-            <div><dt>Safety number</dt><dd id="overlay-safety"></dd></div>
-            <div><dt>Ciphertext</dt><dd id="overlay-cipher"></dd></div>
-            <div><dt>Round trip</dt><dd id="overlay-roundtrip"></dd></div>
-          </dl>
-          <p class="mw-muted" id="overlay-note" role="status"></p>
-          <button class="mw-btn" id="overlay-group-run" type="button">Run a group round trip</button>
-          <p class="mw-muted" id="overlay-group-note" role="status"></p>
-        </section>
-        <section aria-labelledby="device-heading">
-          <h2 id="device-heading">This browser's overlay key <span class="mw-muted">Locked until you unlock it</span></h2>
-          <p class="mw-muted">Each browser gets its own overlay identity, sealed in this browser's storage with a key page scripts cannot read. Nothing is sent anywhere, and it is never a copy of your desktop key.</p>
-          <p class="mw-muted" id="device-status" role="status">Checking storage…</p>
-          <div class="mw-row">
-            <button class="mw-btn" id="device-unlock" type="button" hidden>Unlock this device</button>
-            <button class="mw-btn" id="device-lock" type="button" hidden>Lock</button>
-            <button class="mw-btn" id="device-forget" type="button" hidden>Clear this device</button>
-          </div>
-          <dl class="mw-result" id="device-out" hidden><div><dt>Public key</dt><dd id="device-bundle"></dd></div></dl>
-        </section>
-        <p class="mw-muted">MelloGram is an independent client and is not affiliated with Telegram.</p>
-      </details>
     </main>
 
     <!-- Signed in: icon rail, chat list, gradient conversation (same layout as desktop). -->
