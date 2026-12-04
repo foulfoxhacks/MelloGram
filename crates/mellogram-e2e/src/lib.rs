@@ -566,7 +566,15 @@ pub struct E2eState {
     store: Mutex<E2eStore>,
     /// Our own Telegram user id (0 until we learn it).
     self_id: AtomicI64,
+    /// When we last asked a member for their key in a group, by
+    /// (group, member). Memory only: it just keeps one unreadable message
+    /// burst from turning into a burst of requests.
+    asked: Mutex<std::collections::HashMap<(i64, i64), std::time::Instant>>,
 }
+
+/// How long to wait before asking the same member for the same group's key
+/// again.
+const ASK_AGAIN_AFTER: std::time::Duration = std::time::Duration::from_secs(10 * 60);
 
 impl E2eState {
     /// Loads the overlay from the app config directory. Never fails: a broken
@@ -576,6 +584,7 @@ impl E2eState {
         E2eState {
             store: Mutex::new(E2eStore::open(dir)),
             self_id: AtomicI64::new(0),
+            asked: Mutex::new(std::collections::HashMap::new()),
         }
     }
 
@@ -971,9 +980,34 @@ impl E2eState {
             Err(reason) => {
                 message.add_class("mg-e2e-locked");
                 group_badge(message, false);
-                Some(reason)
+                if self.ask_for_missing_key(message.chat_id, sender) {
+                    Some(format!("{reason}; asked them for their key"))
+                } else {
+                    Some(reason)
+                }
             }
         }
+    }
+
+    /// Keys are shared on demand: when a group message from `sender` cannot be
+    /// read, queue a key request to them over our pairwise session, at most once
+    /// per [`ASK_AGAIN_AFTER`]. The sender answers only if they saw us in the
+    /// group's member list. Returns whether a request was queued.
+    fn ask_for_missing_key(&self, chat_id: i64, sender: i64) -> bool {
+        if chat_id >= 0 || sender <= 0 || sender == self.self_id() || !self.has_pairwise(sender) {
+            return false;
+        }
+        {
+            let mut asked = self.asked.lock().unwrap_or_else(|p| p.into_inner());
+            let now = std::time::Instant::now();
+            if asked.get(&(chat_id, sender)).is_some_and(|at| now.duration_since(*at) < ASK_AGAIN_AFTER) {
+                return false;
+            }
+            asked.insert((chat_id, sender), now);
+        }
+        let Ok(text) = self.request_group_key(chat_id) else { return false };
+        self.lock().replies.push(GroupDistribution { peer_id: sender, text });
+        true
     }
 
     /// A pairwise message may ask for a group key; answer it when we hold one

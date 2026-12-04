@@ -175,7 +175,17 @@ per pass and return `truncated` so the UI can say the rest come next time.
 
 What is still open is cost, not correctness — see the next item.
 
-## 6. Cheaper group sharing
+## 6. Cheaper group sharing — done (on demand)
+
+Done: options 1 and 2. Turning a group on or rotating no longer messages every
+member. A member who cannot read a group message asks its sender for the key
+inside their pairwise session, at most once per sender and group every ten
+minutes (`E2eState::ask_for_missing_key`); the sender answers only members in
+the remembered list, which rotation refreshes from Telegram first. "Share my
+key" still sends to every reachable member at once. Test:
+`an_unreadable_group_message_asks_its_sender_once`.
+
+The original notes:
 
 Sharing is one direct message per member per rotation. At 500 members that is 500
 messages every rotation, which Telegram rate-limits and users notice.
@@ -201,7 +211,13 @@ the app for 40 seconds and treats "timeout killed a still-running process" as
 success. It also fails on a `panicked at` log line. It gates the `release` job,
 so a package that cannot start is never published.
 
-## 8. Site polish — mostly done
+## 8. Site polish — done
+
+Done since: content-hashed `site.<hash>.css/.js` (immutable for a year) and a
+`/changelog/` page generated from `CHANGELOG.md`. Real screenshots per release
+are still a manual step.
+
+The original notes:
 
 Done: Platforms footer, web-client card, directory-index routing in the local
 Worker, revalidating styles/scripts, checksum instructions on `/download/`,
