@@ -10,6 +10,7 @@ repository.workspace = true
 [dependencies]
 ametherian-truee2e = { path = "../ametherian-truee2e" }
 mellogram-core.workspace = true
+mellogram-envelopes = { path = "../mellogram-envelopes" }
 base64 = "0.22"
 serde.workspace = true
 serde_json.workspace = true

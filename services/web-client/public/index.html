@@ -68,6 +68,19 @@
             <div><dt>Round trip</dt><dd id="overlay-roundtrip"></dd></div>
           </dl>
           <p class="mw-muted" id="overlay-note" role="status"></p>
+          <button class="mw-btn" id="overlay-group-run" type="button">Run a group round trip</button>
+          <p class="mw-muted" id="overlay-group-note" role="status"></p>
+        </section>
+        <section aria-labelledby="device-heading">
+          <h2 id="device-heading">This browser's overlay key <span class="mw-muted">Locked until you unlock it</span></h2>
+          <p class="mw-muted">Each browser gets its own overlay identity, sealed in this browser's storage with a key page scripts cannot read. Nothing is sent anywhere, and it is never a copy of your desktop key.</p>
+          <p class="mw-muted" id="device-status" role="status">Checking storage…</p>
+          <div class="mw-row">
+            <button class="mw-btn" id="device-unlock" type="button" hidden>Unlock this device</button>
+            <button class="mw-btn" id="device-lock" type="button" hidden>Lock</button>
+            <button class="mw-btn" id="device-forget" type="button" hidden>Clear this device</button>
+          </div>
+          <dl class="mw-result" id="device-out" hidden><div><dt>Public key</dt><dd id="device-bundle"></dd></div></dl>
         </section>
         <p class="mw-muted">MelloGram is an independent client and is not affiliated with Telegram.</p>
       </details>

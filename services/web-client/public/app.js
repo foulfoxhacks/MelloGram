@@ -128,3 +128,107 @@ async function runOverlay() {
 }
 
 overlayRun?.addEventListener("click", runOverlay);
+
+// ---- group round trip ---------------------------------------------------------
+// Three throwaway members, in memory: Alice's sender key reaches Bob and Carol
+// inside envelopes (as it would inside their pairwise chats), both read her
+// message, and Carol asks for a key the way a member who can't read would.
+
+const groupRun = document.getElementById("overlay-group-run");
+const groupNote = document.getElementById("overlay-group-note");
+
+async function runGroup() {
+  groupRun.disabled = true;
+  const allocations = [];
+  const keep = (v) => (allocations.push(v), v);
+  groupNote.textContent = "Loading the WebAssembly module…";
+  try {
+    const wasm = await import("./wasm/mellogram_overlay.js");
+    await wasm.default();
+    const group = -1001234567890;
+    const [alice, bob, carol] = [1, 2, 3].map(() => keep(wasm.WasmIdentity.generate()));
+    const key = keep(wasm.WasmSenderKey.generate());
+    const envelope = wasm.groupKeyEnvelope(group, key);
+    const atBob = keep(wasm.WasmGroupReceiver.fromKey(JSON.parse(wasm.openGroupKeyEnvelope(envelope)).key));
+    const cipher = key.encrypt(alice, "hello, group", group);
+    const bobReads = atBob.decrypt(alice.bundle(), cipher, group);
+    // Carol has no key yet: she asks, Alice answers with the same envelope.
+    const request = wasm.groupKeyRequest(group);
+    if (wasm.classify(request) !== "request" || wasm.openGroupKeyRequest(request) !== group) throw new Error("The key request did not round-trip.");
+    const atCarol = keep(wasm.WasmGroupReceiver.fromKey(JSON.parse(wasm.openGroupKeyEnvelope(envelope)).key));
+    const carolReads = atCarol.decrypt(alice.bundle(), cipher, group);
+    let wrongSender = false;
+    try { keep(wasm.WasmGroupReceiver.fromKey(JSON.parse(wasm.openGroupKeyEnvelope(envelope)).key)).decrypt(bob.bundle(), cipher, group); } catch { wrongSender = true; }
+    if (bobReads !== "hello, group" || carolReads !== "hello, group" || !wrongSender || wasm.classify(cipher) !== "group") throw new Error("The group exchange did not verify.");
+    void carol;
+    groupNote.textContent = `Bob and Carol both read Alice's message under key ${key.id().slice(0, 8)}…; Carol got it by asking. A message checked against the wrong sender was refused.`;
+  } catch (e) {
+    groupNote.textContent = `The group demo failed: ${e}`;
+  } finally {
+    for (const v of allocations.reverse()) v.free?.();
+    groupRun.disabled = false;
+  }
+}
+
+groupRun?.addEventListener("click", runGroup);
+
+// ---- this browser's overlay key -----------------------------------------------
+
+const device = {
+  status: document.getElementById("device-status"),
+  unlock: document.getElementById("device-unlock"),
+  lock: document.getElementById("device-lock"),
+  forget: document.getElementById("device-forget"),
+  out: document.getElementById("device-out"),
+  bundle: document.getElementById("device-bundle"),
+};
+let overlayStore = null;
+
+async function deviceRefresh() {
+  if (!device.status) return;
+  const { createOverlayStore } = await import("./overlay-store.js");
+  overlayStore ||= createOverlayStore();
+  const s = await overlayStore.status();
+  device.unlock.hidden = !s.available || s.unlocked;
+  device.lock.hidden = !s.unlocked;
+  device.forget.hidden = !s.available || (!s.hasIdentity && !s.unlocked);
+  if (!s.unlocked) device.out.hidden = true;
+  device.status.textContent = !s.available ? s.reason
+    : s.unlocked ? "Unlocked for this tab. Lock it when you are done."
+    : s.hasIdentity ? "This browser has an overlay key. It stays sealed until you unlock it."
+    : "No overlay key in this browser yet. Unlocking creates one.";
+}
+
+device.unlock?.addEventListener("click", async () => {
+  device.unlock.disabled = true;
+  try {
+    const wasm = await import("./wasm/mellogram_overlay.js");
+    await wasm.default();
+    let secret = await overlayStore.unlock();
+    let identity;
+    if (secret) {
+      identity = wasm.WasmIdentity.fromSecret(secret);
+    } else {
+      identity = wasm.WasmIdentity.generate();
+      secret = identity.secretBytes();
+      await overlayStore.saveIdentity(secret);
+    }
+    secret.fill(0);
+    device.bundle.textContent = identity.bundle();
+    identity.free();
+    device.out.hidden = false;
+  } catch (e) {
+    device.status.textContent = `Could not unlock: ${e?.message || e}`;
+    device.unlock.disabled = false;
+    return;
+  }
+  device.unlock.disabled = false;
+  deviceRefresh();
+});
+device.lock?.addEventListener("click", () => { overlayStore.lock(); deviceRefresh(); });
+device.forget?.addEventListener("click", async () => {
+  if (!confirm("Clear this browser's overlay key? Chats encrypted to it can no longer be read here.")) return;
+  await overlayStore.forget();
+  deviceRefresh();
+});
+deviceRefresh().catch((e) => { if (device.status) device.status.textContent = String(e); });

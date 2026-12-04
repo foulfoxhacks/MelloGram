@@ -11,11 +11,14 @@
 //! * [`accept`] — the responder half of the handshake (session + reply), which
 //!   the caller sends back to the initiator.
 //!
-//! What is **not** here yet: persistence (the web client must seal `secretBytes`
-//! and session state itself), the group sender keys, and the app's envelope
-//! format (`mg-e2e-groupkey:` and friends). Those are app-layer concerns the
-//! desktop crate already owns; binding them is a later step, not a protocol
-//! change.
+//! * [`WasmSenderKey`] / [`WasmGroupReceiver`] — group sender keys, sending
+//!   and receiving side.
+//! * [`classify`], [`groupKeyEnvelope`], [`openGroupKeyEnvelope`],
+//!   [`groupKeyRequest`], [`openGroupKeyRequest`] — the app's envelopes, from
+//!   the same `mellogram-envelopes` crate the desktop app uses.
+//!
+//! What is **not** here: persistence. The web client must seal `secretBytes`,
+//! session state and group state itself (see docs/FOLLOW-UPS.md, item 3).
 //!
 //! Build:
 //!
@@ -30,7 +33,8 @@
 //! the bindings are testable without a browser.
 
 use ametherian_truee2e::{
-    decrypt, encrypt, respond, IdentityKeyPair, PublicBundle, SafetyNumber, Session,
+    decrypt, encrypt, respond, GroupReceiver, IdentityKeyPair, PublicBundle, SafetyNumber,
+    SenderKey, Session,
 };
 use base64::engine::general_purpose::STANDARD as B64;
 use base64::Engine as _;
@@ -171,6 +175,125 @@ pub fn accept(identity: &WasmIdentity, initial: &str, chat_id: f64) -> Result<St
     .to_string())
 }
 
+// ---- groups ------------------------------------------------------------------
+
+/// Our sender key for one group. `armored()` is both the state to keep and the
+/// key to hand to members, inside a [`groupKeyEnvelope`] sent over each
+/// member's pairwise session.
+#[wasm_bindgen]
+pub struct WasmSenderKey {
+    inner: SenderKey,
+}
+
+#[wasm_bindgen]
+impl WasmSenderKey {
+    pub fn generate() -> Result<WasmSenderKey, JsError> {
+        Ok(WasmSenderKey { inner: SenderKey::generate().map_err(js_err)? })
+    }
+
+    #[wasm_bindgen(js_name = fromArmored)]
+    pub fn from_armored(text: &str) -> Result<WasmSenderKey, JsError> {
+        Ok(WasmSenderKey { inner: SenderKey::from_armored(text).map_err(js_err)? })
+    }
+
+    pub fn armored(&self) -> String {
+        self.inner.to_armored()
+    }
+
+    /// Short key id in hex, for showing which key is in use.
+    pub fn id(&self) -> String {
+        self.inner.id().iter().map(|b| format!("{b:02x}")).collect()
+    }
+
+    /// Seals one group message as `me`; advances the chain, so save
+    /// `armored()` afterwards.
+    pub fn encrypt(&mut self, me: &WasmIdentity, text: &str, group_id: f64) -> Result<String, JsError> {
+        let group = whole_chat_id(group_id).map_err(js_err)?;
+        self.inner.encrypt(&me.inner.identity(), group, text.as_bytes()).map_err(js_err)
+    }
+
+    /// The receiving side a member builds from this key.
+    pub fn receiver(&self) -> WasmGroupReceiver {
+        WasmGroupReceiver { inner: self.inner.receiver() }
+    }
+}
+
+/// One member's receiving chain for another member's sender key.
+#[wasm_bindgen]
+pub struct WasmGroupReceiver {
+    inner: GroupReceiver,
+}
+
+#[wasm_bindgen]
+impl WasmGroupReceiver {
+    /// From an armored sender key, as found in a group key envelope.
+    #[wasm_bindgen(js_name = fromKey)]
+    pub fn from_key(armored_key: &str) -> Result<WasmGroupReceiver, JsError> {
+        Ok(WasmGroupReceiver { inner: SenderKey::from_armored(armored_key).map_err(js_err)?.receiver() })
+    }
+
+    #[wasm_bindgen(js_name = fromState)]
+    pub fn from_state(state: &[u8]) -> Result<WasmGroupReceiver, JsError> {
+        Ok(WasmGroupReceiver { inner: serde_json::from_slice(state).map_err(js_err)? })
+    }
+
+    /// State to seal and keep; it changes after every decrypt.
+    pub fn state(&self) -> Result<Vec<u8>, JsError> {
+        serde_json::to_vec(&self.inner).map_err(js_err)
+    }
+
+    /// Opens a group message from the member whose public bundle is given.
+    pub fn decrypt(&mut self, sender_bundle: &str, armored: &str, group_id: f64) -> Result<String, JsError> {
+        let group = whole_chat_id(group_id).map_err(js_err)?;
+        let sender = PublicBundle::from_armored(sender_bundle).map_err(js_err)?.identity();
+        let plain = self.inner.decrypt(&sender, group, armored).map_err(js_err)?;
+        String::from_utf8(plain.to_vec()).map_err(js_err)
+    }
+}
+
+// ---- envelopes -----------------------------------------------------------------
+
+/// "pairwise", "group", "distribution", "request" or "plain".
+#[wasm_bindgen]
+pub fn classify(text: &str) -> String {
+    use mellogram_envelopes::Kind;
+    match mellogram_envelopes::classify(text) {
+        Kind::Pairwise => "pairwise",
+        Kind::Group => "group",
+        Kind::Distribution => "distribution",
+        Kind::Request => "request",
+        Kind::Plain => "plain",
+    }
+    .to_owned()
+}
+
+/// A sender-key envelope for `group_id`; send it inside a pairwise message.
+#[wasm_bindgen(js_name = groupKeyEnvelope)]
+pub fn group_key_envelope(group_id: f64, key: &WasmSenderKey) -> Result<String, JsError> {
+    Ok(mellogram_envelopes::distribution(whole_chat_id(group_id).map_err(js_err)?, &key.armored()))
+}
+
+/// Parses a sender-key envelope: `{"group": <id>, "key": "<armored>"}`.
+#[wasm_bindgen(js_name = openGroupKeyEnvelope)]
+pub fn open_group_key_envelope(text: &str) -> Result<String, JsError> {
+    let d = mellogram_envelopes::parse_distribution(text).ok_or_else(|| js_err("not a group key envelope"))?.map_err(js_err)?;
+    Ok(json!({ "group": d.group_id, "key": d.key }).to_string())
+}
+
+/// A request for a member's sender key in `group_id`.
+#[wasm_bindgen(js_name = groupKeyRequest)]
+pub fn group_key_request(group_id: f64) -> Result<String, JsError> {
+    mellogram_envelopes::request(whole_chat_id(group_id).map_err(js_err)?).map_err(js_err)
+}
+
+/// The group id a key request asks about. Answer only members you have seen
+/// in that group.
+#[wasm_bindgen(js_name = openGroupKeyRequest)]
+pub fn open_group_key_request(text: &str) -> Result<f64, JsError> {
+    let id = mellogram_envelopes::parse_request(text).ok_or_else(|| js_err("not a group key request"))?.map_err(js_err)?;
+    Ok(id as f64)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -238,5 +361,46 @@ mod tests {
         // next message and the peer can open it.
         let next = resumed.encrypt("after restart", chat).unwrap();
         assert!(next.starts_with("mg-e2e:v1:"));
+    }
+
+    #[test]
+    fn a_group_round_trip_with_three_members() {
+        let group = -1001234567890.0;
+        let alice = WasmIdentity::generate().unwrap();
+        let (bob, carol) = (WasmIdentity::generate().unwrap(), WasmIdentity::generate().unwrap());
+
+        // Alice makes a key and wraps it; members unwrap and build receivers.
+        let mut key = WasmSenderKey::generate().unwrap();
+        let envelope = group_key_envelope(group, &key).unwrap();
+        assert_eq!(classify(&envelope), "distribution");
+        let opened: serde_json::Value = serde_json::from_str(&open_group_key_envelope(&envelope).unwrap()).unwrap();
+        assert_eq!(opened["group"], -1001234567890i64);
+        let mut at_bob = WasmGroupReceiver::from_key(opened["key"].as_str().unwrap()).unwrap();
+        let mut at_carol = key.receiver();
+
+        let first = key.encrypt(&alice, "hi all", group).unwrap();
+        assert_eq!(classify(&first), "group");
+        assert_eq!(at_bob.decrypt(&alice.bundle(), &first, group).unwrap(), "hi all");
+
+        // Bob's state survives a reload; Carol reads out of order.
+        let mut at_bob = WasmGroupReceiver::from_state(&at_bob.state().unwrap()).unwrap();
+        let second = key.encrypt(&alice, "second", group).unwrap();
+        assert_eq!(at_bob.decrypt(&alice.bundle(), &second, group).unwrap(), "second");
+        assert_eq!(at_carol.decrypt(&alice.bundle(), &second, group).unwrap(), "second");
+        assert_eq!(at_carol.decrypt(&alice.bundle(), &first, group).unwrap(), "hi all");
+
+        // The sender's state is its armored key.
+        let mut key = WasmSenderKey::from_armored(&key.armored()).unwrap();
+        let third = key.encrypt(&alice, "third", group).unwrap();
+        assert_eq!(at_bob.decrypt(&alice.bundle(), &third, group).unwrap(), "third");
+
+        // A message checked against the wrong sender is refused, not misread.
+        assert!(at_carol.inner.decrypt(&bob.inner.identity(), -1001234567890, &third).is_err());
+        let _ = carol;
+
+        // Requests carry only the group id.
+        let req = group_key_request(group).unwrap();
+        assert_eq!(classify(&req), "request");
+        assert_eq!(open_group_key_request(&req).unwrap(), group);
     }
 }

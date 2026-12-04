@@ -1,0 +1,12 @@
+[package]
+name = "mellogram-envelopes"
+description = "MelloGram's end-to-end overlay envelopes: parse and build every mg-e2e prefix (no Tauri, Telegram or filesystem)"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+base64 = "0.22"
+serde_json.workspace = true

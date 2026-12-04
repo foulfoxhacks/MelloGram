@@ -5,6 +5,7 @@ members = [
     "crates/mellogram-plugins",
     "crates/mellogram-telegram",
     "crates/mellogram-e2e",
+    "crates/mellogram-envelopes",
     "crates/mellogram-voice",
     "crates/ametherian-truee2e",
     "crates/ametherian-truee2e-wasm",

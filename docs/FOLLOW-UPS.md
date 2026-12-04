@@ -95,10 +95,19 @@ Remaining work after that: verify one release by hand on each OS you ship
 (`apksigner verify --print-certs`, `spctl -a -vv` if macOS signing is ever added)
 and record the results in `docs/RELEASING.md`.
 
-## 3. Where a browser overlay secret lives
+## 3. Where a browser overlay secret lives — store done
 
-Not implemented: this is the design that has to be accepted before the web client
-may persist overlay state. The demo deliberately keeps everything in memory.
+Done: `services/web-client/public/overlay-store.js` implements points 1, 2, 4
+and 5 below: a non-extractable AES-GCM wrapping key in IndexedDB, the identity
+and every state sealed under it with purpose-bound associated data (session
+state also binds the last message id, so a rollback is refused), locked until
+"Unlock this device", and unavailable with a reason when IndexedDB or WebCrypto
+is missing. Tests: `test/overlay-store.test.js` (sealing format, swaps,
+rollbacks, fail-closed) and a Chromium run of the page (unlock, reload, lock,
+clear, blocked storage). Left: point 3, pairing the browser with the desktop
+app, and using the stored identity for real chats.
+
+The original design:
 
 Constraints:
 
@@ -135,7 +144,17 @@ binding gains nothing; the UI gains an unlock step. Tests: a Node test with a
 fake IndexedDB for the sealing format, plus one Playwright test on the deployed
 preview for the happy path and the blocked-storage path.
 
-## 4. Split the envelope layer into a shared crate
+## 4. Split the envelope layer into a shared crate — done
+
+Done: `crates/mellogram-envelopes` builds and parses every `mg-e2e` prefix with
+no Tauri, Telegram or filesystem dependency; `mellogram-e2e` uses it (wire
+format unchanged, all group tests pass) and re-exports it as `envelopes`. The
+wasm crate binds sender keys (`WasmSenderKey`, `WasmGroupReceiver`) and the
+envelope helpers, and the web client's demo runs a three-member group round
+trip including a key request. Sender-key state itself stays in
+`ametherian-truee2e::group`, which the browser build already compiles.
+
+The original plan:
 
 Today `mellogram-e2e` owns the wire envelopes (`mg-e2e:v1:`,
 `mg-e2e-key:v1:`, `mg-e2e-groupkey:v1:`, `mg-e2e-groupkeyreq:v1:`) and the sender
