@@ -20,6 +20,7 @@ edition = "2021"
 license = "GPL-3.0-or-later"
 repository = "https://github.com/foulfoxhacks/MelloGram"
 rust-version = "1.80"
+publish = false
 
 [workspace.dependencies]
 mellogram-core = { path = "crates/mellogram-core" }
@@ -36,7 +37,7 @@ tracing = "0.1"
 regex = "1"
 url = "2"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net", "io-util"] }
-chrono = { version = "0.4", default-features = false, features = ["clock", "serde"] }
+jiff = { version = "0.2", default-features = false, features = ["std", "tz-system", "tzdb-bundle-platform", "tzdb-zoneinfo"] }
 
 [profile.release]
 lto = "thin"

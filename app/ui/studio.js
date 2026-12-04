@@ -291,6 +291,66 @@
 
   // ---- Privacy & security ------------------------------------------------------------------
 
+  /** Shows recovery codes once, with a copy button. */
+  function showRecoveryCodes(codes) {
+    const list = h("pre", { class: "mg-code mg-recovery-codes", text: codes.join("\n") });
+    UI.modal?.("Save your recovery codes", h("div", {},
+      h("p", { text: "Each code unlocks MelloGram once if you lose your authenticator. They are shown only now — store them somewhere safe, away from this device." }),
+      list,
+      h("button", { class: "mg-btn", text: "Copy", onclick: () => navigator.clipboard?.writeText(codes.join("\n")).then(() => UI.toast("Copied", "success")) })));
+  }
+
+  async function extraFactorsSection(call, redraw) {
+    const f = await Bridge.invoke("unlock_status");
+    const pin = h("input", { type: "password", placeholder: "Your PIN", autocomplete: "off" });
+    const code = h("input", { type: "text", placeholder: "Authenticator or recovery code", autocomplete: "one-time-code", spellcheck: false });
+    const setup = h("div", { class: "mg-totp-setup" });
+    const startSetup = async () => {
+      let r;
+      try { r = await Bridge.invoke("totp_begin", { pin: pin.value }); } catch (e) { return UI.toast(String(e), "error"); }
+      const confirm = h("input", { type: "text", inputmode: "numeric", placeholder: "6-digit code from the app", autocomplete: "one-time-code" });
+      setup.replaceChildren(
+        h("p", { text: "Scan this with an authenticator app (Aegis, 2FAS, Google Authenticator, 1Password…), then enter the code it shows." }),
+        h("img", { class: "mg-qr", alt: "Authenticator QR code", src: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(r.qr_svg)}` }),
+        h("p", { class: "mg-hint" }, "Can't scan? Enter this key: ", h("code", { class: "mg-totp-key", text: r.secret.replace(/(.{4})/g, "$1 ").trim() })),
+        confirm,
+        h("button", { class: "mg-btn mg-primary", text: "Turn on", onclick: async () => {
+          try {
+            const codes = await Bridge.invoke("totp_confirm", { code: confirm.value });
+            UI.toast("Authenticator codes are on", "success");
+            showRecoveryCodes(codes);
+            redraw();
+          } catch (e) { UI.toast(String(e), "error"); }
+        } }));
+    };
+    const duress = h("input", { type: "password", placeholder: "Duress PIN (different from your PIN)", autocomplete: "off" });
+    return section("Two-step unlock", f.totp ? `Authenticator on · ${f.recovery_left} recovery codes left` : "Add a second step after your PIN", false,
+      h("p", { class: "mg-hint", text: "Extra protection Telegram itself doesn't have. Every action here needs your PIN." }),
+      pin,
+      h("h4", { text: "Authenticator codes" }),
+      f.totp
+        ? h("div", {},
+          h("p", { class: "mg-hint", text: "After the PIN, MelloGram asks for a code from your authenticator app. A recovery code works once instead." }),
+          f.recovery_left <= 3 ? h("p", { class: "mg-error", text: `Only ${f.recovery_left} recovery codes left — make new ones.` }) : null,
+          code,
+          h("div", { class: "mg-toolbar" },
+            h("button", { class: "mg-btn", text: "New recovery codes", onclick: async () => {
+              try { showRecoveryCodes(await Bridge.invoke("recovery_codes_regenerate", { pin: pin.value, code: code.value })); redraw(); } catch (e) { UI.toast(String(e), "error"); }
+            } }),
+            h("button", { class: "mg-btn mg-danger", text: "Turn off", onclick: async () => { await call("totp_disable", { pin: pin.value, code: code.value }, "Authenticator codes are off"); redraw(); } })))
+        : h("div", {}, h("button", { class: "mg-btn mg-primary", text: "Set up authenticator", onclick: startSetup }), setup),
+      h("h4", { text: "Duress PIN" }),
+      h("p", { class: "mg-hint", text: "If someone forces you to unlock, enter this instead of your PIN. MelloGram looks like it unlocks normally, but signs this device out of Telegram and erases its local data: sessions, message history, encryption keys and cached media. Your themes stay. This can't be undone." }),
+      f.duress ? h("p", { text: "A duress PIN is set." }) : null,
+      duress,
+      h("div", { class: "mg-toolbar" },
+        h("button", { class: "mg-btn", text: f.duress ? "Change duress PIN" : "Set duress PIN", onclick: async () => {
+          if (!duress.value) return UI.toast("Enter a duress PIN", "error");
+          await call("set_duress_pin", { pin: pin.value, duress: duress.value }, "Duress PIN saved"); redraw();
+        } }),
+        f.duress ? h("button", { class: "mg-btn mg-danger", text: "Remove duress PIN", onclick: async () => { await call("set_duress_pin", { pin: pin.value, duress: "" }, "Duress PIN removed"); redraw(); } }) : null));
+  }
+
   async function privacyPage() {
     const status = await Bridge.invoke("lock_status");
     const plugins = await Bridge.invoke("list_plugins");
@@ -343,6 +403,7 @@
           await call("set_lock_options", { lockAfterMinutes: Number(minutes.value) || 0, lockOnStart: onStart }, "Saved");
           window.MelloGram.Lock.configure(status.has_pin ? Number(minutes.value) || 0 : 0);
         } })),
+      status.has_pin ? await extraFactorsSection(call, redraw) : null,
       section("Privacy tools", "Quick switches for privacy plugins", true, ...toggles,
         h("p", { class: "mg-hint", text: "Fine-tune each in Plugins → ⚙. Ctrl+Shift+H instantly blurs the whole window while Privacy Mode is on." })),
       section("Plugin permissions", `${enabled.length} enabled plugins`, false,

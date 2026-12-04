@@ -376,12 +376,17 @@
     }
   });
 
-  // Layout style (Settings → General), applied once per launch.
-  Bridge.invoke("get_settings").then((s) => {
-    const layout = s?.general?.layout;
-    if (["classic", "compact", "wide", "community"].includes(layout)) document.body.classList.add(`mg-layout-${layout}`);
+  // Layout style (Settings → General). Switching is live: the arrangement is
+  // CSS classes plus the Community layout's own rail and column.
+  const LAYOUTS = ["classic", "compact", "wide", "community"];
+  function applyLayout(layout) {
+    for (const l of LAYOUTS) document.body.classList.toggle(`mg-layout-${l}`, l === layout);
     if (layout === "community") window.MelloGram.Community?.mount();
-  }).catch(() => {});
+    else window.MelloGram.Community?.unmount?.();
+    window.dispatchEvent(new Event("resize"));
+  }
+  window.MelloGram.applyLayout = applyLayout;
+  Bridge.invoke("get_settings").then((s) => applyLayout(s?.general?.layout)).catch(() => {});
 
   async function onReady(me) {
     document.title = `MelloGram — ${me.name}`;
@@ -426,9 +431,20 @@
           .then((u) => { running--; job.resolve(u); pump(); });
       }
     };
+    const failedAt = new Map(); // key -> time of last failure
+    let reported = 0;
     const get = (id, photo) => {
       const key = `${id}:${photo}`;
-      if (!urls.has(key)) urls.set(key, new Promise((resolve) => { queue.push({ id, photo, resolve }); pump(); }));
+      // A failed download is retried when the avatar shows up again, but
+      // not more than once a minute.
+      if (urls.has(key) && failedAt.has(key) && Date.now() - failedAt.get(key) > 60000) {
+        urls.delete(key);
+        failedAt.delete(key);
+      }
+      if (!urls.has(key)) {
+        urls.set(key, new Promise((resolve) => { queue.push({ id, photo, resolve }); pump(); })
+          .then((u) => { if (!u) failedAt.set(key, Date.now()); return u; }));
+      }
       return urls.get(key);
     };
     const load = async (el) => {
@@ -436,7 +452,12 @@
       if (!url || !el.isConnected) return;
       const img = h("img", { class: "mg-avatar-img", alt: "", src: url, draggable: false });
       img.addEventListener("load", () => el.classList.add("mg-has-photo"));
-      img.addEventListener("error", () => img.remove());
+      img.addEventListener("error", () => {
+        img.remove();
+        const key = `${el.dataset.photoChat}:${el.dataset.photo}`;
+        failedAt.set(key, Date.now());
+        if (reported++ < 5) Bridge.invoke("media_report", { what: `avatar for chat ${el.dataset.photoChat} would not display (${url.split("/").slice(0, 3).join("/")}/…)` }).catch(() => {});
+      });
       el.append(img);
     };
     const io = "IntersectionObserver" in window

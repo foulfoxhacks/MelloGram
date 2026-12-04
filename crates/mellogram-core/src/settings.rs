@@ -113,6 +113,33 @@ pub struct PrivacySettings {
     /// Lock after this many minutes without input; 0 = only manually.
     pub lock_after_minutes: u32,
     pub lock_on_start: bool,
+    /// Authenticator codes are required after the PIN. The secret itself is
+    /// sealed in the app's secret store, never here.
+    pub lock_totp: bool,
+    /// Last accepted authenticator time step (a code is never accepted twice).
+    pub lock_totp_last_step: u64,
+    /// Salted SHA-256 hashes of the unused recovery codes.
+    pub lock_recovery: Vec<String>,
+    pub lock_recovery_salt: Option<String>,
+    /// Argon2id hash of the duress PIN, which wipes this device when entered.
+    pub lock_duress_hash: Option<String>,
+}
+
+impl PrivacySettings {
+    /// Everything except the lock timing: hashes and factor state that must
+    /// never leave this device or be replaced by an imported backup.
+    fn take_lock_secrets(&mut self) -> Self {
+        let keep = (self.lock_after_minutes, self.lock_on_start);
+        let taken = std::mem::take(self);
+        (self.lock_after_minutes, self.lock_on_start) = keep;
+        taken
+    }
+
+    fn restore_lock_secrets(&mut self, from: Self) {
+        let keep = (self.lock_after_minutes, self.lock_on_start);
+        *self = from;
+        (self.lock_after_minutes, self.lock_on_start) = keep;
+    }
 }
 
 impl Default for Settings {
@@ -375,12 +402,11 @@ impl SettingsStore {
     pub fn export(&self, themes: Vec<(String, String)>) -> Backup {
         let mut settings = self.settings.clone();
         settings.telegram = TelegramSettings::default();
-        settings.privacy.lock_pin_hash = None;
-        settings.privacy.lock_salt = None;
+        settings.privacy.take_lock_secrets();
         Backup {
             format: BACKUP_FORMAT.into(),
             version: SETTINGS_VERSION,
-            created_at: chrono::Utc::now().to_rfc3339(),
+            created_at: jiff::Timestamp::now().to_string(),
             app_version: env!("CARGO_PKG_VERSION").into(),
             settings,
             themes: themes
@@ -396,10 +422,10 @@ impl SettingsStore {
         let backup: Backup = serde_json::from_str(json)?;
         backup.validate()?;
         let credentials = std::mem::take(&mut self.settings.telegram);
-        let lock = (self.settings.privacy.lock_pin_hash.take(), self.settings.privacy.lock_salt.take());
+        let lock = self.settings.privacy.take_lock_secrets();
         self.settings = backup.settings;
         self.settings.telegram = credentials;
-        (self.settings.privacy.lock_pin_hash, self.settings.privacy.lock_salt) = lock;
+        self.settings.privacy.restore_lock_secrets(lock);
         self.save()?;
         Ok(backup.themes)
     }
@@ -490,6 +516,35 @@ mod tests {
         assert_eq!(themes.len(), 1);
         assert_eq!(other.settings.telegram.api_id, Some(1));
         assert_eq!(other.settings.themes.quick_css, "body{color:red}");
+    }
+
+    #[test]
+    fn backups_never_carry_or_replace_lock_factors() {
+        let mut store = SettingsStore::open(&tempdir("settings-lock")).unwrap();
+        let p = &mut store.settings.privacy;
+        p.lock_pin_hash = Some("$argon2id$pin".into());
+        p.lock_duress_hash = Some("$argon2id$duress".into());
+        p.lock_recovery = vec!["recoveryhash".into()];
+        p.lock_recovery_salt = Some("salt".into());
+        p.lock_totp = true;
+        p.lock_totp_last_step = 7;
+        p.lock_after_minutes = 5;
+        let json = serde_json::to_string(&store.export(vec![])).unwrap();
+        for secret in ["$argon2id$pin", "$argon2id$duress", "recoveryhash", "\"salt\""] {
+            assert!(!json.contains(secret), "{secret} leaked into the backup");
+        }
+        assert!(json.contains("\"lock_after_minutes\":5"), "timing is portable");
+
+        // Importing a backup with lock fields must not replace this device's.
+        let mut other = SettingsStore::open(&tempdir("settings-lock-b")).unwrap();
+        other.settings.privacy.lock_pin_hash = Some("mine".into());
+        let mut foreign = store.export(vec![]);
+        foreign.settings.privacy.lock_pin_hash = Some("attacker".into());
+        foreign.settings.privacy.lock_totp = true;
+        other.import(&serde_json::to_string(&foreign).unwrap()).unwrap();
+        assert_eq!(other.settings.privacy.lock_pin_hash.as_deref(), Some("mine"));
+        assert!(!other.settings.privacy.lock_totp);
+        assert_eq!(other.settings.privacy.lock_after_minutes, 5);
     }
 
     #[test]

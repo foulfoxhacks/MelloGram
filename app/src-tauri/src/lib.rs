@@ -12,6 +12,7 @@ mod commands;
 mod e2e;
 mod media;
 mod media_vault;
+mod unlock;
 mod network;
 mod parity;
 mod extras;
@@ -123,12 +124,14 @@ pub fn run() {
             media::chat_photo,
             media::media_selftest,
             media::media_errors,
+            media::media_report,
             activity::traffic_log,
             activity::traffic_clear,
             activity::wakatime_status,
             activity::wakatime_set_key,
             activity::wakatime_heartbeat,
             activity::melloid_badges,
+            activity::zone_for_chat,
             commands::check_for_update,
             network::get_network_settings,
             network::set_network_settings,
@@ -210,7 +213,13 @@ pub fn run() {
             extras::pin_strength,
             extras::qr_svg,
             extras::clear_lock_pin,
-            extras::verify_lock_pin,
+            unlock::unlock,
+            unlock::unlock_status,
+            unlock::totp_begin,
+            unlock::totp_confirm,
+            unlock::totp_disable,
+            unlock::recovery_codes_regenerate,
+            unlock::set_duress_pin,
             extras::set_lock_options,
             extras::plugin_storage_get,
             extras::plugin_storage_set,

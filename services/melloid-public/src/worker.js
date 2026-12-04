@@ -2,6 +2,7 @@ import { automaticBadges, isAdmin, serverBadges, validateGrant } from "./badges.
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { publicProfileProjection, validateAndSanitizeProfile } from "./profile.js";
 import { normalizeProviderIdentity, normalizeSteamIdentity, validateSteamOpenIdResponse } from "./connections.js";
+import { communityRoutes, deleteCommunity } from "./communities.js";
 
 const TELEGRAM_ISSUER = "https://oauth.telegram.org";
 const TELEGRAM_JWKS = createRemoteJWKSet(new URL("https://oauth.telegram.org/.well-known/jwks.json"));
@@ -832,12 +833,16 @@ async function exportMyData(session, env) {
   const connections = await env.DB.prepare("SELECT provider, provider_user_id, username, display_name, profile_url, avatar_url, verified_at, visible FROM connections WHERE owner_telegram_id = ?1").bind(id).all();
   const badges = await env.DB.prepare("SELECT badge_key, title, description, issued_by, issued_at FROM issued_badges WHERE owner_telegram_id = ?1").bind(id).all();
   const sessions = await env.DB.prepare("SELECT created_at, expires_at FROM sessions WHERE owner_telegram_id = ?1 ORDER BY created_at").bind(id).all();
+  const roles = await env.DB.prepare("SELECT slug, role, granted_at FROM community_roles WHERE telegram_id = ?1").bind(id).all();
+  const reports = await env.DB.prepare("SELECT slug, reason, detail, status, created_at FROM community_reports WHERE reporter_telegram_id = ?1").bind(id).all();
   return json({
     exported_at: new Date().toISOString(),
     telegram_id: id,
     profile: profile ? { slug: profile.slug, visibility: profile.visibility, created_at: profile.created_at, updated_at: profile.updated_at, data: JSON.parse(profile.profile_json) } : null,
     verified_connections: connections.results || [],
     melloid_badges: badges.results || [],
+    community_roles: roles.results || [],
+    community_reports_filed: reports.results || [],
     // Session secrets are never stored in clear and are not exported.
     sessions: (sessions.results || []).map((s) => ({ created_at: new Date(s.created_at * 1000).toISOString(), expires_at: new Date(s.expires_at * 1000).toISOString() })),
   }, 200, { "Content-Disposition": "attachment; filename=\"melloid-export.json\"", "Cache-Control": "no-store" });
@@ -869,6 +874,8 @@ async function adminBadge(request, env, session, slug, method) {
 async function staticAsset(path, request, env) {
   return env.ASSETS.fetch(new Request(new URL(path, request.url), request));
 }
+
+const communities = communityRoutes({ json, requireSameOrigin, requireSession, isAdmin });
 
 export default {
   async fetch(request, env) {
@@ -929,6 +936,12 @@ export default {
         if (!session) return json({ error: "Sign in with Telegram first." }, 401);
         return setSecurityHeaders(await unlinkConnection(request, env, session, connectionVisibility[1]));
       }
+      if (path.startsWith("/api/v1/communities") || path.startsWith("/api/v1/me/communities") || path.startsWith("/api/v1/admin/communities")) {
+        const response = await communities(request, env, url, path);
+        if (response) return setSecurityHeaders(response);
+      }
+      if ((path === "/communities" || path === "/communities/") && request.method === "GET") return setSecurityHeaders(await staticAsset("/communities.html", request, env));
+      if (/^\/c\/[a-z0-9-]{3,32}\/?$/.test(path) && request.method === "GET") return setSecurityHeaders(await staticAsset("/community.html", request, env));
       if (path === "/api/v1/me" && request.method === "GET") return setSecurityHeaders(await getMe(request, env));
       if (path === "/api/v1/me/profile" && request.method === "GET") return setSecurityHeaders(await getOwnProfile(request, env));
       if (path === "/api/v1/me/profile" && request.method === "PUT") return setSecurityHeaders(await saveOwnProfile(request, env));
@@ -940,6 +953,10 @@ export default {
         await env.DB.prepare("DELETE FROM connections WHERE owner_telegram_id = ?1").bind(session.telegramId).run();
         await env.DB.prepare("DELETE FROM oauth_transactions WHERE owner_telegram_id = ?1").bind(session.telegramId).run();
         await env.DB.prepare("DELETE FROM issued_badges WHERE owner_telegram_id = ?1").bind(session.telegramId).run();
+        // Communities they own go with them; roles elsewhere are dropped.
+        const owned = await env.DB.prepare("SELECT slug FROM communities WHERE owner_telegram_id = ?1").bind(session.telegramId).all();
+        for (const c of owned.results || []) await deleteCommunity(env, c.slug);
+        await env.DB.prepare("DELETE FROM community_roles WHERE telegram_id = ?1").bind(session.telegramId).run();
         return setSecurityHeaders(json({ ok: true }));
       }
       if (path === "/api/v1/me/export" && request.method === "GET") {

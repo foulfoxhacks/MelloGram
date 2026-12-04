@@ -186,7 +186,7 @@ pub struct MelloProfile {
 }
 impl Default for MelloProfile {
     fn default() -> Self {
-        let now = chrono::Utc::now().to_rfc3339();
+        let now = jiff::Timestamp::now().to_string();
         Self {
             schema_version: PROFILE_SCHEMA_VERSION,
             local_id: "local-default".into(),

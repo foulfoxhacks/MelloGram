@@ -3,10 +3,11 @@ name = "melloid-core"
 description = "MelloGram identity, profile, badge, connection and presence foundation"
 version.workspace = true
 edition.workspace = true
+publish.workspace = true
 license.workspace = true
 
 [dependencies]
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
-chrono.workspace = true
+jiff.workspace = true

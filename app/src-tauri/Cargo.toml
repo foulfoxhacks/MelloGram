@@ -3,6 +3,7 @@ name = "mellogram"
 description = "MelloGram — a customisable Telegram desktop client"
 version.workspace = true
 edition.workspace = true
+publish.workspace = true
 license.workspace = true
 
 [lib]
@@ -37,10 +38,12 @@ base64 = "0.22"
 ametherian-truee2e = { path = "../../crates/ametherian-truee2e" }
 zeroize = "1"
 argon2 = "0.5"
+hmac = "0.12"
+sha1 = "0.10"
 zxcvbn = "3"
 qrcodegen = "1.8"
 flate2 = "1"
-chrono.workspace = true
+jiff.workspace = true
 tauri-plugin-notification = "2"
 
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]

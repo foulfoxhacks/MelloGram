@@ -3,6 +3,7 @@ name = "mellogram-telegram"
 description = "Telegram (MTProto) backend for MelloGram, built on grammers"
 version.workspace = true
 edition.workspace = true
+publish.workspace = true
 license.workspace = true
 
 [dependencies]

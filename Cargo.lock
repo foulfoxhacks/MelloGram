@@ -62,10 +62,10 @@ dependencies = [
  "ed25519-dalek",
  "getrandom 0.4.3",
  "hkdf",
- "hmac",
+ "hmac 0.13.0",
  "serde",
  "serde_json",
- "sha2 0.11.2",
+ "sha2 0.11.3",
  "subtle",
  "thiserror 2.0.21",
  "x25519-dalek",
@@ -1301,7 +1301,7 @@ checksum = "6ebaa1a2bf1290ab3bfe5a7b771d050ebffab2711c19a81691c683a5144a25de"
 dependencies = [
  "curve25519-dalek",
  "ed25519",
- "sha2 0.11.2",
+ "sha2 0.11.3",
  "subtle",
  "zeroize",
 ]
@@ -1901,12 +1901,12 @@ dependencies = [
  "ctr",
  "getrandom 0.4.3",
  "glass_pumpkin",
- "hmac",
+ "hmac 0.13.0",
  "num-bigint",
  "num-traits",
  "pbkdf2",
- "sha1",
- "sha2 0.11.2",
+ "sha1 0.11.0",
+ "sha2 0.11.3",
 ]
 
 [[package]]
@@ -1921,7 +1921,7 @@ dependencies = [
  "grammers-crypto",
  "grammers-tl-types",
  "num-bigint",
- "sha1",
+ "sha1 0.11.0",
  "tracing",
 ]
 
@@ -2148,7 +2148,16 @@ version = "0.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4aaa26c720c68b866f2c96ef5c1264b3e6f473fe5d4ce61cd44bbe913e553018"
 dependencies = [
- "hmac",
+ "hmac 0.13.0",
+]
+
+[[package]]
+name = "hmac"
+version = "0.12.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6c49c37c09c17a53d937dfbb742eb3a961d65a994e6bcdcf37e7399d0cc8ab5e"
+dependencies = [
+ "digest 0.10.7",
 ]
 
 [[package]]
@@ -2980,9 +2989,10 @@ dependencies = [
  "ametherian-truee2e",
  "argon2",
  "base64 0.22.1",
- "chrono",
  "flate2",
  "getrandom 0.2.17",
+ "hmac 0.12.1",
+ "jiff 0.2.46",
  "mellogram-core",
  "mellogram-e2e",
  "mellogram-plugins",
@@ -2993,6 +3003,7 @@ dependencies = [
  "qrcodegen",
  "serde",
  "serde_json",
+ "sha1 0.10.7",
  "sha2 0.10.9",
  "tauri",
  "tauri-build",
@@ -3010,7 +3021,7 @@ dependencies = [
 name = "mellogram-core"
 version = "0.1.0"
 dependencies = [
- "chrono",
+ "jiff 0.2.46",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
@@ -3064,7 +3075,7 @@ version = "0.1.0"
 name = "melloid-core"
 version = "0.1.0"
 dependencies = [
- "chrono",
+ "jiff 0.2.46",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
@@ -3658,7 +3669,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "112d82ceb8c5bf524d9af484d4e4970c9fd5a0cc15ba14ad93dccd28873b0629"
 dependencies = [
  "digest 0.11.3",
- "hmac",
+ "hmac 0.13.0",
 ]
 
 [[package]]
@@ -3781,9 +3792,9 @@ dependencies = [
 
 [[package]]
 name = "pin-project-lite"
-version = "0.2.18"
+version = "0.2.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c938015719552d665fd0553b90d96cd7ff58e83e4c061ca99e6bb78865a72752"
+checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
 
 [[package]]
 name = "piper"
@@ -4541,6 +4552,17 @@ dependencies = [
 
 [[package]]
 name = "sha1"
+version = "0.10.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a978451301f4db1d02937a4ab3ccce137717b81826e79b7d49ffe3244a13c3b8"
+dependencies = [
+ "cfg-if",
+ "cpufeatures 0.2.17",
+ "digest 0.10.7",
+]
+
+[[package]]
+name = "sha1"
 version = "0.11.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "aacc4cc499359472b4abe1bf11d0b12e688af9a805fa5e3016f9a386dc2d0214"
@@ -4563,9 +4585,9 @@ dependencies = [
 
 [[package]]
 name = "sha2"
-version = "0.11.2"
+version = "0.11.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5b0e5c7d67bc53f435386b2130fdc900488c5703770f6d8a4633060e34288a27"
+checksum = "820083d430c52864bf834423fc988cbcf61685d6f9d22a765a64e3f6cfe3521c"
 dependencies = [
  "cfg-if",
  "cpufeatures 0.3.1",
@@ -5043,7 +5065,7 @@ dependencies = [
  "semver",
  "serde",
  "serde_json",
- "sha2 0.11.2",
+ "sha2 0.11.3",
  "syn 2.0.119",
  "tauri-utils",
  "thiserror 2.0.21",

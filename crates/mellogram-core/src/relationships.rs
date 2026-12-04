@@ -100,7 +100,7 @@ impl MembershipEvent {
             _ => String::new(),
         };
         let until = match self.until {
-            Some(t) if t > 0 => format!(" until {}", chrono::DateTime::from_timestamp(t, 0).map(|d| d.format("%Y-%m-%d %H:%M UTC").to_string()).unwrap_or_default()),
+            Some(t) if t > 0 => format!(" until {}", jiff::Timestamp::from_second(t).map(|d| d.strftime("%Y-%m-%d %H:%M UTC").to_string()).unwrap_or_default()),
             _ => String::new(),
         };
         match self.kind {

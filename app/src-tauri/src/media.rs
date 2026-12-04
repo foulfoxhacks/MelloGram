@@ -52,6 +52,14 @@ impl MediaState {
     }
 }
 
+/// Lets the window report a media file that downloaded but would not
+/// display (bad URL, unreadable bytes), so Diagnostics shows both halves.
+#[tauri::command]
+pub fn media_report(state: S<'_>, what: String) {
+    let what: String = what.chars().filter(|c| !c.is_control()).take(200).collect();
+    state.media.note(format!("display: {what}"));
+}
+
 #[tauri::command]
 pub fn media_errors(state: S<'_>) -> Vec<MediaError> {
     state.media.errors.lock().unwrap().iter().rev().cloned().collect()

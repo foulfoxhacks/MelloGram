@@ -135,9 +135,47 @@ pub async fn melloid_badges(state: S<'_>, ids: Vec<i64>) -> R<serde_json::Value>
     Ok(value.get("users").cloned().unwrap_or_else(|| serde_json::json!({})))
 }
 
+/// MelloZone communities that list a public Telegram chat, looked up by its
+/// username. Only the username leaves the device; private chats are never sent.
+#[tauri::command]
+pub async fn zone_for_chat(state: S<'_>, username: String) -> R<serde_json::Value> {
+    let username = username.trim().trim_start_matches('@').to_ascii_lowercase();
+    if !valid_chat_username(&username) {
+        return Ok(serde_json::json!([]));
+    }
+    let path = format!("https://{MELLOID_HOST}/api/v1/communities/by-chat/{username}");
+    let qlen = path.len() as u64;
+    let body = tauri::async_runtime::spawn_blocking(move || -> R<String> {
+        let agent = ureq::AgentBuilder::new().try_proxy_from_env(true).timeout(std::time::Duration::from_secs(15)).build();
+        let resp = agent.get(&path).call().map_err(|e| e.to_string())?;
+        let mut text = String::new();
+        std::io::Read::read_to_string(&mut std::io::Read::take(resp.into_reader(), 64 * 1024), &mut text).map_err(|e| e.to_string())?;
+        Ok(text)
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    state.traffic.record("out", "https", MELLOID_HOST, qlen, "MelloZone lookup");
+    state.traffic.record("in", "https", MELLOID_HOST, body.len() as u64, "MelloZone lookup");
+    let value: serde_json::Value = serde_json::from_str(&body).map_err(|_| "MelloID sent an unexpected reply".to_string())?;
+    Ok(value.get("communities").cloned().unwrap_or_else(|| serde_json::json!([])))
+}
+
+/// Telegram public usernames: 4-32 of a-z, 0-9 and underscore.
+fn valid_chat_username(name: &str) -> bool {
+    (4..=32).contains(&name.len()) && name.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+}
+
 #[cfg(test)]
 mod tests {
-    use super::valid_wakatime_key;
+    use super::{valid_chat_username, valid_wakatime_key};
+
+    #[test]
+    fn chat_usernames() {
+        assert!(valid_chat_username("mellogram_chat"));
+        assert!(!valid_chat_username("abc"));
+        assert!(!valid_chat_username("../admin"));
+        assert!(!valid_chat_username("Upper"));
+    }
 
     #[test]
     fn key_format() {

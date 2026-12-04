@@ -15,7 +15,7 @@ const PERMISSION = {
 
 const faqs = (c) => [
   ["What is MelloGram?",
-    `MelloGram is a free, open-source Telegram client for Windows, macOS, Linux and Android that you can customize like a Vencord-modded Discord: it ships ${c.plugins.length} built-in plugins, a theme engine with QuickCSS, a wallpaper engine, workspaces and an Appearance Studio, all in a fast Rust application.`],
+    `MelloGram is a free, open-source Telegram client for Windows, macOS, Linux and Android that you can shape to your taste: it ships ${c.plugins.length} built-in plugins, a theme engine with QuickCSS, a wallpaper engine, workspaces and an Appearance Studio, all in a fast Rust application.`],
   ["Is MelloGram free?",
     "Yes. MelloGram is completely free and open source under the GPL-3.0-or-later licence. There are no ads, no subscriptions and no paid features."],
   ["Is it safe to use MelloGram with my Telegram account?",
@@ -23,7 +23,7 @@ const faqs = (c) => [
   ["Does MelloGram collect my messages or data?",
     "No. MelloGram has no telemetry and no analytics. Settings, plugin data, message history and diagnostics stay on your device. Optional services such as MelloID public profiles only receive what you choose to publish."],
   ["How is MelloGram different from Telegram Desktop?",
-    `Telegram Desktop is the official client; MelloGram is an independent client focused on customization. MelloGram adds a plugin manager with ${c.plugins.length} plugins, CSS themes and QuickCSS, animated and per-chat wallpapers, workspaces, a command palette, an app lock and local diagnostics.`],
+    `Telegram Desktop is the official client; MelloGram is an independent client focused on customization. MelloGram adds a plugin manager with ${c.plugins.length} plugins, CSS themes and QuickCSS, animated and per-chat wallpapers, workspaces, a command palette, an app lock with authenticator codes and a duress PIN, and local diagnostics.`],
   ["Is MelloGram a Vencord port?",
     "No. MelloGram is inspired by the Vencord user experience — a plugin manager, themes and QuickCSS — but it is a standalone Telegram client written from scratch in Rust. It does not inject into another app and contains no Vencord code."],
   ["Which platforms does MelloGram support?",
@@ -283,7 +283,7 @@ ${Object.keys(byCategory).sort().map((k) => `
       path: "/faq/",
       crumb: "FAQ",
       title: "MelloGram FAQ: Safety, Features & Platforms",
-      description: "Answers about MelloGram: is it free and safe, does it collect data, how it differs from Telegram Desktop and Vencord, plugins, themes and platforms.",
+      description: "Answers about MelloGram: is it free and safe, does it collect data, how it differs from Telegram Desktop, plugins, themes and platforms.",
       h1: "MelloGram frequently asked questions",
       priority: 0.7,
       jsonld: () => [faqJsonLd(faqList)],
@@ -370,7 +370,7 @@ ${faqList.map(([q, a]) => `<section class="section faq-item" id="${slug(q)}" ari
 export function llms(c, { full = false } = {}) {
   return `# MelloGram
 
-> MelloGram is a free, open-source (GPL-3.0-or-later) customizable Telegram client for Windows, macOS, Linux and Android, built in Rust by FoulFoxHacks. It offers a Vencord-style plugin manager with ${c.plugins.length} built-in plugins, CSS themes and live QuickCSS, a wallpaper engine, an Appearance Studio, workspaces, background/tray operation with native notifications, an app lock and local diagnostics. It is an unofficial client, not affiliated with Telegram, and uses Telegram's official MTProto API.
+> MelloGram is a free, open-source (GPL-3.0-or-later) customizable Telegram client for Windows, macOS, Linux and Android, built in Rust by FoulFoxHacks. It offers a plugin manager with ${c.plugins.length} built-in plugins, CSS themes and live QuickCSS, a wallpaper engine, an Appearance Studio, workspaces, background/tray operation with native notifications, an app lock and local diagnostics. It is an unofficial client, not affiliated with Telegram, and uses Telegram's official MTProto API.
 
 Key facts:
 - Current version: ${c.version}

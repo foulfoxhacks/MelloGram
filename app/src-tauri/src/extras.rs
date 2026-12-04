@@ -160,7 +160,7 @@ fn constant_time_eq(a: &str, b: &str) -> bool {
 
 /// Argon2id (19 MiB, 2 passes: the OWASP baseline) as a PHC string, which
 /// carries its own salt and parameters.
-fn hash_pin(pin: &str) -> R<String> {
+pub(crate) fn hash_pin(pin: &str) -> R<String> {
     use argon2::password_hash::{PasswordHasher, SaltString};
     let mut salt = [0u8; 16];
     getrandom::getrandom(&mut salt).map_err(err)?;
@@ -168,7 +168,7 @@ fn hash_pin(pin: &str) -> R<String> {
     Ok(argon2::Argon2::default().hash_password(pin.as_bytes(), &salt).map_err(err)?.to_string())
 }
 
-fn verify_pin(pin: &str, hash: &str, salt: Option<&str>) -> bool {
+pub(crate) fn verify_pin(pin: &str, hash: &str, salt: Option<&str>) -> bool {
     use argon2::password_hash::{PasswordHash, PasswordVerifier};
     if hash.starts_with("$argon2") {
         return PasswordHash::new(hash).is_ok_and(|parsed| argon2::Argon2::default().verify_password(pin.as_bytes(), &parsed).is_ok());
@@ -178,7 +178,7 @@ fn verify_pin(pin: &str, hash: &str, salt: Option<&str>) -> bool {
 
 /// zxcvbn's estimate (0–4) and its advice. Used to refuse trivially guessable
 /// PINs such as `1234` or `password`.
-fn pin_strength_of(pin: &str) -> (u8, Option<String>) {
+pub(crate) fn pin_strength_of(pin: &str) -> (u8, Option<String>) {
     let estimate = zxcvbn::zxcvbn(pin, &["mellogram", "telegram"]);
     let advice = estimate.feedback().and_then(|f| f.warning().map(|w| w.to_string()).or_else(|| f.suggestions().first().map(|s| s.to_string())));
     (u8::from(estimate.score()), advice)
@@ -190,31 +190,20 @@ pub fn pin_strength(pin: String) -> Value {
     json!({ "score": score, "advice": advice })
 }
 
-fn check_pin(state: &AppState, pin: &str) -> R<bool> {
-    {
-        let failures = state.lock_failures.lock().unwrap();
-        if let Some(until) = failures.1 {
-            if Instant::now() < until {
-                return Err(format!("Too many attempts. Try again in {}s.", (until - Instant::now()).as_secs() + 1));
-            }
+/// Err while a lock-out from repeated wrong PINs or codes is running.
+pub(crate) fn ensure_not_locked_out(state: &AppState) -> R<()> {
+    let failures = state.lock_failures.lock().unwrap();
+    if let Some(until) = failures.1 {
+        if Instant::now() < until {
+            return Err(format!("Too many attempts. Try again in {}s.", (until - Instant::now()).as_secs() + 1));
         }
     }
-    let (hash, salt) = {
-        let s = &state.store.lock().unwrap().settings.privacy;
-        (s.lock_pin_hash.clone(), s.lock_salt.clone())
-    };
-    let Some(hash) = hash else { return Ok(true) };
-    let ok = verify_pin(pin, &hash, salt.as_deref());
-    if ok && !hash.starts_with("$argon2") {
-        // Upgrade an old hash now that the PIN is known.
-        let upgraded = hash_pin(pin)?;
-        {
-            let mut store = state.store.lock().unwrap();
-            store.settings.privacy.lock_pin_hash = Some(upgraded);
-            store.settings.privacy.lock_salt = None;
-        }
-        state.save()?;
-    }
+    Ok(())
+}
+
+/// Counts a wrong PIN or code; five in a row start a lock-out that doubles
+/// each time (30 s up to 16 min). A correct entry resets the count.
+pub(crate) fn record_attempt(state: &AppState, ok: bool) {
     let mut failures = state.lock_failures.lock().unwrap();
     if ok {
         *failures = (0, None);
@@ -225,6 +214,32 @@ fn check_pin(state: &AppState, pin: &str) -> R<bool> {
             failures.1 = Some(Instant::now() + Duration::from_secs(wait));
         }
     }
+}
+
+/// Checks only the PIN hash, without counting the attempt.
+pub(crate) fn pin_matches(state: &AppState, pin: &str) -> R<bool> {
+    let (hash, salt) = {
+        let s = &state.store.lock().unwrap().settings.privacy;
+        (s.lock_pin_hash.clone(), s.lock_salt.clone())
+    };
+    let Some(hash) = hash else { return Ok(true) };
+    let ok = verify_pin(pin, &hash, salt.as_deref());
+    if ok && !hash.starts_with("$argon2") {
+        let upgraded = hash_pin(pin)?;
+        {
+            let mut store = state.store.lock().unwrap();
+            store.settings.privacy.lock_pin_hash = Some(upgraded);
+            store.settings.privacy.lock_salt = None;
+        }
+        state.save()?;
+    }
+    Ok(ok)
+}
+
+pub(crate) fn check_pin(state: &AppState, pin: &str) -> R<bool> {
+    ensure_not_locked_out(state)?;
+    let ok = pin_matches(state, pin)?;
+    record_attempt(state, ok);
     Ok(ok)
 }
 
@@ -266,6 +281,7 @@ pub async fn clear_lock_pin(state: S<'_>, pin: String) -> R<()> {
         if !check_pin(&state, &pin)? {
             return Err("wrong PIN".to_string());
         }
+        crate::unlock::clear_extra_factors(&state);
         {
             let mut store = state.store.lock().unwrap();
             store.settings.privacy.lock_pin_hash = None;
@@ -275,12 +291,6 @@ pub async fn clear_lock_pin(state: S<'_>, pin: String) -> R<()> {
     })
     .await
     .map_err(err)?
-}
-
-#[tauri::command]
-pub async fn verify_lock_pin(state: S<'_>, pin: String) -> R<bool> {
-    let state = Arc::clone(&state);
-    tauri::async_runtime::spawn_blocking(move || check_pin(&state, &pin)).await.map_err(err)?
 }
 
 #[tauri::command]

@@ -93,6 +93,32 @@
       h("button", { class: "mg-icon-btn", title: "Settings", "aria-label": "Settings", text: "⚙", onclick: () => $("open-settings")?.click() }));
   }
 
+  const filter = (c) => (view === "home" ? isDm(c) : String(c.id) === view);
+  function onOpen(chat) {
+    if (isDm(chat)) {
+      if (view !== "home") select("home");
+      if (!chat.bot) window.MelloGram.Info?.show(chat);
+    } else {
+      if (view !== String(chat.id)) select(chat.id);
+      window.MelloGram.Info?.hide();
+    }
+  }
+
+  /** Undoes mount(), so another layout can take over without a restart. */
+  function unmount() {
+    if (!mounted) return;
+    mounted = false;
+    Hooks.chatFilters.delete(filter);
+    Hooks.chatsRendered.delete(paintRail);
+    Hooks.chatOpen.delete(onOpen);
+    Hooks.ready.delete(paintAccount);
+    rail?.remove(); column?.remove(); account?.remove();
+    rail = column = account = null;
+    view = "home";
+    delete document.body.dataset.communityView;
+    App().renderChats();
+  }
+
   function mount() {
     if (mounted || document.body.classList.contains("mg-phone")) return;
     mounted = true;
@@ -107,24 +133,16 @@
 
     // Home lists direct messages; a selected group shows only itself (its
     // shortcuts live in the column above the list).
-    Hooks.chatFilters.add((c) => (view === "home" ? isDm(c) : String(c.id) === view));
-    Hooks.chatsRendered.add((chats) => paintRail(chats));
-    Hooks.chatOpen.add((chat) => {
-      if (isDm(chat)) {
-        if (view !== "home") select("home");
-        if (!chat.bot) window.MelloGram.Info?.show(chat);
-      } else {
-        if (view !== String(chat.id)) select(chat.id);
-        window.MelloGram.Info?.hide();
-      }
-    });
+    Hooks.chatFilters.add(filter);
+    Hooks.chatsRendered.add(paintRail);
+    Hooks.chatOpen.add(onOpen);
     Hooks.ready.add(paintAccount);
     paintAccount(App().me());
     paintColumn();
     App().renderChats();
   }
 
-  window.MelloGram.Community = { mount, select };
+  window.MelloGram.Community = { mount, unmount, select };
   // app.js may have applied the layout before this script loaded.
   if (document.body.classList.contains("mg-layout-community")) mount();
 })();

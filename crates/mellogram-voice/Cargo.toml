@@ -3,6 +3,7 @@ name = "mellogram-voice"
 description = "Voice notes for MelloGram: WebM/Opus to Ogg/Opus remuxing and Telegram waveforms (no codecs, no dependencies)"
 version.workspace = true
 edition.workspace = true
+publish.workspace = true
 license.workspace = true
 repository.workspace = true
 

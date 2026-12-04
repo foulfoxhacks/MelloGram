@@ -3,6 +3,7 @@ name = "ametherian-truee2e"
 description = "End-to-end encryption privacy overlay for MelloGram chats (X3DH-style setup + Double Ratchet)"
 version.workspace = true
 edition.workspace = true
+publish.workspace = true
 license.workspace = true
 repository.workspace = true
 rust-version = "1.85"
