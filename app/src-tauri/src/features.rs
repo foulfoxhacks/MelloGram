@@ -191,3 +191,15 @@ pub async fn send_to_topic(state: S<'_>, chat_id: i64, topic_id: i32, text: Stri
     }
     state.telegram().await?.send_to_topic(chat_id, topic_id, &text).await.map_err(err)
 }
+
+#[tauri::command]
+pub async fn get_message(state: S<'_>, chat_id: i64, message_id: i32) -> R<Option<IncomingMessage>> {
+    let msg = state.telegram().await?.message(chat_id, message_id).await.map_err(err)?;
+    // Never show overlay ciphertext as a preview.
+    Ok(msg.map(|mut m| {
+        if mellogram_e2e::is_overlay_text(&m.text) {
+            m.text = "🔒 Encrypted message".into();
+        }
+        m
+    }))
+}

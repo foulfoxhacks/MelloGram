@@ -160,6 +160,69 @@ export function mediaFor(message) {
   return media;
 }
 
+// What can be shown inside the conversation, or null. Self-destructing media
+// is never previewed; protected chats are shown (as in Telegram) but the
+// Download button stays hidden for them via mediaFor().
+export function previewFor(message) {
+  const media = message.media;
+  if (!(media instanceof FileLocation) || message.ttlPeriod || message.raw.media?.ttlSeconds) return null;
+  const thumb = pickThumb(media);
+  const small = (media.fileSize ?? Infinity) <= MAX_MEDIA;
+  switch (media.type) {
+    case "photo":
+      return { kind: "image", width: media.width, height: media.height, spoiler: media.hasSpoiler };
+    case "sticker":
+      if (media.mimeType === "image/webp" && small) return { kind: "image", width: media.width || 256, height: media.height || 256, sticker: true };
+      if (media.mimeType === "video/webm" && small) return { kind: "video", loop: true, width: media.width || 256, height: media.height || 256, sticker: true };
+      return thumb ? { kind: "thumb", width: 256, height: 256, sticker: true } : null;
+    case "video": {
+      const loop = media.isAnimation || media.isRound;
+      if (loop && small) return { kind: "video", loop: true, width: media.width, height: media.height, round: media.isRound };
+      return thumb ? { kind: "poster", width: media.width, height: media.height, playable: small, spoiler: media.hasSpoiler, duration: media.duration } : null;
+    }
+    default:
+      return thumb && /^(image|video)\//.test(media.mimeType || "") ? { kind: "thumb", width: 320, height: 240 } : null;
+  }
+}
+
+function pickThumb(media) {
+  const list = media.thumbnails || [];
+  return ["m", "x", "s", "y", "i"].map((t) => list.find((x) => x.type === t)).find(Boolean) || null;
+}
+
+const PREVIEW_TYPES = { image: "image/jpeg", webp: "image/webp", mp4: "video/mp4", webm: "video/webm" };
+
+// Downloads what previewFor() described: "still" for the image or poster
+// frame, "motion" for the playable video. Always a Blob with a fixed media type.
+export async function downloadPreview(client, message, part, signal) {
+  const media = message.media;
+  let location = media;
+  let type;
+  if (part === "still") {
+    if (media.type === "photo") {
+      location = media.getThumbnail("x") || media.getThumbnail("y") || media.getThumbnail("m") || media;
+      type = PREVIEW_TYPES.image;
+    } else if (media.type === "sticker" && media.mimeType === "image/webp") {
+      type = PREVIEW_TYPES.webp;
+    } else {
+      location = pickThumb(media);
+      if (!location) return null;
+      type = PREVIEW_TYPES.image;
+    }
+  } else {
+    type = media.mimeType === "video/webm" ? PREVIEW_TYPES.webm : PREVIEW_TYPES.mp4;
+  }
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of client.downloadAsIterable(location, { abortSignal: signal, limit: MAX_MEDIA + 1 })) {
+    signal.throwIfAborted();
+    size += chunk.byteLength;
+    if (size > MAX_MEDIA) throw new Error("Too large to preview");
+    chunks.push(chunk);
+  }
+  return size ? new Blob(chunks, { type }) : null;
+}
+
 export async function downloadMedia(client, media, signal) {
   if (media.fileSize > MAX_MEDIA) throw new Error("File exceeds the browser download limit");
   const chunks = [];

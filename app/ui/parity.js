@@ -253,8 +253,11 @@
       const info = await Bridge.invoke("chat_info", { chatId: chat.id });
       if (App().currentChat()?.id !== chat.id || !info?.pinned_message_id) return;
       const id = info.pinned_message_id;
-      const m = App().loadedMessages().find((x) => x.id === id);
-      pinnedBar.replaceChildren(h("b", { text: "📌 Pinned message" }), h("span", { text: m ? (m.text || "Media").slice(0, 120) : "Tap to jump to it" }));
+      let m = App().loadedMessages().find((x) => x.id === id);
+      if (!m) m = await Bridge.invoke("get_message", { chatId: chat.id, messageId: id }).catch(() => null);
+      if (App().currentChat()?.id !== chat.id) return;
+      const what = m ? (m.text || (m.media?.kind ? `[${m.media.kind}]` : "Media")) : "Tap to jump to it";
+      pinnedBar.replaceChildren(h("b", { text: "📌 Pinned message" }), h("span", { text: what.replace(/\s+/g, " ").slice(0, 120) }));
       pinnedBar.onclick = () => App().jumpTo(id);
       pinnedBar.hidden = false;
     } catch { /* no rights / offline */ }
