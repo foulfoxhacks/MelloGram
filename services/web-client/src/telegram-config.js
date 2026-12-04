@@ -1,18 +1,15 @@
 // The Telegram application the browser client signs in with.
 //
-// The pair is read from `config/telegram-app.json`, the same file the desktop
-// app compiles in (crates/mellogram-core/src/settings.rs), so the two clients
-// cannot drift apart. These are client application identifiers, not an account
-// credential: a user's login code, password and session key never pass through
-// this API.
+// The API ID comes from `config/telegram-app.json`, the file the desktop app
+// also compiles in (crates/mellogram-core/src/settings.rs). The API hash is
+// never committed: the deployment sets it as the Worker secret
+// `TELEGRAM_API_HASH` (and may set `TELEGRAM_API_ID` with it). These are client
+// application identifiers, not an account credential: a user's login code,
+// password and session key never pass through this API.
 import app from "../../../config/telegram-app.json" with { type: "json" };
 
 const SHARED_API_ID = Number(app.api_id);
-const SHARED_API_HASH = String(app.api_hash ?? "").trim();
-const SHARED = /^[a-f\d]{32}$/i.test(SHARED_API_HASH)
-  && Number.isInteger(SHARED_API_ID) && SHARED_API_ID > 0 && SHARED_API_ID <= 2147483647
-  ? { apiId: SHARED_API_ID, apiHash: SHARED_API_HASH }
-  : null;
+const validId = (n) => Number.isInteger(n) && n > 0 && n <= 2147483647;
 
 // Values that turn browser sign-in off for a deployment.
 const OFF = new Set(["false", "0", "off", "no"]);
@@ -20,20 +17,20 @@ const OFF = new Set(["false", "0", "off", "no"]);
 /**
  * Resolves the application credentials the page should use.
  *
- * Browser sign-in is on by default so `wc.mellogram.foulfoxhacks.dev` works out
- * of the box. A deployment can disable it with `TELEGRAM_WEB_BETA=false`, or
- * point it at another registered application with `TELEGRAM_API_ID` and
- * `TELEGRAM_API_HASH`. An incomplete or malformed override disables sign-in
- * rather than mixing half of one application with half of another.
+ * Browser sign-in is on once the deployment has the `TELEGRAM_API_HASH` secret.
+ * With only the hash set, the shared API ID is used; `TELEGRAM_API_ID` points
+ * it at another registered application. `TELEGRAM_WEB_BETA=false` turns it
+ * off. A missing or malformed value disables sign-in rather than guessing.
  */
 export function telegramConfig(env = {}) {
   if (OFF.has(String(env.TELEGRAM_WEB_BETA ?? "").trim().toLowerCase())) return null;
 
   const id = String(env.TELEGRAM_API_ID ?? "").trim();
   const hash = String(env.TELEGRAM_API_HASH ?? "").trim();
-  if (!id && !hash) return SHARED;
+  if (!/^[a-f\d]{32}$/i.test(hash)) return null;
+  if (!id) return validId(SHARED_API_ID) ? { apiId: SHARED_API_ID, apiHash: hash } : null;
 
   const apiId = Number(id);
-  if (!/^[1-9]\d*$/.test(id) || apiId > 2147483647 || !/^[a-f\d]{32}$/i.test(hash)) return null;
+  if (!/^[1-9]\d*$/.test(id) || !validId(apiId)) return null;
   return { apiId, apiHash: hash };
 }

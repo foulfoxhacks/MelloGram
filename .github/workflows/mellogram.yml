@@ -139,6 +139,10 @@ jobs:
       HAS_APPLE_SIGNING: ${{ secrets.APPLE_CERTIFICATE }}
       WINDOWS_CERT_PFX_BASE64: ${{ secrets.WINDOWS_CERT_PFX_BASE64 }}
       WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
+      # Telegram application credentials, compiled in. The hash is never in the
+      # repository; without these secrets the app asks the user for their own.
+      MELLOGRAM_TELEGRAM_API_ID: ${{ secrets.MELLOGRAM_TELEGRAM_API_ID }}
+      MELLOGRAM_TELEGRAM_API_HASH: ${{ secrets.MELLOGRAM_TELEGRAM_API_HASH }}
     steps:
       - uses: actions/checkout@v4
       - name: Linux system dependencies
@@ -259,6 +263,11 @@ jobs:
     name: Android APK and AAB
     needs: test
     runs-on: ubuntu-22.04
+    env:
+      # Telegram application credentials, compiled in. The hash is never in the
+      # repository; without these secrets the app asks the user for their own.
+      MELLOGRAM_TELEGRAM_API_ID: ${{ secrets.MELLOGRAM_TELEGRAM_API_ID }}
+      MELLOGRAM_TELEGRAM_API_HASH: ${{ secrets.MELLOGRAM_TELEGRAM_API_HASH }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -453,11 +462,29 @@ jobs:
     needs: [desktop, android, smoke-linux, audit, lint, secrets]
     runs-on: ubuntu-22.04
     steps:
+      # Builds without the Telegram API hash secret would make every user type
+      # in API credentials. A tag fails loudly; a main push skips publishing.
+      - name: Require the Telegram API secrets
+        id: guard
+        env:
+          HASH: ${{ secrets.MELLOGRAM_TELEGRAM_API_HASH }}
+        run: |
+          if printf '%s' "$HASH" | grep -Eq '^[0-9a-fA-F]{32}$'; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          elif [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            echo "::error::Set the MELLOGRAM_TELEGRAM_API_HASH (and MELLOGRAM_TELEGRAM_API_ID) repository secrets before tagging a release."
+            exit 1
+          else
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::MELLOGRAM_TELEGRAM_API_HASH is not set; skipping the build release."
+          fi
       - uses: actions/checkout@v4
+        if: steps.guard.outputs.ok == 'true'
         with:
           sparse-checkout: app/src-tauri/tauri.conf.json
           sparse-checkout-cone-mode: false
       - name: Download all platform artifacts
+        if: steps.guard.outputs.ok == 'true'
         uses: actions/download-artifact@v4
         with:
           path: release-assets
@@ -465,12 +492,14 @@ jobs:
       # One checksum file covering every published file, generated from the
       # exact bytes being uploaded.
       - name: Write the release checksum file
+        if: steps.guard.outputs.ok == 'true'
         run: |
           cd release-assets
           rm -f SHA256SUMS-*
           sha256sum MelloGram-* > SHA256SUMS
           cat SHA256SUMS
       - name: Name the release
+        if: steps.guard.outputs.ok == 'true'
         id: meta
         run: |
           version=$(python3 -c "import json;print(json.load(open('app/src-tauri/tauri.conf.json'))['version'])" 2>/dev/null || echo 0.0.0)
@@ -482,6 +511,7 @@ jobs:
             echo "name=MelloGram ${version} (build ${GITHUB_RUN_NUMBER})" >> "$GITHUB_OUTPUT"
           fi
       - name: Publish GitHub Release
+        if: steps.guard.outputs.ok == 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.meta.outputs.tag }}
