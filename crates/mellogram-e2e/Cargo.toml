@@ -14,5 +14,5 @@ mellogram-envelopes = { path = "../mellogram-envelopes" }
 base64 = "0.22"
 serde.workspace = true
 serde_json.workspace = true
-sha2 = "0.10"
+sha2 = "0.11"
 tracing.workspace = true
