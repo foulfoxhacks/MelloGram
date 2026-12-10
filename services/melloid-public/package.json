@@ -9,9 +9,9 @@
     "test": "node --test test/*.test.js"
   },
   "dependencies": {
-    "jose": "^6.1.0"
+    "jose": "^6.3.0"
   },
   "devDependencies": {
-    "wrangler": "^4.0.0"
+    "wrangler": "^4.171.1"
   }
 }
