@@ -121,6 +121,8 @@
   body:not(.mg-phone) .mg-workspace-chip { writing-mode: vertical-rl; padding: 8px 2px; }
   body:not(.mg-phone) .mg-drawer { top: 0; }
   body:not(.mg-phone) .mg-banner { top: 12px; }
+  /* The title bar is the left rail here, so side panels start at the top. */
+  body:not(.mg-phone) .mg-info-panel { top: 0; animation: mg-panel-in .16s ease-out; }
 }
 
 /* ---- parity with MelloGram Web: header avatar, empty-state pill ---- */
@@ -155,3 +157,4 @@ body.mg-phone .mg-filters { display: none; }
 .mg-typing { color: var(--mello-purple) !important; font-weight: 600; }
 .mg-chat-sub.mg-typing { color: var(--mello-pink) !important; }
 .mg-typing::before { content: "••• "; letter-spacing: 1px; }
+@keyframes mg-panel-in { from { transform: translateX(24px); opacity: .6; } }

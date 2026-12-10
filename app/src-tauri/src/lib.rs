@@ -142,6 +142,7 @@ pub fn run() {
             parity::search_chat,
             parity::mute_chat,
             parity::archive_chat,
+            parity::pin_chat,
             parity::list_sessions,
             parity::terminate_session,
             parity::translate_message,

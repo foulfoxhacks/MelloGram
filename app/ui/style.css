@@ -929,3 +929,22 @@ span.mg-spark-0 { color: #388bfd; } span.mg-spark-1 { color: #2ea043; } span.mg-
 .mg-bar-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .85rem; }
 .mg-bar-track { height: 8px; border-radius: 4px; background: rgba(127,127,127,.18); overflow: hidden; }
 .mg-bar-fill { display: block; height: 100%; background: var(--mg-accent, #388bfd); }
+
+/* ---- chat flow (flow.js) ------------------------------------------------------------ */
+.mg-jump-latest {
+  position: absolute; right: 16px; bottom: calc(100% + 12px); z-index: 4;
+  width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--mg-border);
+  background: var(--mg-bg-2); color: var(--mg-text); font-size: 1.4em; line-height: 1; cursor: pointer;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, .3); animation: mg-fade .15s ease-out;
+}
+.mg-jump-latest[hidden] { display: none; }
+.mg-jump-count {
+  position: absolute; top: -8px; left: 50%; transform: translateX(-50%);
+  min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; box-sizing: border-box;
+  background: var(--mg-accent); color: var(--mg-accent-text, #fff); font-size: 11px; line-height: 20px; font-weight: 600;
+}
+.mg-message { will-change: auto; }
+.mg-message.mg-swipe-back, .mg-main.mg-swipe-back { transition: transform .2s ease-out; }
+.mg-message.mg-swipe-ready { box-shadow: 0 0 0 2px var(--mg-accent); }
+.mg-draft { color: var(--mg-danger); }
+@media (prefers-reduced-motion: reduce) { .mg-message.mg-swipe-back, .mg-main.mg-swipe-back, .mg-jump-latest { transition: none; animation: none; } }

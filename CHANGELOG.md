@@ -1,3 +1,15 @@
+## Android that feels like Android — 2026-12-10
+
+- The Android app keeps its phone layout in landscape, on large phones, foldables and tablets, instead of falling back to the desktop layout. Tablets and unfolded foldables show the chat list and the chat side by side, touch-first.
+- Landscape phones get slimmer bars so messages keep the room.
+- The chat list on phones drops the desktop header: accounts move to the app bar and a floating pencil button starts a new chat, group or channel.
+- Swipe a message left to reply, and swipe right from the left edge to go back to your chats.
+- A jump-to-latest button appears when you scroll up, with a count of messages that arrived meanwhile.
+- Unsent text stays with its chat and shows as a draft in the list (kept in memory only).
+- Pin chats to the top of the list (long-press or right-click a chat).
+- Messages are grouped under "Today", "Yesterday" and weekday headings.
+- Desktop: the chat info panel now runs the full height of the window next to the left rail.
+
 ## Fewer Telegram errors — 2026-12-04
 
 - No more stack of "FLOOD_WAIT caused by messages.getDialogs" errors. The chat list is loaded once at a time and reused for a few seconds; the check for chats you lost access to runs at most every two minutes; and short flood waits from Telegram (up to a minute) are waited out instead of shown.

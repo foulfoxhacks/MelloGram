@@ -114,6 +114,7 @@
     subtree: true, childList: true, attributes: true, attributeFilter: ["hidden", "class"],
   });
   matchMedia("(max-width: 700px)").addEventListener?.("change", queueSync);
+  document.addEventListener("mg:layout", queueSync);
 
   // ---- keyboard-aware viewport ---------------------------------------------------------
   //

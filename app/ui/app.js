@@ -16,6 +16,10 @@
     lastTyping: 0,
   };
 
+  // Unsent text stays with its chat, like Telegram's drafts. Kept in memory
+  // only: a draft can hold anything, and nothing here writes it to disk.
+  const drafts = new Map();
+
   const App = {
     renderChats,
     refreshChats,
@@ -23,6 +27,8 @@
     currentChat: () => state.current,
     loadedMessages: () => (state.current ? [...(state.messages.get(state.current.id)?.values() || [])].sort((a, b) => a.id - b.id) : []),
     jumpTo: (id) => jumpTo(id),
+    reply: (m) => setReply(m),
+    message: (id) => (state.current ? state.messages.get(state.current.id)?.get(Number(id)) : null),
     async openChatById(id) {
       const chat = state.chats.find((c) => String(c.id) === String(id));
       if (!chat) throw new Error("That chat is not in your chat list");
@@ -685,7 +691,9 @@
         h("div", { class: "mg-chat-top" }, h("span", { class: "mg-chat-name", text: c.title }),
           c.last_out ? h("span", { class: `mg-receipt${c.last_read ? " mg-read" : ""}`, title: c.last_read ? "Read" : "Sent", text: c.last_read ? "✓✓" : "✓" }) : null,
           h("span", { class: "mg-chat-time", text: shortTime(c.last_date) })),
-        h("div", { class: "mg-chat-last" }, c.last_out && c.last_text ? h("span", { class: "mg-you", text: "You: " }) : null, c.last_text || "")),
+        drafts.get(c.id)
+          ? h("div", { class: "mg-chat-last" }, h("span", { class: "mg-draft", text: "Draft: " }), drafts.get(c.id))
+          : h("div", { class: "mg-chat-last" }, c.last_out && c.last_text ? h("span", { class: "mg-you", text: "You: " }) : null, c.last_text || "")),
       c.unread ? h("span", { class: "mg-unread", text: c.unread > 999 ? "999+" : c.unread }) : null);
       for (const fn of Hooks.chatRender) { try { fn(c, el); } catch (e) { console.error(e); } }
       return el;
@@ -707,6 +715,14 @@
   }
 
   async function openChat(chat) {
+    const composer = $("composer");
+    if (state.current && state.current.id !== chat.id) {
+      const text = composer.value.trim() ? composer.value : "";
+      if (text) drafts.set(state.current.id, text); else drafts.delete(state.current.id);
+      composer.value = drafts.get(chat.id) || "";
+      autosize(); // not an input event: that would send "typing" to a chat
+    }
+    drafts.delete(chat.id);
     state.current = chat;
     state.replyTo = null;
     $("reply-bar").hidden = true;
@@ -735,10 +751,14 @@
       chat.unread = 0;
       renderChats();
     }
-    if (!document.body.classList.contains("mg-mobile")) $("composer").focus();
+    if (!document.body.classList.contains("mg-mobile") && !document.body.classList.contains("mg-phone")) $("composer").focus();
   }
 
-  $("chat-back").addEventListener("click", () => $("app").classList.remove("mg-show-chat"));
+  $("chat-back").addEventListener("click", () => {
+    $("app").classList.remove("mg-show-chat");
+    // Back on a phone keeps the chat's unsent text, shown as a draft in the list.
+    if (state.current && $("composer").value.trim()) { drafts.set(state.current.id, $("composer").value); renderChats(); }
+  });
 
   let loadingOlder = false;
   async function loadOlder(scrollToEnd = false) {
@@ -836,7 +856,7 @@
     for (let i = 0; i < sorted.length; i++) {
       let m = sorted[i];
       const day = new Date(m.date * 1000).toDateString();
-      if (day !== lastDay) { nodes.push(h("div", { class: "mg-day", text: new Date(m.date * 1000).toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" }) })); lastDay = day; }
+      if (day !== lastDay) { nodes.push(h("div", { class: "mg-day", text: dayLabel(m.date) })); lastDay = day; }
       // Albums: consecutive messages sharing a grouped_id render as one bubble.
       if (m.grouped_id) {
         const group = [m];
@@ -850,6 +870,18 @@
     }
     box.replaceChildren(...nodes);
     if (scrollToEnd || atBottom) box.scrollTop = box.scrollHeight;
+  }
+
+  /** "Today", "Yesterday", a weekday this week, otherwise the date (with the year when it differs). */
+  function dayLabel(secs) {
+    const d = new Date(secs * 1000);
+    const start = (x) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+    const days = Math.round((start(new Date()) - start(d)) / 86400000);
+    if (days === 0) return "Today";
+    if (days === 1) return "Yesterday";
+    if (days > 1 && days < 7) return d.toLocaleDateString([], { weekday: "long" });
+    const sameYear = d.getFullYear() === new Date().getFullYear();
+    return d.toLocaleDateString([], sameYear ? { month: "long", day: "numeric" } : { year: "numeric", month: "long", day: "numeric" });
   }
 
   function jumpTo(id) {
@@ -1135,8 +1167,15 @@
   for (const ev of ["touchend", "touchmove", "touchcancel"]) document.addEventListener(ev, () => clearTimeout(pressTimer), { passive: true });
 
   const mobileQuery = matchMedia("(max-width: 700px)");
-  const applyMobile = () => document.body.classList.toggle("mg-mobile", mobileQuery.matches);
+  // One page at a time: narrow windows, and the phone shell (phone.js) on
+  // any screen that is not wide enough for two panes.
+  const applyMobile = () => {
+    const b = document.body.classList;
+    const single = mobileQuery.matches || (b.contains("mg-phone") && !b.contains("mg-ph-wide"));
+    if (b.contains("mg-mobile") !== single) b.toggle("mg-mobile", single);
+  };
   mobileQuery.addEventListener("change", applyMobile);
+  document.addEventListener("mg:layout", applyMobile);
   applyMobile();
 
   // ---- keyboard shortcuts -----------------------------------------------------------
