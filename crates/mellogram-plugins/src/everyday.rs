@@ -87,3 +87,10 @@ ui_plugin!(
     "Vencord: BlurNSFW", false, "blur-media.js", [Permission::Ui],
     [SettingDef::list("chats", "Chats with blurred media", &[])]
 );
+
+ui_plugin!(
+    QuickReactions, "quick-reactions", "Quick Reactions", Chat,
+    "A row of your favourite reactions on every message, one tap away.",
+    "Vencord: MoreQuickReactions", false, "quick-reactions.js", [Permission::Ui, Permission::ReadMessages],
+    [SettingDef::list("emojis", "Reactions (up to 8)", &["👍", "❤️", "😂", "🔥", "🎉", "😮"])]
+);

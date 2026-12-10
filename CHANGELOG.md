@@ -16,7 +16,7 @@
 - Videos can pop out into picture in picture.
 - Notifications: optionally one per chat until you come back, and an unread count on the dock / launcher icon.
 - Diagnostics shows how long startup took.
-- New plugins: Web Search, Insert Time, Hide Blocked, Colour-safe Status, Format Preview, Quick Mention, Name Colours and Blur Media.
+- New plugins: Web Search, Insert Time, Hide Blocked, Colour-safe Status, Format Preview, Quick Mention, Name Colours, Blur Media and Quick Reactions.
 - serde_json updated for three new advisories.
 
 ## Fewer Telegram errors — 2026-12-04

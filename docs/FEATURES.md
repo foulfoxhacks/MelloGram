@@ -85,7 +85,7 @@ why a few Vencord ideas are marked ❌ below.
 | BetterSearch | In-chat and global search with filters | ✅ — in-chat search and global search |
 | JumpToTop | Jump to first message | ✅ — “Go to first message” (chat menu, Ctrl+Home) |
 | MessageClickActions | Configurable double-click / modifier-click actions | 🛠 (2) |
-| MoreQuickReactions | Configurable quick-reaction bar | 🛠 (3) |
+| MoreQuickReactions | Configurable quick-reaction bar | ✅ Quick Reactions |
 | NoBlockedMessages | Hide messages from blocked users in groups | ✅ Hide Blocked |
 | QuickMention | Mention button on messages | ✅ Quick Mention |
 | RevealAllSpoilers | Ctrl+click reveals all spoilers | ✅ — Ctrl+click reveals every spoiler |
