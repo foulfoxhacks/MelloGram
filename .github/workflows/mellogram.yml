@@ -458,7 +458,9 @@ jobs:
   # work. Pushing a v* tag publishes a named version release instead.
   release:
     name: Publish release assets
-    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    # workflow_dispatch on main is how auto-merge.yml starts the main build
+    # (merges made with the built-in token do not trigger push runs).
+    if: startsWith(github.ref, 'refs/tags/v') || ((github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main')
     needs: [desktop, android, smoke-linux, audit, lint, secrets]
     runs-on: ubuntu-22.04
     steps:
