@@ -16,13 +16,20 @@
   const body = document.body;
   const app = $("app");
 
-  const phoneQuery = matchMedia("(max-width: 700px)");
-  const isPhone = () => phoneQuery.matches && (body.classList.contains("mg-mobile-app") || body.classList.contains("mg-touch"));
+  // The shell follows the device, not the window width: the Android/iOS app
+  // and touch-only screens always get it, in portrait and landscape, on
+  // phones, foldables and tablets. Desktop windows never do, however narrow.
+  // Wide, tall screens (tablets, unfolded foldables, Telegram's own tablet
+  // breakpoint) show the list and the chat side by side; everything else shows
+  // one page at a time.
+  const wideQuery = matchMedia("(min-width: 840px) and (min-height: 500px)");
+  const isPhone = () => body.classList.contains("mg-mobile-app") || body.classList.contains("mg-touch");
+  const isWide = () => isPhone() && wideQuery.matches;
 
   // ---- chat list app bar ------------------------------------------------------------
 
   const title = h("div", { class: "mg-ph-title", text: "MelloGram" });
-  const searchBtn = h("button", { class: "mg-icon-btn mg-ph-action", title: "Search", "aria-label": "Search chats", text: "⌕" });
+  const searchBtn = h("button", { class: "mg-icon-btn mg-ph-action", title: "Search", "aria-label": "Search chats", text: "🔍" });
   const menuBtn = h("button", { class: "mg-icon-btn mg-ph-action", title: "Menu", "aria-label": "Open menu", text: "☰" });
   const appBar = h("header", { class: "mg-ph-appbar", id: "ph-appbar" }, menuBtn, title, searchBtn);
 
@@ -229,7 +236,14 @@
     $("composer").dataset.desktopPlaceholder ??= $("composer").placeholder;
     $("composer").placeholder = "Message";
     settingsCard.prepend(listBar, pageBar);
+    // The desktop list header ("Messages (n)", new chat, accounts) becomes the
+    // app bar's account button and a floating compose button.
+    const accounts = document.querySelector(".mg-accounts-btn");
+    if (accounts) appBar.insertBefore(accounts, searchBtn);
+    const compose = document.querySelector(".mg-new-btn");
+    if (compose) { compose.classList.add("mg-ph-fab"); compose.textContent = "✎"; sidebar.append(compose); }
     applyFilter();
+    layout();
   }
   function unmount() {
     if (!mounted) return;
@@ -243,13 +257,26 @@
     app.classList.remove("mg-ph-searching");
     filter = "all";
     for (const el of $("chat-list").children) el.classList.remove("mg-ph-filtered");
+    const head = document.querySelector(".mg-sidebar-head");
+    const accounts = document.querySelector(".mg-accounts-btn");
+    const compose = document.querySelector(".mg-new-btn");
+    if (compose) { compose.classList.remove("mg-ph-fab"); compose.textContent = "✏️"; head?.append(compose); }
+    if (accounts) head?.append(accounts);
+    layout();
+  }
+  // Two panes or one. app.js keeps body.mg-mobile (single page at a time) in
+  // step through the mg:layout event.
+  function layout() {
+    const wide = mounted && isWide();
+    if (body.classList.contains("mg-ph-wide") !== wide) body.classList.toggle("mg-ph-wide", wide);
+    document.dispatchEvent(new Event("mg:layout"));
   }
   const apply = () => (isPhone() ? mount() : unmount());
-  phoneQuery.addEventListener?.("change", apply);
+  wideQuery.addEventListener?.("change", layout);
   new MutationObserver(apply).observe(body, { attributes: true, attributeFilter: ["class"] });
   apply();
 
   // Back (hardware button / gesture) handling lives in mobile.js; it closes the
   // drawer through its backdrop click like any other overlay.
-  window.MelloGram.Phone = { isPhone, openDrawer, closeDrawer };
+  window.MelloGram.Phone = { isPhone, isWide, openDrawer, closeDrawer };
 })();

@@ -175,3 +175,59 @@ body.mg-phone #settings { padding: 0; }
 body.mg-phone .mg-settings { width: 100vw; max-width: none; height: 100%; max-height: none; border: 0; border-radius: 0; box-sizing: border-box; }
 body.mg-phone .mg-settings.mg-ph-list .mg-settings-nav button { color: var(--mg-text); }
 body.mg-phone .mg-info-panel > :nth-child(2) { margin-top: 36px; }
+
+/* ---- one page at a time, at any width ---------------------------------------------------
+   style.css only collapses to one pane below 700px; the phone shell also does it
+   for landscape phones and portrait tablets, so they never fall back to the
+   desktop layout. */
+body.mg-phone:not(.mg-ph-wide) .mg-main { display: none; }
+body.mg-phone:not(.mg-ph-wide) .mg-app.mg-show-chat .mg-sidebar { display: none; }
+body.mg-phone:not(.mg-ph-wide) .mg-app.mg-show-chat .mg-main { display: flex; flex-direction: column; }
+body.mg-phone:not(.mg-ph-wide) .mg-back { display: inline-block; }
+body.mg-phone .mg-sidebar-head { display: none; }
+
+/* Landscape phones: short screens get slimmer bars so the messages keep room. */
+@media (max-height: 500px) {
+  body.mg-phone { --mg-ph-bar: 48px; --mg-ph-nav: 52px; }
+  body.mg-phone .mg-ph-nav-item { flex-direction: row; gap: 6px; min-height: 40px; }
+  body.mg-phone .mg-ph-nav-icon { width: 40px; height: 28px; }
+  body.mg-phone .mg-chat-item { min-height: 60px; padding-block: 6px; }
+  body.mg-phone .mg-ph-tabs { padding-bottom: 6px; }
+}
+
+/* ---- tablets and unfolded foldables: list and chat side by side -------------------------- */
+body.mg-phone.mg-ph-wide .mg-app { grid-template: "side main" 1fr / clamp(320px, 36vw, 420px) 1fr; }
+body.mg-phone.mg-ph-wide .mg-sidebar { grid-area: side; border-right: 1px solid var(--mg-border); }
+body.mg-phone.mg-ph-wide .mg-main { grid-area: main; display: flex; flex-direction: column; min-width: 0; }
+body.mg-phone.mg-ph-wide .mg-back { display: none; }
+body.mg-phone.mg-ph-wide .mg-app.mg-show-chat .mg-main { animation: none; }
+body.mg-phone.mg-ph-wide .mg-chat-item.mg-selected { background: color-mix(in srgb, var(--mg-accent) 22%, transparent); }
+body.mg-phone.mg-ph-wide .mg-message { max-width: min(72%, 560px); }
+body.mg-phone.mg-ph-wide .mg-info-panel { width: min(420px, 45vw); left: auto; right: 0; box-shadow: -8px 0 30px rgba(0, 0, 0, .35); }
+body.mg-phone.mg-ph-wide .mg-settings { width: min(720px, 100vw); margin: 0 auto; }
+
+/* ---- floating compose button (Telegram's pencil) ------------------------------------------ */
+body.mg-phone .mg-sidebar { position: relative; }
+body.mg-phone .mg-ph-fab {
+  position: absolute; right: max(16px, var(--mg-safe-right, 0px)); bottom: calc(var(--mg-ph-nav) + var(--mg-safe-bottom, 0px) + 16px);
+  z-index: 5; width: 56px; height: 56px; border-radius: 18px; font-size: 1.5em;
+  background: var(--mg-accent) !important; color: var(--mg-accent-text, #fff) !important;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .35); transition: transform .15s ease-out;
+}
+body.mg-phone .mg-ph-fab:active { transform: scale(.94); }
+body.mg-phone .mg-app.mg-ph-searching .mg-ph-fab { display: none; }
+body.mg-phone .mg-ph-appbar .mg-accounts-btn { font-size: 1.15em; }
+
+/* ---- smoothness ------------------------------------------------------------------------------ */
+body.mg-phone .mg-chat-list, body.mg-phone .mg-messages {
+  overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+}
+/* Off-screen rows skip layout and paint until they scroll into view. */
+body.mg-phone .mg-chat-item { content-visibility: auto; contain-intrinsic-size: auto 72px; }
+body.mg-phone .mg-app:not(.mg-show-chat) .mg-sidebar { animation: mg-ph-pop .16s ease-out; }
+@keyframes mg-ph-pop { from { transform: translateX(-16px); opacity: .7; } to { transform: none; opacity: 1; } }
+body.mg-phone.mg-ph-wide .mg-app .mg-sidebar { animation: none; }
+body.mg-phone * { -webkit-tap-highlight-color: transparent; }
+@media (prefers-reduced-motion: reduce) {
+  body.mg-phone .mg-sidebar, body.mg-phone .mg-main, body.mg-phone .mg-info-panel, body.mg-phone .mg-ph-drawer { animation: none !important; transition: none !important; }
+}

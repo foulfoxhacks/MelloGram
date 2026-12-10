@@ -228,6 +228,21 @@ impl Telegram {
                 folder_peers: vec![tl::enums::InputFolderPeer::Peer(tl::types::InputFolderPeer { peer: peer.into(), folder_id: i32::from(archived) })],
             })
             .await?;
+        self.forget_dialogs();
+        Ok(())
+    }
+
+    /// Pin or unpin a chat at the top of the chat list (Telegram allows 5 in
+    /// the main list, more with Premium; the server enforces the limit).
+    pub async fn set_dialog_pinned(&self, chat_id: i64, pinned: bool) -> Result<()> {
+        let peer = self.peer_ref(chat_id).await?;
+        self.client
+            .invoke(&tl::functions::messages::ToggleDialogPin {
+                pinned,
+                peer: tl::enums::InputDialogPeer::Peer(tl::types::InputDialogPeer { peer: peer.into() }),
+            })
+            .await?;
+        self.forget_dialogs();
         Ok(())
     }
 

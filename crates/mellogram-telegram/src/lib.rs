@@ -1206,6 +1206,12 @@ impl Telegram {
         (covers && c.at.elapsed() <= max_age).then(|| c.list.iter().take(limit).cloned().collect())
     }
 
+    /// Drop the cached chat list so the next `dialogs()` call sees a change
+    /// this client just made (pin order, archive).
+    pub(crate) fn forget_dialogs(&self) {
+        *self.dialogs_cache.lock().unwrap() = None;
+    }
+
     async fn fetch_dialogs(&self, limit: usize) -> Result<Vec<ChatSummary>> {
         let mut iter = self.client.iter_dialogs();
         let mut out = Vec::new();

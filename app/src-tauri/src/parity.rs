@@ -84,6 +84,12 @@ pub async fn archive_chat(state: S<'_>, chat_id: i64, archived: bool) -> R<()> {
     tg.set_archived(chat_id, archived).await.map_err(err)
 }
 
+#[tauri::command]
+pub async fn pin_chat(state: S<'_>, chat_id: i64, pinned: bool) -> R<()> {
+    let tg = state.telegram().await?;
+    tg.set_dialog_pinned(chat_id, pinned).await.map_err(err)
+}
+
 #[derive(serde::Serialize)]
 pub struct Translation {
     text: String,
