@@ -39,7 +39,7 @@ ametherian-truee2e = { path = "../../crates/ametherian-truee2e" }
 zeroize = "1"
 argon2 = "0.5"
 hmac = "0.12"
-sha1 = "0.10"
+sha1 = "0.11"
 zxcvbn = "3"
 qrcodegen = "1.8"
 flate2 = "1"
