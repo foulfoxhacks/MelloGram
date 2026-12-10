@@ -948,3 +948,9 @@ span.mg-spark-0 { color: #388bfd; } span.mg-spark-1 { color: #2ea043; } span.mg-
 .mg-message.mg-swipe-ready { box-shadow: 0 0 0 2px var(--mg-accent); }
 .mg-draft { color: var(--mg-danger); }
 @media (prefers-reduced-motion: reduce) { .mg-message.mg-swipe-back, .mg-main.mg-swipe-back, .mg-jump-latest { transition: none; animation: none; } }
+.mg-reply-time { color: var(--mg-muted); font-size: .85em; margin-right: 6px; }
+.mg-video { position: relative; }
+.mg-pip { position: absolute; top: 6px; right: 6px; z-index: 2; background: rgba(0, 0, 0, .55) !important; color: #fff !important; border-radius: 8px; }
+.mg-message.mg-blocked-hidden { cursor: pointer; opacity: .6; }
+.mg-message.mg-blocked-hidden > * { display: none !important; }
+.mg-message.mg-blocked-hidden::before { content: "Message from a blocked user — click to show"; font-style: italic; font-size: .9em; }

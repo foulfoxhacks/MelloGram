@@ -32,7 +32,7 @@ why a few Vencord ideas are marked ❌ below.
 | Theme variables | `--vars` in a theme's `:root` become an editor with colour pickers | ✅ |
 | Backup & Restore | JSON export/import of plugins, settings, themes, QuickCSS (credentials excluded) | ✅ |
 | Settings sync (cloud) | Optional, authenticated, end-to-end encrypted sync | 🛠 (7) |
-| Updater | Version + changelog shown; GitHub release check | 🛠 (2) — check toggle exists, fetch not wired yet |
+| Updater | Version + changelog shown; GitHub release check | ✅ — checks GitHub releases and installs signed updates |
 | Changelog | Settings → About & Updates | ✅ |
 | Notifications (custom, positioned) | Toasts with position + duration settings | ✅ |
 | Developer tools | Developer tab: composed stylesheet, live event log, reload UI; webview devtools in debug builds | ✅ |
@@ -50,7 +50,7 @@ why a few Vencord ideas are marked ❌ below.
 | ShowMeYourName | **Name Display** (`name-display`) | ✅ |
 | DontRoundMyTimestamps | **Precise Timestamps** (`precise-timestamps`) | ✅ |
 | ThemeAttributes | Every element has stable `mg-*` classes + `data-*` attributes | ✅ (built in) |
-| BetterFolders | Chat folders sidebar with custom icons | 🛠 (2) |
+| BetterFolders | Chat folders sidebar with custom icons | ✅ — Telegram folders as tabs (phone) and a folder rail with unread counts (desktop) |
 | BetterSettings | Searchable settings, keyboard shortcut Ctrl+, | ✅ (built in) |
 | AlwaysAnimate | Always play animated avatars / stickers | 🛠 (3, needs media) |
 | AlwaysExpandRoles | Always expand admin titles in member lists | 🛠 (3) |
@@ -62,7 +62,7 @@ why a few Vencord ideas are marked ❌ below.
 | NoProfileThemes | — | ➖ Telegram has no profile themes to hide |
 | PlainFolderIcon | Option in the folders feature | 🛠 (2) |
 | FixDiscordCss | — | ❌ Discord-specific |
-| ColorSighted | Colour-blind friendly status dots | 🛠 (2) |
+| ColorSighted | Colour-blind friendly status dots | ✅ Colour-safe Status |
 | oneko | Original cursor-following pet with our own art | 🛠 (later) |
 
 ### B. Chat & messaging
@@ -79,27 +79,27 @@ why a few Vencord ideas are marked ❌ below.
 | SilentTyping | **Silent Typing** (`silent-typing`) with per-chat allow list | ✅ |
 | Unindent | **Unindent** (`unindent`) | ✅ |
 | PreviewMessage | Rendered preview of formatting before sending | 🛠 (3) |
-| QuickReply | Ctrl+↑/↓ to pick a message to reply to/edit | 🛠 (2) — double-click to reply is in |
-| ReplyTimestamp | Timestamp in reply previews | 🛠 (2) |
+| QuickReply | Ctrl+↑/↓ to pick a message to reply to/edit | ✅ — ↑ edits your last message, Ctrl+↑/↓ picks a reply, double-click replies |
+| ReplyTimestamp | Timestamp in reply previews | ✅ — reply previews show the quoted message's time |
 | MessageLinkEmbeds | Preview `t.me/c/…/123` links inline | 🛠 (3) |
-| BetterSearch | In-chat and global search with filters | 🛠 (2) — backend API exists |
-| JumpToTop | Jump to first message | 🛠 (2) |
+| BetterSearch | In-chat and global search with filters | ✅ — in-chat search and global search |
+| JumpToTop | Jump to first message | ✅ — “Go to first message” (chat menu, Ctrl+Home) |
 | MessageClickActions | Configurable double-click / modifier-click actions | 🛠 (2) |
 | MoreQuickReactions | Configurable quick-reaction bar | 🛠 (3) |
-| NoBlockedMessages | Hide messages from blocked users in groups | 🛠 (3) |
+| NoBlockedMessages | Hide messages from blocked users in groups | ✅ Hide Blocked |
 | QuickMention | Mention button on messages | 🛠 (2) |
-| RevealAllSpoilers | Ctrl+click reveals all spoilers | 🛠 (3, needs entities) |
+| RevealAllSpoilers | Ctrl+click reveals all spoilers | ✅ — Ctrl+click reveals every spoiler |
 | GifPaste, ImageLink, HideMedia | Media-dependent | 🛠 (3) |
 | AddAttachments (while editing) | Telegram allows replacing media on edit | 🛠 (3) |
 | NoReplyMention | — | ➖ Telegram replies don't ping by default in the same way |
-| TypingIndicator | Typing indicator in chat list | 🛠 (3) |
+| TypingIndicator | Typing indicator in chat list | ✅ — typing shows in the chat list |
 | ValidReply / ValidUser | — | ❌ Discord-specific bug fixes |
 
 ### C. Emoji, stickers & GIFs
 
 | Vencord | MelloGram | Status |
 |---|---|---|
-| FavoriteEmojiFirst, CopyEmojiMarkdown | Emoji picker features | 🛠 (3) |
+| FavoriteEmojiFirst, CopyEmojiMarkdown | Emoji picker features | ✅ — recently used emoji first (copy as markdown: ➖ Telegram has no emoji markdown) |
 | ExpressionManager | Sticker-set manager (reorder, archive, clone own packs) | 🛠 (4) |
 | StickerPaste, BetterGifPicker, GifProviderSwitcher, BetterGifAltText | Sticker/GIF picker features | 🛠 (3) |
 | FakeNitro | — | ❌ using Premium-only features without Premium breaks the API ToS |
@@ -111,10 +111,10 @@ why a few Vencord ideas are marked ❌ below.
 |---|---|---|
 | AnonymiseFileNames | **Anonymise Uploads** (`anonymise-uploads`) | ✅ |
 | BetterUploadButton | Drag-and-drop attachments with chips | ✅ (built in) |
-| ImageZoom, PictureInPicture, ViewIcons, NoMosaic | Media viewer | 🛠 (3) |
+| ImageZoom, PictureInPicture, ViewIcons, NoMosaic | Media viewer | ✅ — full-screen viewer with wheel zoom; picture in picture for videos |
 | ImageFilename, CopyFileContents, DirectFileDownload, VoiceDownload | File features | 🛠 (3) |
 | ReverseImageSearch | Context-menu reverse search (user-chosen engine) | 🛠 (3) |
-| VoiceMessages | Record and send voice notes | 🛠 (4) |
+| VoiceMessages | Record and send voice notes | ✅ — record, preview and send voice notes |
 | FixImagesQuality | Always load full-size photos | 🛠 (3) |
 | Dearrow | Community titles for YouTube link previews | 🛠 (later) |
 | UnsuppressEmbeds | **Link Preview Control** (`link-previews`) — the Telegram counterpart | ✅ |
@@ -139,15 +139,15 @@ no call support; it is planned as its own phase.
 |---|---|---|
 | PinDMs | **Local Pins** (`pin-chats`) — unlimited, device-local | ✅ |
 | ReadAllNotificationsButton | **Read All** (`read-all`) | ✅ |
-| ServerInfo / MemberCount | Chat info panel with member count | 🛠 (2) |
-| PermissionsViewer | Show admin rights / default permissions for a chat | 🛠 (3) — backend API exists |
-| MutualGroupDMs | Groups in common | 🛠 (3) |
+| ServerInfo / MemberCount | Chat info panel with member count | ✅ — chat info panel with member count |
+| PermissionsViewer | Show admin rights / default permissions for a chat | ✅ — admin tools show rights and default permissions |
+| MutualGroupDMs | Groups in common | ✅ — “Groups in common” in user info |
 | PlatformIndicators | — | ❌ Telegram does not expose the device a user is on |
-| RelationshipNotifier | Notify when a contact removes you / leaves a group you share | 🛠 (4) |
+| RelationshipNotifier | Notify when a contact removes you / leaves a group you share | ✅ Bond Watch |
 | ShowConnections, ReviewDB | — | ❌ no Telegram equivalent / third-party service |
 | ShowHiddenChannels / ShowHiddenThings | — | ❌ cannot and should not bypass access controls |
-| ShowTimeoutDuration | Show restriction end time in groups you moderate | 🛠 (3) |
-| CopyUserURLs | "Copy t.me link" in user/chat menus | 🛠 (2) — "Copy ID" is in |
+| ShowTimeoutDuration | Show restriction end time in groups you moderate | ✅ — restricted and banned members show “until …” |
+| CopyUserURLs | "Copy t.me link" in user/chat menus | ✅ — “Copy link” in chat info |
 | ForceOwnerCrown, BetterRoleContext, BetterRoleDot, AccountPanelServerProfile | Admin-title display tweaks | 🛠 (3) |
 | FriendInvites, SortFriendRequests, ImplicitRelationships | Contacts manager | 🛠 (4) |
 
@@ -166,11 +166,11 @@ no call support; it is planned as its own phase.
 | Vencord | MelloGram | Status |
 |---|---|---|
 | NoTrack | — | ➖ MelloGram has no telemetry at all |
-| OnePingPerDM | Notify once per chat until you read it | 🛠 (2) |
-| NoSystemBadge, NoPendingCount | Taskbar badge controls | 🛠 (2) |
+| OnePingPerDM | Notify once per chat until you read it | ✅ — Notifications → One notification per chat |
+| NoSystemBadge, NoPendingCount | Taskbar badge controls | ✅ — Notifications → Unread count on the app icon (macOS dock, Linux launchers; Windows has no numeric badge) |
 | BlurNSFW | Blur media in chosen chats until hovered | 🛠 (3) |
 | CustomIdle | Control when you appear offline (Telegram "last seen" privacy is server-side) | ➖ |
-| AlwaysTrust, OpenInApp | Link-open confirmation and app handlers | 🛠 (2) |
+| AlwaysTrust, OpenInApp | Link-open confirmation and app handlers | ✅ — asks before opening a text link that hides its address (app handlers: ➖ the OS decides) |
 
 ### I. Developer & diagnostics
 
@@ -179,8 +179,8 @@ no call support; it is planned as its own phase.
 | ViewRaw | **View Raw** (`view-raw`) | ✅ |
 | Developer settings / ConsoleShortcuts | Developer tab, `window.MelloGram` in devtools | ✅ |
 | CrashHandler | Plugin crash isolation + corrupt-settings recovery (`settings.json.broken`) | ✅ |
-| StartupTimings | Startup timing panel | 🛠 (2) |
-| ShikiCodeblocks | Syntax-highlighted code blocks | 🛠 (2) |
+| StartupTimings | Startup timing panel | ✅ — Diagnostics → Startup |
+| ShikiCodeblocks | Syntax-highlighted code blocks | ✅ — syntax-highlighted code blocks |
 | Experiments | Feature flags for MelloGram's own experiments | 🛠 (8) |
 | ReactErrorDecoder, F8Break, NoDevtoolsWarning, ConcatenatedComponentExtractor, DevCompanion | — | ❌ specific to patching Discord's React bundle |
 
@@ -188,10 +188,10 @@ no call support; it is planned as its own phase.
 
 | Vencord | MelloGram | Status |
 |---|---|---|
-| SendTimestamps | Insert localised dates (Telegram has no timestamp markup, so it inserts text) | 🛠 (2) |
+| SendTimestamps | Insert localised dates (Telegram has no timestamp markup, so it inserts text) | ✅ Insert Time |
 | FixCodeblockGap, Unindent | Code-block fixes | ✅ (Unindent) |
 | NewGuildSettings | Default mute/archive settings for newly joined groups | 🛠 (3) |
-| ReplaceGoogleSearch | Choose the search engine for "Search the web" | 🛠 (2) |
+| ReplaceGoogleSearch | Choose the search engine for "Search the web" | ✅ Web Search |
 | WebKeybinds, NoF1 | Configurable keyboard shortcuts | 🛠 (2) |
 | KeepCurrentChannel | Multi-account support keeps the open chat | 🛠 (5) |
 | PauseInvitesForever, OverrideForumDefaults, NoOnboardingDelay, MutedServersActivityBadge, VesktopPatches, WebPWA, WebRichPresence | — | ❌ Discord/web specific |

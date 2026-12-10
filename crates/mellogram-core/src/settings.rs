@@ -329,6 +329,10 @@ pub struct NotificationSettings {
     pub muted_chats: Vec<i64>,
     /// Notify for your own messages sent from other devices.
     pub notify_own: bool,
+    /// One notification per chat until you come back to MelloGram.
+    pub one_per_chat: bool,
+    /// Count unseen notifications on the dock / taskbar icon where the OS supports it.
+    pub badge: bool,
 }
 
 impl Default for NotificationSettings {
@@ -345,6 +349,8 @@ impl Default for NotificationSettings {
             quiet_end: 7,
             muted_chats: Vec::new(),
             notify_own: false,
+            one_per_chat: false,
+            badge: true,
         }
     }
 }

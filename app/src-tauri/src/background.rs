@@ -23,6 +23,9 @@ pub struct BackgroundState {
     pub user_names: Mutex<HashMap<i64, String>>,
     /// Notifications shown since the window was last focused.
     pub unseen: AtomicU32,
+    /// Chats that already notified since the window was last focused
+    /// (for "one notification per chat").
+    pinged: Mutex<std::collections::HashSet<i64>>,
     /// Last complete chat list, for lost-access detection.
     known_chats: Mutex<Option<Vec<(i64, String)>>>,
     /// Recent membership events, newest last (capped).
@@ -126,12 +129,18 @@ pub fn notify_message(state: &AppState, msg: &IncomingMessage) {
     let Some(content) = notification_for(&settings, msg, title.as_deref(), window_focused(&state.app), hour) else {
         return;
     };
+    if settings.one_per_chat && !state.background.pinged.lock().unwrap().insert(msg.chat_id) {
+        return;
+    }
     if let Err(e) = state.app.notification().builder().title(content.title).body(content.body).show() {
         tracing::debug!("notification failed: {e}");
         return;
     }
     let n = state.background.unseen.fetch_add(1, Ordering::Relaxed) + 1;
     update_tray_tooltip(&state.app, n);
+    if settings.badge {
+        update_badge(&state.app, n);
+    }
 }
 
 /// A native notification with fixed text (respects Do Not Disturb).
@@ -148,9 +157,23 @@ pub fn notify_text(state: &AppState, title: &str, body: &str) {
 pub fn window_focused_again(app: &AppHandle) {
     if let Some(state) = app.try_state::<Arc<AppState>>() {
         state.background.unseen.store(0, Ordering::Relaxed);
+        state.background.pinged.lock().unwrap().clear();
     }
     update_tray_tooltip(app, 0);
+    update_badge(app, 0);
 }
+
+/// Unseen count on the dock (macOS) or launcher (Linux, Unity-style). Windows
+/// has no numeric taskbar badge in Tauri, so this is a no-op there.
+#[cfg(desktop)]
+fn update_badge(app: &AppHandle, unseen: u32) {
+    if let Some(w) = main_window(app) {
+        let _ = w.set_badge_count((unseen > 0).then_some(i64::from(unseen)));
+    }
+}
+
+#[cfg(not(desktop))]
+fn update_badge(_: &AppHandle, _: u32) {}
 
 #[cfg(desktop)]
 fn update_tray_tooltip(app: &AppHandle, unseen: u32) {

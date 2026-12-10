@@ -43,7 +43,7 @@ const UI = {
       badge.textContent = `×${same.mgCount}`;
       clearTimeout(same.mgTimer);
       same.mgTimer = setTimeout(() => same.remove(), UI.toastTimeout || 5000);
-      return;
+      return same;
     }
     const el = h("div", { class: `mg-toast ${level}` }, plugin ? h("small", { text: plugin }) : null, message);
     el.mgKey = key;
@@ -51,6 +51,7 @@ const UI = {
     // Never more than five on screen; the oldest goes first.
     while (box.children.length > 5) box.firstElementChild.remove();
     el.mgTimer = setTimeout(() => el.remove(), UI.toastTimeout || 5000);
+    return el;
   },
 
   modal(title, content) {

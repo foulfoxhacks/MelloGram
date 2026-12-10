@@ -158,3 +158,20 @@ body.mg-phone .mg-filters { display: none; }
 .mg-chat-sub.mg-typing { color: var(--mello-pink) !important; }
 .mg-typing::before { content: "••• "; letter-spacing: 1px; }
 @keyframes mg-panel-in { from { transform: translateX(24px); opacity: .6; } }
+
+/* Folder rail (flow.js): Telegram Desktop's folder column, desktop layout only. */
+.mg-folder-rail { display: none; }
+@media (min-width: 761px) {
+  body:not(.mg-phone) .mg-folder-rail:not([hidden]) { display: flex; flex-direction: column; gap: 4px; width: 100%; align-items: center; overflow-y: auto; scrollbar-width: none; max-height: 50vh; }
+  body:not(.mg-phone) .mg-folder-item {
+    position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; width: 64px; padding: 6px 2px;
+    border: 0; border-radius: 12px; background: none; color: var(--mello-text-2, var(--mg-muted)); font: inherit; cursor: pointer;
+  }
+  body:not(.mg-phone) .mg-folder-item:hover, body:not(.mg-phone) .mg-folder-item.mg-active { background: var(--mello-surface); color: var(--mello-text, var(--mg-text)); }
+  body:not(.mg-phone) .mg-folder-icon { font-size: 18px; line-height: 1.2; }
+  body:not(.mg-phone) .mg-folder-name { font-size: 10px; max-width: 60px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  body:not(.mg-phone) .mg-folder-count {
+    position: absolute; top: 2px; right: 8px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; box-sizing: border-box;
+    background: var(--mello-purple, var(--mg-accent)); color: #fff; font-size: 10px; line-height: 16px; font-weight: 600;
+  }
+}

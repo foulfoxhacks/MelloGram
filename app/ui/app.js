@@ -28,6 +28,7 @@
     loadedMessages: () => (state.current ? [...(state.messages.get(state.current.id)?.values() || [])].sort((a, b) => a.id - b.id) : []),
     jumpTo: (id) => jumpTo(id),
     reply: (m) => setReply(m),
+    goToFirst: () => goToFirst(),
     message: (id) => (state.current ? state.messages.get(state.current.id)?.get(Number(id)) : null),
     async openChatById(id) {
       const chat = state.chats.find((c) => String(c.id) === String(id));
@@ -763,24 +764,40 @@
   let loadingOlder = false;
   async function loadOlder(scrollToEnd = false) {
     const chat = state.current;
-    if (!chat || loadingOlder) return;
+    if (!chat || loadingOlder) return 0;
     loadingOlder = true;
     const map = state.messages.get(chat.id);
     const oldest = map.size ? Math.min(...map.keys()) : undefined;
     try {
       const older = await Bridge.invoke("load_history", { chatId: chat.id, before: oldest });
-      if (state.current?.id !== chat.id) return;
+      if (state.current?.id !== chat.id) return 0;
       const box = $("messages");
       const prevHeight = box.scrollHeight;
       const merged = new Map([...older.map((m) => [m.id, m]), ...map]);
       state.messages.set(chat.id, merged);
       renderMessages(scrollToEnd);
       if (!scrollToEnd) box.scrollTop += box.scrollHeight - prevHeight;
+      return older.filter((m) => !map.has(m.id)).length;
     } catch (e) {
       UI.toast(String(e), "error");
+      return 0;
     } finally {
       loadingOlder = false;
     }
+  }
+
+  /** Loads history back to the first message (Telegram's "jump to beginning"). */
+  async function goToFirst() {
+    const chat = state.current;
+    if (!chat) return;
+    const toast = UI.toast("Loading the start of the chat…", "info");
+    for (let page = 0; page < 200 && state.current?.id === chat.id; page++) {
+      while (loadingOlder) await new Promise((r) => setTimeout(r, 50));
+      if (!(await loadOlder())) break;
+    }
+    toast?.remove?.();
+    const first = $("messages").querySelector(".mg-message[data-id]");
+    if (first) jumpTo(first.dataset.id);
   }
   $("messages").addEventListener("scroll", (e) => { if (e.target.scrollTop < 80) loadOlder(); });
 
@@ -830,7 +847,9 @@
         ? Object.assign(avatar(m.display_name || m.sender_name || "?", m.sender_id, m.sender_photo), { className: "mg-avatar mg-sender-avatar" })
         : null,
       m.display_name || m.sender_name || ""),
-    m.reply_to ? h("div", { class: "mg-reply-preview", text: reply ? (reply.text || "Media").slice(0, 90) : "Reply", onclick: () => jumpTo(m.reply_to) }) : null,
+    m.reply_to ? h("div", { class: "mg-reply-preview", onclick: () => jumpTo(m.reply_to) },
+      reply ? h("span", { class: "mg-reply-time", text: formatTime(reply.date) }) : null,
+      reply ? (reply.text || "Media").slice(0, 90) : "Reply") : null,
     m.edit_history?.length ? h("div", { class: "mg-edit-history" }, ...m.edit_history.map((t) => h("div", { text: t }))) : null,
     m.__album ? window.MelloGram.Media.album(m.__album) : (m.media || m.has_media) && window.MelloGram.Media ? window.MelloGram.Media.render(m) : null,
     h("div", { class: "mg-text" }, renderText(m.text)),
@@ -905,7 +924,8 @@
 
   function setReply(m) {
     state.replyTo = m;
-    $("reply-text").textContent = `Replying to ${m.display_name || m.sender_name || "message"}: ${m.text.slice(0, 120)}`;
+    const what = m.text || (m.poll ? `📊 ${m.poll.question || "Poll"}` : m.media?.kind ? `[${m.media.kind}]` : "Message");
+    $("reply-text").textContent = `Replying to ${m.display_name || m.sender_name || "message"}: ${what.slice(0, 120)}`;
     $("reply-bar").hidden = false;
     $("composer").focus();
   }
@@ -984,7 +1004,26 @@
     }
     if (list.length && (e.key === "Tab" || e.key === "Enter")) { e.preventDefault(); pickCommand(list[state.commandIndex]); return; }
     if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); }
-    if (e.key === "Escape") { $("command-popup").hidden = true; }
+    if (e.key === "Escape") {
+      $("command-popup").hidden = true;
+      if (state.replyTo) { state.replyTo = null; $("reply-bar").hidden = true; }
+    }
+    // Telegram Desktop: ↑ in an empty field edits your last message;
+    // Ctrl+↑ / Ctrl+↓ walk the reply target through the chat.
+    if (e.key === "ArrowUp" && !e.ctrlKey && !e.metaKey && !e.altKey && !composer.value && !state.attachments.length) {
+      const mine = App.loadedMessages().filter((m) => m.outgoing && !m.deleted && !m.media).pop();
+      if (mine) { e.preventDefault(); editMessage(mine); }
+    }
+    if ((e.ctrlKey || e.metaKey) && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
+      e.preventDefault();
+      const list = App.loadedMessages().filter((m) => !m.deleted);
+      if (!list.length) return;
+      const at = state.replyTo ? list.findIndex((m) => m.id === state.replyTo.id) : list.length;
+      const next = at + (e.key === "ArrowUp" ? -1 : 1);
+      if (next >= list.length || next < 0) { state.replyTo = null; $("reply-bar").hidden = true; return; }
+      setReply(list[next]);
+      jumpTo(list[next].id);
+    }
   });
   $("send").addEventListener("click", send);
 
@@ -1187,13 +1226,20 @@
 
   // ---- boot -------------------------------------------------------------------------
 
+  // Startup timings for Diagnostics → Startup (milliseconds since navigation).
+  const marks = (window.MelloGram.startupMarks = []);
+  const mark = (name) => marks.push({ name, at: performance.now() });
+
   async function boot() {
+    mark("Boot started");
     await applyStylesheet();
     const settings = await Bridge.invoke("get_settings");
+    mark("Settings loaded");
     UI.toastTimeout = settings.notifications.timeout_ms;
     $("toasts").className = `mg-toasts ${settings.notifications.position}`;
     state.commands = await Bridge.invoke("list_commands");
     await PluginHost.sync(App);
+    mark("Plugins started");
     // The backend connects in the background; give it a moment on cold start.
     // A failure here is worth showing: swallowing it turned a network error
     // into a form asking for credentials that are compiled into the app.
@@ -1213,6 +1259,7 @@
     if (login?.state === "need-phone" && !coarse) {
       try { login = await withDeadline(Bridge.invoke("qr_login"), UNREACHABLE); } catch { /* keep the phone form */ }
     }
+    mark("Connected to Telegram");
     showLogin(login ?? (failure ? { state: "offline", reason: failure } : null));
     window.MelloGram.Extras?.afterBoot(await Bridge.invoke("startup_status"));
   }
