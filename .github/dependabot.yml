@@ -1,0 +1,25 @@
+# Weekly dependency updates, grouped so each ecosystem is one pull request.
+# Security advisories (like the serde_json ones in December 2026) arrive as
+# separate pull requests as soon as they are published.
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule: { interval: weekly, day: monday }
+    open-pull-requests-limit: 5
+    groups:
+      rust:
+        update-types: [minor, patch]
+  - package-ecosystem: npm
+    directories: [/services/web-client, /services/melloid-public]
+    schedule: { interval: weekly, day: monday }
+    open-pull-requests-limit: 5
+    groups:
+      npm:
+        update-types: [minor, patch]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }
+    groups:
+      actions:
+        patterns: ["*"]

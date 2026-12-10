@@ -1,0 +1,117 @@
+# Merges development branches into main once their CI is green.
+#
+# Flow: push to a claude/* branch → "MelloGram CI and Packages" runs on that
+# push → when it succeeds, this workflow merges the exact commit that passed
+# into main with a merge commit, then starts the main build (release assets),
+# and the website / Cloudflare deploys when their files changed.
+#
+# Guards:
+#   * only branches in this repository named claude/*, and only the commit CI
+#     tested: if the branch moved on, the newer commit waits for its own run;
+#   * every other check on that commit must have passed too;
+#   * changes to .github/workflows are never merged here (the built-in token
+#     may not change workflows), they wait for a person;
+#   * set the repository variable MELLOGRAM_AUTO_MERGE to "false" to pause it.
+#
+# Merges made with the built-in token do not trigger push workflows, which is
+# why this workflow dispatches the main builds itself.
+name: Auto-merge green branches
+
+on:
+  workflow_run:
+    workflows: ["MelloGram CI and Packages"]
+    types: [completed]
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+  checks: read
+
+concurrency:
+  group: auto-merge-main
+  cancel-in-progress: false
+
+jobs:
+  merge:
+    name: Merge into main
+    if: >-
+      (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'pull_request') &&
+      github.event.workflow_run.conclusion == 'success' &&
+      startsWith(github.event.workflow_run.head_branch, 'claude/') &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      vars.MELLOGRAM_AUTO_MERGE != 'false'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      BRANCH: ${{ github.event.workflow_run.head_branch }}
+      SHA: ${{ github.event.workflow_run.head_sha }}
+      RUN_ID: ${{ github.event.workflow_run.id }}
+    steps:
+      - name: Check the branch and the commit
+        id: check
+        run: |
+          set -euo pipefail
+          skip() { echo "::notice::$1"; echo "go=false" >> "$GITHUB_OUTPUT"; exit 0; }
+
+          head=$(gh api "repos/$REPO/git/ref/heads/$BRANCH" --jq .object.sha 2>/dev/null || true)
+          [ "$head" = "$SHA" ] || skip "$BRANCH moved on ($head); its newer commit will be merged after its own CI run."
+
+          status=$(gh api "repos/$REPO/compare/main...$SHA" --jq .status)
+          [ "$status" != "identical" ] && [ "$status" != "behind" ] || skip "$BRANCH has nothing that main lacks."
+
+          # Every GitHub Actions check on this commit must have passed (or been
+          # skipped). CI runs twice on a branch with a pull request (push and
+          # pull_request); whichever finishes last gets here with all green.
+          # Third-party review bots are advisory and never block.
+          bad=$(gh api --paginate "repos/$REPO/commits/$SHA/check-runs" \
+            --jq '.check_runs[] | select(.app.slug == "github-actions") | select(.status != "completed" or (.conclusion | IN("success","skipped","neutral") | not)) | .name' \
+            | grep -v '^Merge into main$' || true)
+          [ -z "$bad" ] || skip "Not merging yet: these checks are not green on $SHA: $(echo $bad | tr '\n' ',')"
+
+          files=$(gh api --paginate "repos/$REPO/compare/main...$SHA" --jq '.files[].filename')
+          if echo "$files" | grep -q '^\.github/workflows/'; then
+            skip "$BRANCH changes workflow files; merge it by hand (the built-in token may not change workflows)."
+          fi
+          {
+            echo "go=true"
+            echo "web=$(echo "$files" | grep -Eq '^services/(web-client|melloid-public)/' && echo true || echo false)"
+            echo "site=$(echo "$files" | grep -q '^site/' && echo true || echo false)"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Merge with a merge commit
+        if: steps.check.outputs.go == 'true'
+        run: |
+          set -euo pipefail
+          subjects=$(gh api "repos/$REPO/compare/main...$SHA" --jq '[.commits[].commit.message | split("\n")[0]] | map("- " + .) | join("\n")')
+          message=$(printf 'Merge %s into main\n\nCI run %s passed on %s.\n\n%s\n' "$BRANCH" "$RUN_ID" "$SHA" "$subjects")
+          if ! out=$(gh api -X POST "repos/$REPO/merges" -f base=main -f head="$SHA" -f commit_message="$message" 2>&1); then
+            echo "::error::Could not merge $BRANCH into main: $out"
+            echo "::error::A conflict needs a person: merge main into $BRANCH, fix it and push."
+            exit 1
+          fi
+          echo "$out" | jq -r '"Merged as \(.sha)"' || true
+
+      # A pull request whose head is now in main shows as merged on its own;
+      # leave a note so the history says how it got there.
+      - name: Note the merge on the open pull request
+        if: steps.check.outputs.go == 'true'
+        run: |
+          set -euo pipefail
+          for n in $(gh api "repos/$REPO/pulls?state=all&head=${REPO%%/*}:$BRANCH&per_page=5" --jq '.[] | select(.head.sha == env.SHA) | .number'); do
+            gh api -X POST "repos/$REPO/issues/$n/comments" \
+              -f body="Merged into main automatically after CI run $RUN_ID passed on \`$SHA\`." >/dev/null || true
+          done
+
+      - name: Start the main build and deploys
+        if: steps.check.outputs.go == 'true'
+        run: |
+          set -euo pipefail
+          gh api -X POST "repos/$REPO/actions/workflows/mellogram.yml/dispatches" -f ref=main
+          if [ "${{ steps.check.outputs.web }}" = "true" ]; then
+            gh api -X POST "repos/$REPO/actions/workflows/web-client.yml/dispatches" -f ref=main
+          fi
+          if [ "${{ steps.check.outputs.site }}" = "true" ]; then
+            gh api -X POST "repos/$REPO/actions/workflows/site.yml/dispatches" -f ref=main
+          fi
