@@ -59,3 +59,31 @@ impl Plugin for ColorSafeStatus {
         )
     }
 }
+
+ui_plugin!(
+    FormatPreview, "format-preview", "Format Preview", Chat,
+    "Shows how bold, italic, code, spoilers and links will look before you send.",
+    "Vencord: PreviewMessage", false, "format-preview.js", [Permission::Ui],
+    []
+);
+
+ui_plugin!(
+    QuickMention, "quick-mention", "Quick Mention", Chat,
+    "Adds “Mention” to the message menu, putting the sender's @username in the composer.",
+    "Vencord: QuickMention", false, "quick-mention.js", [Permission::Ui, Permission::ReadMessages],
+    []
+);
+
+ui_plugin!(
+    NameColors, "name-colors", "Name Colours", Appearance,
+    "Every sender gets a steady colour from their user id, so busy groups are easier to follow.",
+    "Vencord: IrcColors", false, "name-colors.js", [Permission::Ui],
+    []
+);
+
+ui_plugin!(
+    BlurMedia, "blur-media", "Blur Media", Privacy,
+    "Blurs photos, videos and stickers in chats you choose until you hover or tap them.",
+    "Vencord: BlurNSFW", false, "blur-media.js", [Permission::Ui],
+    [SettingDef::list("chats", "Chats with blurred media", &[])]
+);

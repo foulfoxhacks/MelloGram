@@ -84,6 +84,15 @@ pub async fn archive_chat(state: S<'_>, chat_id: i64, archived: bool) -> R<()> {
     tg.set_archived(chat_id, archived).await.map_err(err)
 }
 
+/// How the composer text will look once sent: the same markdown parser the
+/// send path uses, so the preview never disagrees with the result.
+#[tauri::command]
+pub fn preview_format(text: String) -> Translation {
+    let text: String = text.chars().take(4096).collect();
+    let (text, entities) = mellogram_core::format::parse(&text);
+    Translation { text, entities }
+}
+
 #[tauri::command]
 pub async fn pin_chat(state: S<'_>, chat_id: i64, pinned: bool) -> R<()> {
     let tg = state.telegram().await?;

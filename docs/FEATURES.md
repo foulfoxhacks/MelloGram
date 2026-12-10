@@ -52,9 +52,9 @@ why a few Vencord ideas are marked ❌ below.
 | ThemeAttributes | Every element has stable `mg-*` classes + `data-*` attributes | ✅ (built in) |
 | BetterFolders | Chat folders sidebar with custom icons | ✅ — Telegram folders as tabs (phone) and a folder rail with unread counts (desktop) |
 | BetterSettings | Searchable settings, keyboard shortcut Ctrl+, | ✅ (built in) |
-| AlwaysAnimate | Always play animated avatars / stickers | 🛠 (3, needs media) |
+| AlwaysAnimate | Always play animated avatars / stickers | ✅ — Media settings: autoplay GIFs and video stickers |
 | AlwaysExpandRoles | Always expand admin titles in member lists | 🛠 (3) |
-| IrcColors | Per-user colours hashed from user id | 🛠 (2) |
+| IrcColors | Per-user colours hashed from user id | ✅ Name Colours |
 | RoleColorEverywhere | Admin-title colours in mentions/lists | 🛠 (3) |
 | LoadingQuotes | Custom loading-screen quotes | 🛠 (2) |
 | TypingTweaks | Show who is typing with avatars | 🛠 (3, needs typing updates) |
@@ -78,7 +78,7 @@ why a few Vencord ideas are marked ❌ below.
 | SilentMessageToggle | **Silent Send** (`silent-send`) — bell toggle, `/silent`, always-silent | ✅ |
 | SilentTyping | **Silent Typing** (`silent-typing`) with per-chat allow list | ✅ |
 | Unindent | **Unindent** (`unindent`) | ✅ |
-| PreviewMessage | Rendered preview of formatting before sending | 🛠 (3) |
+| PreviewMessage | Rendered preview of formatting before sending | ✅ Format Preview |
 | QuickReply | Ctrl+↑/↓ to pick a message to reply to/edit | ✅ — ↑ edits your last message, Ctrl+↑/↓ picks a reply, double-click replies |
 | ReplyTimestamp | Timestamp in reply previews | ✅ — reply previews show the quoted message's time |
 | MessageLinkEmbeds | Preview `t.me/c/…/123` links inline | 🛠 (3) |
@@ -87,7 +87,7 @@ why a few Vencord ideas are marked ❌ below.
 | MessageClickActions | Configurable double-click / modifier-click actions | 🛠 (2) |
 | MoreQuickReactions | Configurable quick-reaction bar | 🛠 (3) |
 | NoBlockedMessages | Hide messages from blocked users in groups | ✅ Hide Blocked |
-| QuickMention | Mention button on messages | 🛠 (2) |
+| QuickMention | Mention button on messages | ✅ Quick Mention |
 | RevealAllSpoilers | Ctrl+click reveals all spoilers | ✅ — Ctrl+click reveals every spoiler |
 | GifPaste, ImageLink, HideMedia | Media-dependent | 🛠 (3) |
 | AddAttachments (while editing) | Telegram allows replacing media on edit | 🛠 (3) |
@@ -168,7 +168,7 @@ no call support; it is planned as its own phase.
 | NoTrack | — | ➖ MelloGram has no telemetry at all |
 | OnePingPerDM | Notify once per chat until you read it | ✅ — Notifications → One notification per chat |
 | NoSystemBadge, NoPendingCount | Taskbar badge controls | ✅ — Notifications → Unread count on the app icon (macOS dock, Linux launchers; Windows has no numeric badge) |
-| BlurNSFW | Blur media in chosen chats until hovered | 🛠 (3) |
+| BlurNSFW | Blur media in chosen chats until hovered | ✅ Blur Media |
 | CustomIdle | Control when you appear offline (Telegram "last seen" privacy is server-side) | ➖ |
 | AlwaysTrust, OpenInApp | Link-open confirmation and app handlers | ✅ — asks before opening a text link that hides its address (app handlers: ➖ the OS decides) |
 
