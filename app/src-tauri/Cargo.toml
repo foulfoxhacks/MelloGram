@@ -37,7 +37,7 @@ getrandom = "0.2"
 base64 = "0.22"
 ametherian-truee2e = { path = "../../crates/ametherian-truee2e" }
 zeroize = "1"
-argon2 = "0.5"
+argon2 = "0.6"
 hmac = "0.12"
 sha1 = "0.10"
 zxcvbn = "3"
