@@ -1,7 +1,6 @@
 //! `invoke` handlers. Every command returns `Result<_, String>` so errors show
 //! up in the UI as readable toasts.
 
-use std::io::Read as _;
 use std::sync::Arc;
 
 use mellogram_core::{CommandDef, OutgoingFile, OutgoingMessage, PluginInfo, Theme};
@@ -53,16 +52,14 @@ pub fn parse_build_tag(tag: &str) -> Option<u64> {
 pub async fn check_for_update(state: S<'_>) -> R<Value> {
     const HOST: &str = "api.github.com";
     let body = tauri::async_runtime::spawn_blocking(|| -> R<String> {
-        let agent = ureq::AgentBuilder::new().try_proxy_from_env(true).timeout(std::time::Duration::from_secs(15)).build();
+        let agent = crate::net::agent(Some(std::time::Duration::from_secs(15)));
         let resp = agent
             .get("https://api.github.com/repos/foulfoxhacks/MelloGram/releases/latest")
-            .set("User-Agent", "MelloGram-update-check")
-            .set("Accept", "application/vnd.github+json")
+            .header("User-Agent", "MelloGram-update-check")
+            .header("Accept", "application/vnd.github+json")
             .call()
             .map_err(err)?;
-        let mut text = String::new();
-        resp.into_reader().take(512 * 1024).read_to_string(&mut text).map_err(err)?;
-        Ok(text)
+        crate::net::read_text(resp, 512 * 1024).map_err(err)
     })
     .await
     .map_err(err)??;
@@ -695,11 +692,10 @@ pub async fn install_theme_url(state: S<'_>, url: String) -> R<Theme> {
     }
     let fetch_url = url.clone();
     let css = tauri::async_runtime::spawn_blocking(move || -> R<String> {
-        let agent = ureq::AgentBuilder::new().try_proxy_from_env(true).build();
+        let agent = crate::net::agent(Some(std::time::Duration::from_secs(30)));
         let resp = agent.get(&fetch_url).call().map_err(err)?;
         // Byte count recorded below once the size is known.
-        let mut body = String::new();
-        resp.into_reader().take(2 * 1024 * 1024 + 1).read_to_string(&mut body).map_err(err)?;
+        let body = crate::net::read_text(resp, 2 * 1024 * 1024 + 1).map_err(err)?;
         if body.len() > 2 * 1024 * 1024 {
             return Err("theme is larger than 2 MB".into());
         }

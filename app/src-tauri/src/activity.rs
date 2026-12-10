@@ -82,15 +82,15 @@ pub async fn wakatime_heartbeat(state: S<'_>) -> R<()> {
     let payload = body.to_string();
     let len = payload.len() as u64;
     let status = tauri::async_runtime::spawn_blocking(move || -> R<u16> {
-        let agent = ureq::AgentBuilder::new().try_proxy_from_env(true).timeout(std::time::Duration::from_secs(15)).build();
+        let agent = crate::net::agent(Some(std::time::Duration::from_secs(15)));
         let resp = agent
             .post(&format!("https://{WAKATIME_HOST}/api/v1/users/current/heartbeats"))
-            .set("Authorization", &auth)
-            .set("Content-Type", "application/json")
-            .send_string(&payload);
+            .header("Authorization", &auth)
+            .header("Content-Type", "application/json")
+            .send(&payload);
         match resp {
-            Ok(r) => Ok(r.status()),
-            Err(ureq::Error::Status(code, _)) => Ok(code),
+            Ok(r) => Ok(r.status().as_u16()),
+            Err(ureq::Error::StatusCode(code)) => Ok(code),
             Err(e) => Err(e.to_string()),
         }
     })
@@ -121,11 +121,9 @@ pub async fn melloid_badges(state: S<'_>, ids: Vec<i64>) -> R<serde_json::Value>
     let query = ids.iter().map(i64::to_string).collect::<Vec<_>>().join(",");
     let qlen = query.len() as u64;
     let body = tauri::async_runtime::spawn_blocking(move || -> R<String> {
-        let agent = ureq::AgentBuilder::new().try_proxy_from_env(true).timeout(std::time::Duration::from_secs(15)).build();
+        let agent = crate::net::agent(Some(std::time::Duration::from_secs(15)));
         let resp = agent.get(&format!("https://{MELLOID_HOST}/api/v1/badges")).query("ids", &query).call().map_err(|e| e.to_string())?;
-        let mut text = String::new();
-        std::io::Read::read_to_string(&mut std::io::Read::take(resp.into_reader(), 256 * 1024), &mut text).map_err(|e| e.to_string())?;
-        Ok(text)
+        crate::net::read_text(resp, 256 * 1024).map_err(|e| e.to_string())
     })
     .await
     .map_err(|e| e.to_string())??;
@@ -159,17 +157,17 @@ const SERVICES: [(&str, &str, &str); 4] = [
 #[tauri::command]
 pub async fn service_health(state: S<'_>) -> R<Vec<ServiceCheck>> {
     let checks = tauri::async_runtime::spawn_blocking(|| {
-        let agent = ureq::AgentBuilder::new().try_proxy_from_env(true).timeout(std::time::Duration::from_secs(10)).build();
+        let agent = crate::net::agent(Some(std::time::Duration::from_secs(10)));
         SERVICES
             .iter()
             .map(|&(name, host, path)| {
                 let start = std::time::Instant::now();
-                let res = agent.get(&format!("https://{host}{path}")).set("User-Agent", concat!("MelloGram/", env!("CARGO_PKG_VERSION"))).call();
+                let res = agent.get(&format!("https://{host}{path}")).header("User-Agent", concat!("MelloGram/", env!("CARGO_PKG_VERSION"))).call();
                 let ms = start.elapsed().as_secs_f64() * 1000.0;
                 let (status, error) = match res {
-                    Ok(r) => (Some(r.status()), None),
-                    Err(ureq::Error::Status(code, _)) => (Some(code), None),
-                    Err(e) => (None, Some(e.kind().to_string())),
+                    Ok(r) => (Some(r.status().as_u16()), None),
+                    Err(ureq::Error::StatusCode(code)) => (Some(code), None),
+                    Err(e) => (None, Some(e.to_string())),
                 };
                 ServiceCheck { name, host, ok: status.is_some_and(|c| c < 500), status, ms, error }
             })
@@ -194,11 +192,9 @@ pub async fn zone_for_chat(state: S<'_>, username: String) -> R<serde_json::Valu
     let path = format!("https://{MELLOID_HOST}/api/v1/communities/by-chat/{username}");
     let qlen = path.len() as u64;
     let body = tauri::async_runtime::spawn_blocking(move || -> R<String> {
-        let agent = ureq::AgentBuilder::new().try_proxy_from_env(true).timeout(std::time::Duration::from_secs(15)).build();
+        let agent = crate::net::agent(Some(std::time::Duration::from_secs(15)));
         let resp = agent.get(&path).call().map_err(|e| e.to_string())?;
-        let mut text = String::new();
-        std::io::Read::read_to_string(&mut std::io::Read::take(resp.into_reader(), 64 * 1024), &mut text).map_err(|e| e.to_string())?;
-        Ok(text)
+        crate::net::read_text(resp, 64 * 1024).map_err(|e| e.to_string())
     })
     .await
     .map_err(|e| e.to_string())??;
