@@ -25,7 +25,11 @@
       case "code": return h("code", {}, child);
       case "pre": return h("pre", { class: "mg-pre", "data-lang": extra || "" }, highlightCode(child, extra));
       case "blockquote": return h("blockquote", { class: "mg-quote" }, child);
-      case "spoiler": return h("span", { class: "mg-spoiler", title: "Spoiler — click to reveal", onclick: (e) => { e.stopPropagation(); e.currentTarget.classList.add("mg-revealed"); } }, child);
+      case "spoiler": return h("span", { class: "mg-spoiler", title: "Spoiler — click to reveal (Ctrl+click reveals all)", onclick: (e) => {
+        e.stopPropagation();
+        if (e.ctrlKey || e.metaKey) for (const s of document.querySelectorAll("#messages .mg-spoiler")) s.classList.add("mg-revealed");
+        e.currentTarget.classList.add("mg-revealed");
+      } }, child);
       case "text-url": return SAFE_LINK.test(extra || "") ? h("a", { href: extra, target: "_blank", rel: "noopener noreferrer", title: extra }, child) : child;
       case "url": {
         const href = /^https?:\/\//i.test(segText) ? segText : `https://${segText}`;

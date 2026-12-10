@@ -382,6 +382,8 @@
       nrow("show_previews", "Show sender and message text", "Turn off to show only “New message” — useful on shared screens."),
       nrow("dnd", "Do Not Disturb", "No message notifications at all. Also in the tray menu."),
       nrow("notify_own", "Notify for my messages from other devices", ""),
+      nrow("one_per_chat", "One notification per chat", "After the first notification from a chat, stay quiet about it until you come back to MelloGram."),
+      nrow("badge", "Unread count on the app icon", "On the macOS dock and Linux launchers that support it."),
       nrow("quiet_hours", "Quiet hours", "Silence notifications every day between these hours."),
       h("div", { class: "mg-toolbar" },
         h("label", { text: "From" }), h("input", { type: "number", min: 0, max: 23, value: n.quiet_start, style: "width:80px", onchange: (e) => { n.quiet_start = Math.min(23, Math.max(0, Number(e.target.value) || 0)); save(); } }),

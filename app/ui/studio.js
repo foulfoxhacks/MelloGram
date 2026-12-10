@@ -422,6 +422,20 @@
   const fmtBytes = (b) => (b == null ? "n/a" : b > 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${(b / 1024).toFixed(1)} KB`);
   const fmtUptime = (s) => `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m ${s % 60}s`;
 
+  function startupTable() {
+    const marks = window.MelloGram.startupMarks || [];
+    const nav = performance.getEntriesByType?.("navigation")?.[0];
+    const rows = [
+      nav ? ["Page parsed", nav.domInteractive] : null,
+      nav ? ["Scripts loaded", nav.domContentLoadedEventEnd] : null,
+      ...marks.map((m) => [m.name, m.at]),
+    ].filter(Boolean);
+    if (!rows.length) return h("p", { class: "mg-hint", text: "No startup timings recorded." });
+    return h("table", { class: "mg-table" }, h("tbody", {}, ...rows.map(([name, at], i) => h("tr", {},
+      h("td", { text: name }), h("td", { text: `${at.toFixed(0)} ms` }),
+      h("td", { class: "mg-hint", text: i ? `+${(at - rows[i - 1][1]).toFixed(0)} ms` : "" })))));
+  }
+
   async function diagnosticsPage() {
     const d = await Bridge.invoke("get_diagnostics");
     const stat = (label, value, tone) => h("div", { class: `mg-stat ${tone || ""}` }, h("div", { class: "mg-stat-value", text: value }), h("div", { class: "mg-hint", text: label }));
@@ -464,6 +478,7 @@
         stat("Memory", fmtBytes(d.memory_bytes)),
         stat("Platform", d.platform)),
       d.safe_mode ? h("div", { class: "mg-warning", text: "Running in safe mode." }) : null,
+      section("Startup", "How long this window took to become usable", false, startupTable()),
       section("Plugin performance", "Hook timings this session", false,
         h("table", { class: "mg-table" },
           h("thead", {}, h("tr", {}, ...["Plugin", "Calls", "Avg", "Max", "Start", "Errors"].map((t) => h("th", { text: t })))),

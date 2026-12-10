@@ -948,3 +948,21 @@ span.mg-spark-0 { color: #388bfd; } span.mg-spark-1 { color: #2ea043; } span.mg-
 .mg-message.mg-swipe-ready { box-shadow: 0 0 0 2px var(--mg-accent); }
 .mg-draft { color: var(--mg-danger); }
 @media (prefers-reduced-motion: reduce) { .mg-message.mg-swipe-back, .mg-main.mg-swipe-back, .mg-jump-latest { transition: none; animation: none; } }
+.mg-reply-time { color: var(--mg-muted); font-size: .85em; margin-right: 6px; }
+.mg-video { position: relative; }
+.mg-pip { position: absolute; top: 6px; right: 6px; z-index: 2; background: rgba(0, 0, 0, .55) !important; color: #fff !important; border-radius: 8px; }
+.mg-message.mg-blocked-hidden { cursor: pointer; opacity: .6; }
+.mg-message.mg-blocked-hidden > * { display: none !important; }
+.mg-message.mg-blocked-hidden::before { content: "Message from a blocked user — click to show"; font-style: italic; font-size: .9em; }
+.mg-format-preview { margin-top: 6px; padding: 8px 12px; border-radius: 12px; background: var(--mg-surface); border: 1px dashed var(--mg-border); overflow-wrap: anywhere; }
+.mg-format-preview .mg-hint { display: block; margin-bottom: 2px; }
+.mg-message.mg-name-colored .mg-sender { color: var(--mg-name-color) !important; }
+body.mg-blur-media .mg-message :is(.mg-photo, .mg-video, .mg-sticker, .mg-album):not(.mg-unblurred) { filter: blur(22px); transition: filter .2s; }
+@media (hover: hover) { body.mg-blur-media .mg-message :is(.mg-photo, .mg-video, .mg-sticker, .mg-album):hover { filter: none; } }
+.mg-message { position: relative; }
+.mg-quick-react { position: absolute; top: -14px; right: 8px; display: none; gap: 2px; padding: 2px 4px; border-radius: 14px; background: var(--mg-bg-2); border: 1px solid var(--mg-border); box-shadow: 0 2px 8px rgba(0, 0, 0, .25); z-index: 3; }
+.mg-message.mg-out .mg-quick-react { right: auto; left: 8px; }
+.mg-quick-react button { border: 0; background: none; font-size: 16px; padding: 2px 3px; cursor: pointer; border-radius: 8px; }
+.mg-quick-react button:hover { background: var(--mg-surface); transform: scale(1.15); }
+@media (hover: hover) { .mg-message:hover > .mg-quick-react { display: flex; } }
+body.mg-touch .mg-message.mg-touch-reveal > .mg-quick-react { display: flex; }

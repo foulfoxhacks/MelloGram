@@ -113,6 +113,83 @@
   main.addEventListener("touchend", endBack, { passive: true });
   main.addEventListener("touchcancel", endBack, { passive: true });
 
+  // ---- links whose text hides where they go --------------------------------------------
+  //
+  // Telegram Desktop asks before opening a text link whose label is not its
+  // address. A label that reads like a different site is a common phishing trick.
+
+  const hostOf = (s) => { try { return new URL(/^[a-z]+:/i.test(s) ? s : `https://${s}`).hostname.replace(/^www\./, "").toLowerCase(); } catch { return ""; } };
+  box.addEventListener("click", async (e) => {
+    const a = e.target.closest?.("a[href]");
+    if (!a || a.dataset.mgConfirmed || !/^https?:/i.test(a.href)) return;
+    const label = a.textContent.trim();
+    const host = hostOf(a.href);
+    if (label === a.href || label === a.getAttribute("href") || (hostOf(label) && hostOf(label) === host)) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (await UI.confirm("Open this link?", a.href, "Open")) {
+      a.dataset.mgConfirmed = "1";
+      a.click();
+      setTimeout(() => delete a.dataset.mgConfirmed, 0);
+    }
+  }, true);
+
+  // ---- go to the first message ------------------------------------------------------------
+
+  Hooks.chatActions.set("flow-first", {
+    label: "Go to first message",
+    onClick: async (c) => { await App().openChat(c); await App().goToFirst(); },
+  });
+  document.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key === "Home" && App().currentChat() && !e.target.closest?.("input, textarea")) {
+      e.preventDefault();
+      App().goToFirst();
+    }
+  });
+
+  // ---- picture in picture for videos ---------------------------------------------------------
+
+  if (document.pictureInPictureEnabled) {
+    new MutationObserver((records) => {
+      for (const r of records) for (const n of r.addedNodes) {
+        const videos = n.nodeType === 1 ? (n.matches("video") ? [n] : n.querySelectorAll("video[controls]")) : [];
+        for (const v of videos) {
+          if (!v.controls || v.parentElement.querySelector(".mg-pip")) continue;
+          v.parentElement.append(h("button", { class: "mg-icon-btn mg-pip", title: "Picture in picture", "aria-label": "Picture in picture", text: "⧉",
+            onclick: (ev) => { ev.stopPropagation(); (document.pictureInPictureElement === v ? document.exitPictureInPicture() : v.requestPictureInPicture()).catch((err) => UI.toast(String(err), "error")); } }));
+        }
+      }
+    }).observe(document.body, { childList: true, subtree: true });
+  }
+
+  // ---- desktop folder rail ------------------------------------------------------------------
+  //
+  // Telegram Desktop lists chat folders down the left edge with unread counts.
+  // The rail mirrors the filter chips in the chat list; clicking one clicks the chip.
+
+  const rail = h("nav", { class: "mg-folder-rail", "aria-label": "Chat folders", hidden: true });
+  document.querySelector(".mg-brand")?.after(rail);
+  let folders = [];
+  const iconOf = (f) => f.emoticon || (f.title || "?").trim().slice(0, 1).toUpperCase();
+  function drawRail() {
+    rail.hidden = !folders.length;
+    if (!folders.length) return rail.replaceChildren();
+    const chats = App().chats();
+    const Folders = window.MelloGram.Folders;
+    const unread = (test) => chats.filter((c) => c.unread > 0 && !c.archived && test(c)).length;
+    const active = document.querySelector("#chat-filters [data-filter].mg-active")?.dataset.filter || "all";
+    const item = (key, icon, label, count) => h("button", {
+      class: `mg-folder-item${active === key ? " mg-active" : ""}`, title: label, "aria-label": label,
+      onclick: () => { document.querySelector(`#chat-filters [data-filter="${CSS.escape(key)}"]`)?.click(); drawRail(); },
+    }, h("span", { class: "mg-folder-icon", text: icon }), h("span", { class: "mg-folder-name", text: label }),
+      count ? h("span", { class: "mg-folder-count", text: count > 99 ? "99+" : String(count) }) : null);
+    rail.replaceChildren(
+      item("all", "💬", "All chats", unread(() => true)),
+      ...folders.map((f) => item(`folder:${f.id}`, iconOf(f), f.title, Folders ? unread((c) => Folders.match(f, c)) : 0)));
+  }
+  document.addEventListener("mg:folders", (e) => { folders = e.detail || []; drawRail(); });
+  Hooks.chatsRendered.add(() => { if (folders.length) drawRail(); });
+
   // ---- pinned chats -------------------------------------------------------------------------
 
   Hooks.chatActions.set("flow-pin", {

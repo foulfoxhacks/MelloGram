@@ -9,6 +9,15 @@
 - Pin chats to the top of the list (long-press or right-click a chat).
 - Messages are grouped under "Today", "Yesterday" and weekday headings.
 - Desktop: the chat info panel now runs the full height of the window next to the left rail.
+- Desktop: a folder rail down the left edge lists your Telegram folders with unread counts.
+- Keyboard, like Telegram Desktop: ↑ edits your last message, Ctrl+↑/↓ picks a message to reply to, Esc cancels the reply, Ctrl+Home goes to the first message.
+- Reply previews show when the quoted message was sent; Ctrl+click reveals every spoiler.
+- MelloGram asks before opening a text link whose label hides where it goes.
+- Videos can pop out into picture in picture.
+- Notifications: optionally one per chat until you come back, and an unread count on the dock / launcher icon.
+- Diagnostics shows how long startup took.
+- New plugins: Web Search, Insert Time, Hide Blocked, Colour-safe Status, Format Preview, Quick Mention, Name Colours, Blur Media and Quick Reactions.
+- serde_json updated for three new advisories.
 
 ## Fewer Telegram errors — 2026-12-04
 
