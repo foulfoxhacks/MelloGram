@@ -15,13 +15,13 @@
     "check": "node --check src/worker.js && node --check src/capabilities.js && node --check public/app.js && node --check public/signin.js && node --check public/chats.js && npm test && npm run build"
   },
   "devDependencies": {
-    "esbuild": "^0.25.0",
-    "wrangler": "^4.0.0"
+    "esbuild": "^0.28.2",
+    "wrangler": "^4.171.1"
   },
   "dependencies": {
-    "@fuman/net": "0.0.23",
-    "@mtcute/wasm": "0.32.8",
-    "@mtcute/web": "0.32.8",
+    "@fuman/net": "0.0.24",
+    "@mtcute/wasm": "0.32.9",
+    "@mtcute/web": "0.32.9",
     "qrcode-generator": "2.0.4"
   }
 }
