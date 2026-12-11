@@ -13,6 +13,7 @@ mod e2e;
 mod media;
 mod media_vault;
 mod unlock;
+mod net;
 mod network;
 mod parity;
 mod extras;

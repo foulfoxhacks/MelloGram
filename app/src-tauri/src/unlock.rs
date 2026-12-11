@@ -14,7 +14,7 @@
 
 use std::sync::{Arc, Mutex};
 
-use hmac::{Hmac, Mac};
+use hmac::{Hmac, KeyInit, Mac};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
@@ -68,7 +68,7 @@ pub(crate) fn unbase32(text: &str) -> Option<Vec<u8>> {
 /// HOTP (RFC 4226) with HMAC-SHA1 and 6 digits: what every authenticator app
 /// uses for the default `otpauth://totp` profile.
 pub(crate) fn hotp(secret: &[u8], counter: u64) -> u32 {
-    let mut mac = <Hmac<sha1::Sha1> as Mac>::new_from_slice(secret).expect("HMAC takes any key length");
+    let mut mac = <Hmac<sha1::Sha1> as KeyInit>::new_from_slice(secret).expect("HMAC takes any key length");
     mac.update(&counter.to_be_bytes());
     let digest = mac.finalize().into_bytes();
     let offset = (digest[19] & 0x0f) as usize;
@@ -103,7 +103,7 @@ fn now() -> u64 {
 
 fn random<const N: usize>() -> R<[u8; N]> {
     let mut b = [0u8; N];
-    getrandom::getrandom(&mut b).map_err(|e| e.to_string())?;
+    getrandom::fill(&mut b).map_err(|e| e.to_string())?;
     Ok(b)
 }
 

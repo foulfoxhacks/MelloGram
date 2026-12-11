@@ -151,7 +151,7 @@ pub fn import_wallpaper_image(state: S<'_>, data: String) -> R<WallpaperImage> {
         return Err(format!("you already have {MAX_IMAGES} wallpaper images; delete some first"));
     }
     let mut rnd = [0u8; 6];
-    getrandom::getrandom(&mut rnd).map_err(|e| e.to_string())?;
+    getrandom::fill(&mut rnd).map_err(|e| e.to_string())?;
     let file = format!("wp-{}.{ext}", rnd.iter().map(|b| format!("{b:02x}")).collect::<String>());
     let path = dir.join(&file);
     std::fs::write(&path, &bytes).map_err(|e| e.to_string())?;
