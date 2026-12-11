@@ -2991,7 +2991,7 @@ dependencies = [
  "argon2",
  "base64 0.22.1",
  "flate2",
- "getrandom 0.2.17",
+ "getrandom 0.4.3",
  "hmac 0.12.1",
  "jiff 0.2.46",
  "mellogram-core",
@@ -3065,7 +3065,7 @@ dependencies = [
 name = "mellogram-telegram"
 version = "0.1.0"
 dependencies = [
- "getrandom 0.2.17",
+ "getrandom 0.4.3",
  "grammers-client",
  "grammers-crypto",
  "grammers-mtproto",
