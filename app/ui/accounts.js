@@ -75,5 +75,23 @@
     return [h("h2", { text: "Accounts" }), box, h("div", { class: "mg-toolbar" }, addBtn), note];
   }
 
+  // Each account comes back to the chat it had open. Kept for this window
+  // session only (sessionStorage), so chat ids never reach the disk.
+  const { Hooks } = window.MelloGram;
+  const keyFor = () => { const me = window.MelloGram.App?.me(); return me?.id ? `mg-open-chat:${me.id}` : null; };
+  const store = (fn) => { try { return fn(window.sessionStorage); } catch { return null; } };
+  Hooks.chatOpen.add((chat) => { const k = keyFor(); if (k && chat?.id != null) store((s) => s.setItem(k, String(chat.id))); });
+  document.getElementById("chat-back")?.addEventListener("click", () => { const k = keyFor(); if (k) store((s) => s.removeItem(k)); });
+  let restored = false;
+  Hooks.chatsRendered.add((chats) => {
+    if (restored || !chats?.length) return;
+    const k = keyFor();
+    if (!k) return;
+    restored = true;
+    const id = store((s) => s.getItem(k));
+    const App = window.MelloGram.App;
+    if (id && !App.currentChat() && chats.some((c) => String(c.id) === id)) App.openChatById(id).catch(() => {});
+  });
+
   window.MelloGram.Accounts = { page, add, switchTo, list };
 })();
