@@ -7,7 +7,7 @@ publish.workspace = true
 license.workspace = true
 
 [dependencies]
-getrandom = "0.2"
+getrandom = "0.4"
 mellogram-core.workspace = true
 grammers-client = { version = "0.12", features = ["proxy"] }
 grammers-mtproto = "0.12"

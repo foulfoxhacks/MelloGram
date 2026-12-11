@@ -103,7 +103,7 @@ fn now() -> u64 {
 
 fn random<const N: usize>() -> R<[u8; N]> {
     let mut b = [0u8; N];
-    getrandom::getrandom(&mut b).map_err(|e| e.to_string())?;
+    getrandom::fill(&mut b).map_err(|e| e.to_string())?;
     Ok(b)
 }
 

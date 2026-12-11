@@ -163,7 +163,7 @@ fn constant_time_eq(a: &str, b: &str) -> bool {
 pub(crate) fn hash_pin(pin: &str) -> R<String> {
     use argon2::password_hash::PasswordHasher;
     let mut salt = [0u8; 16];
-    getrandom::getrandom(&mut salt).map_err(err)?;
+    getrandom::fill(&mut salt).map_err(err)?;
     Ok(argon2::Argon2::default().hash_password_with_salt(pin.as_bytes(), &salt).map_err(err)?.to_string())
 }
 

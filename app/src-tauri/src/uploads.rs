@@ -71,7 +71,7 @@ pub fn clean_stale(app: &tauri::AppHandle) {
 
 fn random_id() -> R<String> {
     let mut b = [0u8; 12];
-    getrandom::getrandom(&mut b).map_err(|e| e.to_string())?;
+    getrandom::fill(&mut b).map_err(|e| e.to_string())?;
     Ok(b.iter().map(|x| format!("{x:02x}")).collect())
 }
 

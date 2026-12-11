@@ -11,7 +11,7 @@ repository.workspace = true
 ametherian-truee2e = { path = "../ametherian-truee2e" }
 mellogram-core.workspace = true
 mellogram-envelopes = { path = "../mellogram-envelopes" }
-base64 = "0.22"
+base64 = "0.23"
 serde.workspace = true
 serde_json.workspace = true
 sha2 = "0.11"
