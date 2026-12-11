@@ -966,3 +966,13 @@ body.mg-blur-media .mg-message :is(.mg-photo, .mg-video, .mg-sticker, .mg-album)
 .mg-quick-react button:hover { background: var(--mg-surface); transform: scale(1.15); }
 @media (hover: hover) { .mg-message:hover > .mg-quick-react { display: flex; } }
 body.mg-touch .mg-message.mg-touch-reveal > .mg-quick-react { display: flex; }
+
+/* ---- streamer mode (plugin) ---- */
+.mg-sm-badge { position: fixed; right: 12px; bottom: 12px; z-index: 900; padding: 4px 10px; border: 0; border-radius: 999px;
+  background: #c62828; color: #fff; font-size: 12px; font-weight: 600; cursor: pointer; opacity: .85; }
+.mg-sm-badge:hover { opacity: 1; }
+body.mg-sm-previews .mg-chat-last { filter: blur(5px); user-select: none; }
+body.mg-sm-previews .mg-chat-item:hover .mg-chat-last { filter: blur(5px); }
+body.mg-sm-phones .mg-info-row[data-field="phone"] > :last-child,
+body.mg-sm-usernames .mg-info-row[data-field="username"] > :last-child,
+body.mg-sm-usernames .mg-info-row[data-field="also-known-as"] > :last-child { filter: blur(6px); user-select: none; }

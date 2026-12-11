@@ -60,7 +60,7 @@ why a few Vencord ideas are marked ❌ below.
 | TypingTweaks | Show who is typing with avatars | 🛠 (3, needs typing updates) |
 | Decor / FakeProfileThemes / USRBG | Third-party cosmetics shown to other users | ❌ requires an external service other clients can't see |
 | NoProfileThemes | — | ➖ Telegram has no profile themes to hide |
-| PlainFolderIcon | Option in the folders feature | 🛠 (2) |
+| PlainFolderIcon | Plain Folder Icons plugin for the folder rail | ✅ |
 | FixDiscordCss | — | ❌ Discord-specific |
 | ColorSighted | Colour-blind friendly status dots | ✅ Colour-safe Status |
 | oneko | Original cursor-following pet with our own art | 🛠 (later) |
@@ -84,7 +84,7 @@ why a few Vencord ideas are marked ❌ below.
 | MessageLinkEmbeds | Preview `t.me/c/…/123` links inline | 🛠 (3) |
 | BetterSearch | In-chat and global search with filters | ✅ — in-chat search and global search |
 | JumpToTop | Jump to first message | ✅ — “Go to first message” (chat menu, Ctrl+Home) |
-| MessageClickActions | Configurable double-click / modifier-click actions | 🛠 (2) |
+| MessageClickActions | Click Actions plugin: configurable double-click and Shift+click | ✅ |
 | MoreQuickReactions | Configurable quick-reaction bar | ✅ Quick Reactions |
 | NoBlockedMessages | Hide messages from blocked users in groups | ✅ Hide Blocked |
 | QuickMention | Mention button on messages | ✅ Quick Mention |
@@ -158,7 +158,8 @@ no call support; it is planned as its own phase.
 | SpotifyControls / MusicRichPresence | "Now playing" in your bio or a pinned status via MPRIS (Linux) / SMTC (Windows), opt-in | 🛠 (4) |
 | SpotifyShareCommands | `/np` command that shares the current track | 🛠 (4) |
 | CustomRPC, GameActivityToggle, IgnoreActivities | — | ❌ Telegram has no rich presence |
-| AutoDNDWhilePlaying, StreamerModeOnStream | Auto do-not-disturb / streamer mode (hide phone numbers, previews) | 🛠 (4) |
+| StreamerModeOnStream | Streamer Mode plugin: hides phone numbers, usernames and previews (Ctrl+Shift+S) | ✅ |
+| AutoDNDWhilePlaying | Auto do-not-disturb while a game or stream runs | 🛠 (4) |
 | SpotifyCrack | — | ❌ circumvents another service's terms |
 
 ### H. Privacy & notifications
@@ -193,7 +194,7 @@ no call support; it is planned as its own phase.
 | NewGuildSettings | Default mute/archive settings for newly joined groups | 🛠 (3) |
 | ReplaceGoogleSearch | Choose the search engine for "Search the web" | ✅ Web Search |
 | WebKeybinds, NoF1 | Configurable keyboard shortcuts | 🛠 (2) |
-| KeepCurrentChannel | Multi-account support keeps the open chat | 🛠 (5) |
+| KeepCurrentChannel | Each account reopens the chat it had open when you switch back | ✅ |
 | PauseInvitesForever, OverrideForumDefaults, NoOnboardingDelay, MutedServersActivityBadge, VesktopPatches, WebPWA, WebRichPresence | — | ❌ Discord/web specific |
 
 ## 3. Beyond Vencord (from the Control Center proposal)

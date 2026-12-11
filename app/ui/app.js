@@ -28,6 +28,8 @@
     loadedMessages: () => (state.current ? [...(state.messages.get(state.current.id)?.values() || [])].sort((a, b) => a.id - b.id) : []),
     jumpTo: (id) => jumpTo(id),
     reply: (m) => setReply(m),
+    edit: (m) => editMessage(m),
+    remove: (m, ask = true) => deleteMessage(m, ask),
     goToFirst: () => goToFirst(),
     message: (id) => (state.current ? state.messages.get(state.current.id)?.get(Number(id)) : null),
     async openChatById(id) {
@@ -944,8 +946,8 @@
     ta.focus();
   }
 
-  async function deleteMessage(m) {
-    if (!(await UI.confirm("Delete message?", "This deletes it for everyone where Telegram allows it.", "Delete"))) return;
+  async function deleteMessage(m, ask = true) {
+    if (ask && !(await UI.confirm("Delete message?", "This deletes it for everyone where Telegram allows it.", "Delete"))) return;
     try { await Bridge.invoke("delete_messages", { chatId: m.chat_id, ids: [m.id] }); }
     catch (e) { UI.toast(String(e), "error"); }
   }

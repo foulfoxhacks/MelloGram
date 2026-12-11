@@ -94,3 +94,61 @@ ui_plugin!(
     "Vencord: MoreQuickReactions", false, "quick-reactions.js", [Permission::Ui, Permission::ReadMessages],
     [SettingDef::list("emojis", "Reactions (up to 8)", &["👍", "❤️", "😂", "🔥", "🎉", "😮"])]
 );
+
+ui_plugin!(
+    ClickActions, "click-actions", "Click Actions", Chat,
+    "Choose what double-click and Shift+click do on a message: reply, edit your own, react, copy or delete.",
+    "Vencord: MessageClickActions", false, "click-actions.js", [Permission::Ui, Permission::ReadMessages],
+    [
+        SettingDef::select("double", "Double-click", "edit", &[
+            ("reply", "Reply"),
+            ("edit", "Edit my messages, reply to others"),
+            ("react", "React 👍"),
+            ("copy", "Copy text"),
+            ("none", "Nothing"),
+        ]),
+        SettingDef::select("shift", "Shift+click", "delete", &[
+            ("delete", "Delete my message"),
+            ("reply", "Reply"),
+            ("copy", "Copy text"),
+            ("none", "Nothing"),
+        ]),
+        SettingDef::boolean("no_confirm", "Delete without asking", false)
+            .describe("Shift+click deletes your message straight away instead of asking first."),
+    ]
+);
+
+ui_plugin!(
+    StreamerMode, "streamer-mode", "Streamer Mode", Privacy,
+    "Hides phone numbers, usernames and chat previews while you share your screen. Toggle with Ctrl+Shift+S.",
+    "Vencord: StreamerModeOnStream", false, "streamer-mode.js", [Permission::Ui],
+    [
+        SettingDef::boolean("previews", "Hide chat list previews", true),
+        SettingDef::boolean("phones", "Hide phone numbers", true),
+        SettingDef::boolean("usernames", "Hide @usernames in profiles", false),
+        SettingDef::boolean("on_start", "Turn on when MelloGram starts", true)
+            .describe("Otherwise it starts off and Ctrl+Shift+S turns it on."),
+    ]
+);
+
+/// One folder icon for every folder in the desktop folder rail.
+pub struct PlainFolderIcons;
+
+impl Plugin for PlainFolderIcons {
+    fn manifest(&self) -> PluginManifest {
+        PluginManifest {
+            description: "Every chat folder in the side rail gets the same plain folder icon instead of its emoji or first letter.",
+            inspired_by: Some("Vencord: PlainFolderIcon"),
+            permissions: &[Permission::Styles],
+            ..PluginManifest::new("plain-folder-icons", "Plain Folder Icons", Category::Appearance)
+        }
+    }
+
+    fn css(&self, _: &PluginContext) -> Option<String> {
+        Some(
+            ".mg-folder-item:not(:first-child) .mg-folder-icon{font-size:0}\
+             .mg-folder-item:not(:first-child) .mg-folder-icon::before{content:\"📁\";font-size:20px}"
+                .to_owned(),
+        )
+    }
+}

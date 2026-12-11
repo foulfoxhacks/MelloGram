@@ -103,7 +103,7 @@
     if (panel.hidden) showInfo(chat); else panel.hidden = true;
   });
 
-  const row = (label, value) => (value == null || value === "" ? null : h("div", { class: "mg-info-row" }, h("span", { class: "mg-muted", text: label }), h("span", { text: String(value) })));
+  const row = (label, value) => (value == null || value === "" ? null : h("div", { class: "mg-info-row", "data-field": label.toLowerCase().replace(/\W+/g, "-") }, h("span", { class: "mg-muted", text: label }), h("span", { text: String(value) })));
   // A titled group of blocks. Returns null when it would be empty, so callers
   // can list it with the rest and filter once.
   const section = (title, ...children) => {
