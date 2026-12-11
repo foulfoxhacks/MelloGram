@@ -2989,7 +2989,7 @@ version = "0.1.0"
 dependencies = [
  "ametherian-truee2e",
  "argon2",
- "base64 0.22.1",
+ "base64 0.23.1",
  "flate2",
  "getrandom 0.2.17",
  "hmac 0.12.1",
@@ -3034,7 +3034,7 @@ name = "mellogram-e2e"
 version = "0.1.0"
 dependencies = [
  "ametherian-truee2e",
- "base64 0.22.1",
+ "base64 0.23.1",
  "mellogram-core",
  "mellogram-envelopes",
  "serde",
@@ -3047,7 +3047,7 @@ dependencies = [
 name = "mellogram-envelopes"
 version = "0.1.0"
 dependencies = [
- "base64 0.22.1",
+ "base64 0.23.1",
  "serde_json",
 ]
 
