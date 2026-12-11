@@ -25,7 +25,7 @@ jobs:
     name: Dependency audit
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       # Fails on known vulnerabilities (RustSec); unmaintained-crate notices
       # from upstream Tauri/GTK dependencies are reported but do not fail.
@@ -39,7 +39,7 @@ jobs:
         run: |
           cargo install cargo-deny --locked --quiet
           cargo deny check
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
       - name: npm audit (services, high and critical)
@@ -54,7 +54,7 @@ jobs:
     name: Secret scan
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       # Scans only the commits this branch adds on top of main, so a finding
@@ -78,7 +78,7 @@ jobs:
     name: Clippy (all crates, warnings fail)
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
@@ -96,7 +96,7 @@ jobs:
     name: Rust tests
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Validate frontend JavaScript
         run: |
           set -e
@@ -144,7 +144,7 @@ jobs:
       MELLOGRAM_TELEGRAM_API_ID: ${{ secrets.MELLOGRAM_TELEGRAM_API_ID }}
       MELLOGRAM_TELEGRAM_API_HASH: ${{ secrets.MELLOGRAM_TELEGRAM_API_HASH }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Linux system dependencies
         if: runner.os == 'Linux'
         run: |
@@ -252,7 +252,7 @@ jobs:
           cat "SHA256SUMS-${{ matrix.platform }}"
 
       - name: Upload ${{ matrix.platform }} packages
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: mellogram-${{ matrix.platform }}
           path: dist/*
@@ -269,14 +269,14 @@ jobs:
       MELLOGRAM_TELEGRAM_API_ID: ${{ secrets.MELLOGRAM_TELEGRAM_API_ID }}
       MELLOGRAM_TELEGRAM_API_HASH: ${{ secrets.MELLOGRAM_TELEGRAM_API_HASH }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "17"
       # Avoid the retired SDK "tools" package; modern runners already provide cmdline-tools.
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
         with:
           packages: platform-tools
       - name: Install Android SDK and NDK
@@ -410,7 +410,7 @@ jobs:
           fi
           echo "Validated Android APK artifacts:"
           ls -lh dist/
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: mellogram-android
           path: dist/*
@@ -422,7 +422,7 @@ jobs:
     needs: desktop
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: mellogram-linux
           path: pkg
@@ -480,14 +480,14 @@ jobs:
             echo "ok=false" >> "$GITHUB_OUTPUT"
             echo "::warning::MELLOGRAM_TELEGRAM_API_HASH is not set; skipping the build release."
           fi
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: steps.guard.outputs.ok == 'true'
         with:
           sparse-checkout: app/src-tauri/tauri.conf.json
           sparse-checkout-cone-mode: false
       - name: Download all platform artifacts
         if: steps.guard.outputs.ok == 'true'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           path: release-assets
           merge-multiple: true
@@ -514,7 +514,7 @@ jobs:
           fi
       - name: Publish GitHub Release
         if: steps.guard.outputs.ok == 'true'
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ steps.meta.outputs.tag }}
           name: ${{ steps.meta.outputs.name }}
@@ -537,8 +537,8 @@ jobs:
     name: MelloID public service tests
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
       - name: Validate Worker and website JavaScript
@@ -561,8 +561,8 @@ jobs:
     name: Web client service tests
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
       - name: Install locked web client dependencies
@@ -576,8 +576,8 @@ jobs:
     name: Website build and Worker tests
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
       - name: Build the site
@@ -597,7 +597,7 @@ jobs:
     name: WASM overlay build
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
