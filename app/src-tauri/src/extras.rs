@@ -161,17 +161,16 @@ fn constant_time_eq(a: &str, b: &str) -> bool {
 /// Argon2id (19 MiB, 2 passes: the OWASP baseline) as a PHC string, which
 /// carries its own salt and parameters.
 pub(crate) fn hash_pin(pin: &str) -> R<String> {
-    use argon2::password_hash::{PasswordHasher, SaltString};
+    use argon2::password_hash::PasswordHasher;
     let mut salt = [0u8; 16];
     getrandom::getrandom(&mut salt).map_err(err)?;
-    let salt = SaltString::encode_b64(&salt).map_err(err)?;
-    Ok(argon2::Argon2::default().hash_password(pin.as_bytes(), &salt).map_err(err)?.to_string())
+    Ok(argon2::Argon2::default().hash_password_with_salt(pin.as_bytes(), &salt).map_err(err)?.to_string())
 }
 
 pub(crate) fn verify_pin(pin: &str, hash: &str, salt: Option<&str>) -> bool {
-    use argon2::password_hash::{PasswordHash, PasswordVerifier};
+    use argon2::password_hash::PasswordVerifier;
     if hash.starts_with("$argon2") {
-        return PasswordHash::new(hash).is_ok_and(|parsed| argon2::Argon2::default().verify_password(pin.as_bytes(), &parsed).is_ok());
+        return PasswordVerifier::<str>::verify_password(&argon2::Argon2::default(), pin.as_bytes(), hash).is_ok();
     }
     salt.is_some_and(|salt| constant_time_eq(&legacy_hash_pin(pin, salt), hash))
 }
@@ -773,6 +772,15 @@ mod pin_tests {
         assert!(hash.starts_with("$argon2id$"));
         assert!(verify_pin("correct horse", &hash, None));
         assert!(!verify_pin("correct hors", &hash, None));
+    }
+
+    /// A PIN hash written by argon2 0.5 (before the 0.6 upgrade) must keep
+    /// unlocking the app.
+    #[test]
+    fn argon2_05_hashes_still_verify() {
+        let old = "$argon2id$v=19$m=19456,t=2,p=1$BwcHBwcHBwcHBwcHBwcHBw$ZmVGhvR1OaHB8Wx5BcR3xZaiHwkCmGWqR1Vb6km9gRk";
+        assert!(verify_pin("2468", old, None));
+        assert!(!verify_pin("2469", old, None));
     }
 
     #[test]

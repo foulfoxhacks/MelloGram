@@ -25,15 +25,15 @@ jobs:
       # Public address of the site; override with the repository variable SITE_URL.
       SITE_URL: ${{ vars.SITE_URL || 'https://mellogram.foulfoxhacks.dev' }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - name: Build
         run: node site/build.mjs
       - name: SEO / AEO / GEO checks
         run: node site/check.mjs
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: site/dist
 
@@ -50,4 +50,4 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
