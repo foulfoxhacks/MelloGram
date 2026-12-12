@@ -879,6 +879,12 @@ impl Telegram {
         Ok(out)
     }
 
+    /// The chat id behind a public @username, or None when nobody has it.
+    /// Resolving also caches the peer, so its messages can be read by id.
+    pub async fn resolve_chat(&self, username: &str) -> Result<Option<i64>> {
+        Ok(self.client.resolve_username(username).await?.map(|p| p.id().bot_api_dialog_id_unchecked()))
+    }
+
     /// One message by id (for example the pinned message), if it still exists.
     pub async fn message(&self, chat_id: i64, message_id: i32) -> Result<Option<IncomingMessage>> {
         let peer = self.peer_ref(chat_id).await?;

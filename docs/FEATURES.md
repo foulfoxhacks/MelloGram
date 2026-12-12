@@ -81,7 +81,7 @@ why a few Vencord ideas are marked ❌ below.
 | PreviewMessage | Rendered preview of formatting before sending | ✅ Format Preview |
 | QuickReply | Ctrl+↑/↓ to pick a message to reply to/edit | ✅ — ↑ edits your last message, Ctrl+↑/↓ picks a reply, double-click replies |
 | ReplyTimestamp | Timestamp in reply previews | ✅ — reply previews show the quoted message's time |
-| MessageLinkEmbeds | Preview `t.me/c/…/123` links inline | 🛠 (3) |
+| MessageLinkEmbeds | Message Link Previews plugin: `t.me/…/123` links show the message; click to jump | ✅ |
 | BetterSearch | In-chat and global search with filters | ✅ — in-chat search and global search |
 | JumpToTop | Jump to first message | ✅ — “Go to first message” (chat menu, Ctrl+Home) |
 | MessageClickActions | Click Actions plugin: configurable double-click and Shift+click | ✅ |

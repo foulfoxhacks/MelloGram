@@ -251,6 +251,7 @@ pub fn run() {
             features::topic_history,
             features::send_to_topic,
             features::get_message,
+            features::message_link,
             admin::chat_admin,
             admin::manage_members,
             admin::kick_member,

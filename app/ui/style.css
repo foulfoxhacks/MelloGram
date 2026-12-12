@@ -976,3 +976,12 @@ body.mg-sm-previews .mg-chat-item:hover .mg-chat-last { filter: blur(5px); }
 body.mg-sm-phones .mg-info-row[data-field="phone"] > :last-child,
 body.mg-sm-usernames .mg-info-row[data-field="username"] > :last-child,
 body.mg-sm-usernames .mg-info-row[data-field="also-known-as"] > :last-child { filter: blur(6px); user-select: none; }
+
+/* ---- message link previews (plugin) ---- */
+.mg-link-embed { margin-top: 6px; padding: 6px 10px; border-left: 3px solid currentColor; border-radius: 6px;
+  background: color-mix(in srgb, currentColor 7%, transparent); cursor: pointer; max-width: 420px; }
+.mg-link-embed.mg-loading { cursor: default; opacity: .6; font-size: 12px; }
+.mg-link-embed:hover, .mg-link-embed:focus-visible { background: color-mix(in srgb, currentColor 12%, transparent); outline: none; }
+.mg-link-embed-head { font-weight: 600; font-size: 13px; }
+.mg-link-embed-text { font-size: 13px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.mg-link-embed-time { font-size: 11px; opacity: .6; margin-top: 2px; }

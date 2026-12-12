@@ -2,6 +2,7 @@
 
 - Click Actions plugin: choose what double-click does on a message (edit your own and reply to others by default, or reply, react, copy) and what Shift+click does (delete your own message, with or without asking).
 - Streamer Mode plugin: blurs phone numbers, chat list previews and, optionally, @usernames while you share your screen. Ctrl+Shift+S toggles it and a badge shows when it is on.
+- Message Link Previews plugin (on by default): a Telegram message link (t.me/name/123 or t.me/c/…/123) shows the message it points at, and clicking the preview opens that chat at the message.
 - Plain Folder Icons plugin: one folder icon for every folder in the side rail.
 - Switching accounts brings each account back to the chat it had open (remembered for this window session only).
 - Updated ureq, hmac, sha1, sha2, argon2, jiff, getrandom and base64. App lock PINs set before the argon2 update keep working.
