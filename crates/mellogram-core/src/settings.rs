@@ -94,11 +94,14 @@ pub struct MediaSettings {
     pub load_map_tiles: bool,
     /// Blur media marked as spoiler until clicked.
     pub respect_spoilers: bool,
+    /// Load every photo at full size as it scrolls into view, whatever the
+    /// auto-download limit says.
+    pub full_photos: bool,
 }
 
 impl Default for MediaSettings {
     fn default() -> Self {
-        Self { auto_download_mb: 8, max_download_mb: 2000, autoplay_gifs: true, autoplay_video_stickers: true, load_map_tiles: false, respect_spoilers: true }
+        Self { auto_download_mb: 8, max_download_mb: 2000, autoplay_gifs: true, autoplay_video_stickers: true, load_map_tiles: false, respect_spoilers: true, full_photos: false }
     }
 }
 

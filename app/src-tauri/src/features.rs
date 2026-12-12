@@ -192,6 +192,40 @@ pub async fn send_to_topic(state: S<'_>, chat_id: i64, topic_id: i32, text: Stri
     state.telegram().await?.send_to_topic(chat_id, topic_id, &text).await.map_err(err)
 }
 
+/// The message a `t.me` link points at, for an inline preview. `username`
+/// is a public chat; `channel` is the number in a private `t.me/c/<n>/…`
+/// link, which only works for chats you are in. Anything Telegram will not
+/// show (private chat, deleted message) comes back as None.
+#[tauri::command]
+pub async fn message_link(state: S<'_>, username: Option<String>, channel: Option<i64>, message_id: i32) -> R<Option<serde_json::Value>> {
+    if message_id <= 0 {
+        return Ok(None);
+    }
+    let tg = state.telegram().await?;
+    let chat_id = match (username, channel) {
+        (Some(name), _) => {
+            let name = name.trim_start_matches('@').to_ascii_lowercase();
+            let valid = (4..=32).contains(&name.len()) && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');
+            if !valid {
+                return Ok(None);
+            }
+            match tg.resolve_chat(&name).await {
+                Ok(Some(id)) => id,
+                _ => return Ok(None),
+            }
+        }
+        (None, Some(n)) if (1..1_000_000_000_000).contains(&n) => -1_000_000_000_000 - n,
+        _ => return Ok(None),
+    };
+    let Ok(Some(mut m)) = tg.message(chat_id, message_id).await else {
+        return Ok(None);
+    };
+    if mellogram_e2e::is_overlay_text(&m.text) {
+        m.text = "🔒 Encrypted message".into();
+    }
+    Ok(Some(serde_json::json!({ "chat_id": chat_id, "message": m })))
+}
+
 #[tauri::command]
 pub async fn get_message(state: S<'_>, chat_id: i64, message_id: i32) -> R<Option<IncomingMessage>> {
     let msg = state.telegram().await?.message(chat_id, message_id).await.map_err(err)?;

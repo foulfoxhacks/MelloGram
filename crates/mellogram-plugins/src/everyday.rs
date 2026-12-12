@@ -152,3 +152,10 @@ impl Plugin for PlainFolderIcons {
         )
     }
 }
+
+ui_plugin!(
+    MessageLinkPreviews, "message-link-previews", "Message Link Previews", Chat,
+    "Telegram message links (t.me/…/123) show a preview of the message they point at; click it to jump there.",
+    "Vencord: MessageLinkEmbeds", true, "message-link-previews.js", [Permission::Ui, Permission::ReadMessages],
+    []
+);

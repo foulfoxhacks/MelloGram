@@ -488,6 +488,7 @@
         h("input", { type: "number", min: 1, max: 4000, value: m.max_download_mb, onchange: (e) => { m.max_download_mb = Math.max(1, Math.min(4000, Number(e.target.value) || 1)); save(); } })),
       toggle("autoplay_gifs", "Autoplay GIFs", "Silent and looping, like Telegram."),
       toggle("autoplay_video_stickers", "Autoplay video stickers", ""),
+      toggle("full_photos", "Always load full-quality photos", "Every photo loads at full size as you scroll to it, even above the limit above. Uses more data."),
       toggle("respect_spoilers", "Blur media marked as spoiler", "Click to reveal."),
       toggle("load_map_tiles", "Show map previews for locations", "Loads map images from OpenStreetMap, which then learns roughly which places you look at. Off: coordinates and an “Open map” link only."),
       h("div", { class: "mg-field-row" }, h("div", {}, h("label", { text: "Media cache" }), h("div", { class: "mg-hint", text: "Downloaded media is kept on this device so it opens instantly next time." })),

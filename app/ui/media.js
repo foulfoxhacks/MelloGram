@@ -7,7 +7,7 @@
 
 (() => {
   const { Bridge, UI, h } = window.MelloGram;
-  let settings = { auto_download_mb: 8, autoplay_gifs: true, autoplay_video_stickers: true, load_map_tiles: false, respect_spoilers: true };
+  let settings = { auto_download_mb: 8, autoplay_gifs: true, autoplay_video_stickers: true, load_map_tiles: false, respect_spoilers: true, full_photos: false };
   Bridge.invoke("get_media_settings").then((s) => { if (s) settings = s; }).catch(() => {});
 
   const fmtSize = (b) => (b == null ? "" : b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : b >= 1024 ? `${Math.round(b / 1024)} KB` : `${b} B`);
@@ -68,7 +68,7 @@
 
   function photo(m) {
     const md = m.media;
-    const box = spoilerWrap(sized(h("div", { class: "mg-photo" }), md), md);
+    const box = spoilerWrap(sized(h("div", { class: "mg-photo", title: md.file_name || "" }), md), md);
     const load = async (full) => {
       try {
         const thumb = md.has_thumbnail ? await fileUrl(m, "thumb") : null;
@@ -78,7 +78,7 @@
         if (url) box.replaceChildren(h("img", { src: url, alt: m.text ? m.text.slice(0, 80) : "Photo", onclick: () => viewer(url, "img") }));
       } catch (e) { box.replaceChildren(errorBox(e)); }
     };
-    if (autoOk(m)) whenVisible(box, () => load(true));
+    if (autoOk(m) || (settings.full_photos && settings.auto_download_mb > 0)) whenVisible(box, () => load(true));
     else { whenVisible(box, () => load(false)); box.append(h("button", { class: "mg-media-load", text: `Load photo ${fmtSize(md.size)}`, onclick: (e) => { e.stopPropagation(); e.target.remove(); load(true); } })); }
     return box;
   }
@@ -141,17 +141,36 @@
         a.play().catch(() => {});
       } catch (err) { box.append(errorBox(err)); btn.disabled = false; btn.textContent = "▶"; }
     };
-    if (!voice) box.append(downloadButton(m, "Save"));
+    box.append(downloadButton(m, "Save"));
     return box;
   }
+
+  // Small text files can be copied or read without saving them first.
+  const TEXT_EXT = /\.(txt|md|markdown|log|csv|tsv|json|jsonc|xml|ya?ml|toml|ini|cfg|conf|env|srt|vtt|sh|bash|zsh|ps1|bat|py|js|mjs|ts|tsx|jsx|rs|go|java|kt|c|h|cpp|hpp|cs|rb|php|lua|sql|html?|css|scss|diff|patch)$/i;
+  const isText = (md) => (md.size == null || md.size <= 256 * 1024)
+    && (/^text\//.test(md.mime || "") || /^application\/(json|xml|x-yaml|yaml|toml|x-sh|javascript|sql)/.test(md.mime || "") || TEXT_EXT.test(md.file_name || ""));
+  const readText = (m) => Bridge.invoke("media_text", { chatId: m.chat_id, messageId: m.id, mime: m.media.mime || null, size: m.media.size ?? null });
 
   function documentCard(m) {
     const md = m.media;
     const ext = (md.file_name || "").split(".").pop()?.slice(0, 5).toUpperCase() || "FILE";
+    const textTools = isText(md) ? [
+      h("button", { class: "mg-btn mg-btn-small", text: "Copy text", title: "Copy the file's contents", onclick: async (e) => {
+        e.stopPropagation();
+        try { await navigator.clipboard.writeText(await readText(m)); UI.toast("File contents copied", "success"); } catch (err) { UI.toast(String(err), "error"); }
+      } }),
+      h("button", { class: "mg-btn mg-btn-small", text: "Preview", onclick: async (e) => {
+        e.stopPropagation();
+        try {
+          const text = await readText(m);
+          UI.modal(md.file_name || "File", [h("pre", { class: "mg-text-preview", text })]);
+        } catch (err) { UI.toast(String(err), "error"); }
+      } }),
+    ] : [];
     return h("div", { class: "mg-file" },
       h("div", { class: "mg-file-icon", text: ext }),
       h("div", { class: "mg-file-meta" }, h("b", { text: md.file_name || "File" }), h("small", { class: "mg-muted", text: [fmtSize(md.size), md.mime].filter(Boolean).join(" · ") })),
-      downloadButton(m, "Save"));
+      h("div", { class: "mg-file-actions" }, ...textTools, downloadButton(m, "Save")));
   }
 
   // ---- location ------------------------------------------------------------------

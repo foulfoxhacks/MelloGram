@@ -202,6 +202,39 @@ pub async fn media_file(state: S<'_>, chat_id: i64, message_id: i32, variant: St
     Ok(Some(MediaFile { url: crate::media_vault::url(&name), bytes }))
 }
 
+/// Largest text file whose contents can be copied or previewed.
+const TEXT_LIMIT: u64 = 256 * 1024;
+
+/// The text inside a small text file (up to 256 KB of UTF-8), for "Copy
+/// contents" and the inline preview. Binary files are refused.
+#[tauri::command]
+pub async fn media_text(state: S<'_>, chat_id: i64, message_id: i32, mime: Option<String>, size: Option<u64>) -> R<String> {
+    if size.is_some_and(|s| s > TEXT_LIMIT) {
+        return Err("That file is larger than 256 KB.".into());
+    }
+    if media_file(state.clone(), chat_id, message_id, "full".into(), mime.clone()).await?.is_none() {
+        return Err("That file is no longer available.".into());
+    }
+    let ext = extension_for(mime.as_deref(), false);
+    let name = format!("{chat_id}_{message_id}_full.{}", if ext == "tgs" { "json" } else { ext });
+    let path = crate::media_vault::sealed_path(&cache_dir(&state)?, &name);
+    let key = state.media.key.get(&state.secrets)?;
+    let mut file = crate::media_vault::open(&key, &name, &path)?;
+    if file.len() > TEXT_LIMIT {
+        return Err("That file is larger than 256 KB.".into());
+    }
+    let bytes = file.read_range(0, file.len())?;
+    text_contents(bytes)
+}
+
+/// UTF-8 text without NUL bytes, or an error saying the file is not text.
+fn text_contents(bytes: Vec<u8>) -> R<String> {
+    if bytes.contains(&0) {
+        return Err("That file isn't plain text.".into());
+    }
+    String::from_utf8(bytes).map_err(|_| "That file isn't UTF-8 text.".to_string())
+}
+
 /// A chat's small profile photo, cached by photo id (a new photo gets a new
 /// file). Only digits are accepted for the id, so it can never form a path.
 #[tauri::command]
@@ -359,6 +392,14 @@ pub fn clear_media_cache(state: S<'_>) -> R<u64> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn text_contents_accepts_utf8_and_refuses_binary() {
+        assert_eq!(text_contents(b"hello\nworld".to_vec()).unwrap(), "hello\nworld");
+        assert!(text_contents(vec![0x68, 0x00, 0x69]).is_err());
+        assert!(text_contents(vec![0xff, 0xfe, 0x41]).is_err());
+    }
+
     use super::*;
 
     #[test]
