@@ -112,10 +112,10 @@ why a few Vencord ideas are marked ❌ below.
 | AnonymiseFileNames | **Anonymise Uploads** (`anonymise-uploads`) | ✅ |
 | BetterUploadButton | Drag-and-drop attachments with chips | ✅ (built in) |
 | ImageZoom, PictureInPicture, ViewIcons, NoMosaic | Media viewer | ✅ — full-screen viewer with wheel zoom; picture in picture for videos |
-| ImageFilename, CopyFileContents, DirectFileDownload, VoiceDownload | File features | 🛠 (3) |
+| ImageFilename, CopyFileContents, DirectFileDownload, VoiceDownload | File names on hover, Copy text / Preview for small text files, one-click Save to Downloads, Save on voice messages | ✅ |
 | ReverseImageSearch | Context-menu reverse search (user-chosen engine) | 🛠 (3) |
 | VoiceMessages | Record and send voice notes | ✅ — record, preview and send voice notes |
-| FixImagesQuality | Always load full-size photos | 🛠 (3) |
+| FixImagesQuality | Settings → Media → Always load full-quality photos | ✅ |
 | Dearrow | Community titles for YouTube link previews | 🛠 (later) |
 | UnsuppressEmbeds | **Link Preview Control** (`link-previews`) — the Telegram counterpart | ✅ |
 | WebContextMenus | — | ➖ native app already has full menus |

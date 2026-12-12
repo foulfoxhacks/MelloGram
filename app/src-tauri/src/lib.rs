@@ -121,6 +121,7 @@ pub fn run() {
             commands::chat_info,
             commands::chat_members,
             media::media_file,
+            media::media_text,
             media::media_lottie,
             media::chat_photo,
             media::media_selftest,

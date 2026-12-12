@@ -985,3 +985,8 @@ body.mg-sm-usernames .mg-info-row[data-field="also-known-as"] > :last-child { fi
 .mg-link-embed-head { font-weight: 600; font-size: 13px; }
 .mg-link-embed-text { font-size: 13px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .mg-link-embed-time { font-size: 11px; opacity: .6; margin-top: 2px; }
+
+/* ---- text file tools ---- */
+.mg-file-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.mg-text-preview { max-height: 60vh; max-width: min(80vw, 760px); overflow: auto; white-space: pre-wrap; word-break: break-word;
+  font: 12px/1.45 var(--mg-mono, ui-monospace, monospace); background: color-mix(in srgb, currentColor 6%, transparent); padding: 10px; border-radius: 8px; margin: 0; }
