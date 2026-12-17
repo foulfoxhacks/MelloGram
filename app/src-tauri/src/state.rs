@@ -71,6 +71,14 @@ pub enum UiEvent {
     Presence { user_id: i64, presence: mellogram_telegram::Presence },
     /// Someone is typing (or recording, uploading…) in a chat.
     Typing { chat_id: i64, user_id: i64, action: &'static str },
+    /// The other side read your messages up to `max_id`.
+    ReadByOther { chat_id: i64, max_id: i32 },
+    /// You read a chat on another device.
+    ReadByYou { chat_id: i64, unread: i32 },
+    /// A draft changed on another device (`None`: cleared).
+    Draft { chat_id: i64, text: Option<String> },
+    /// New reaction counts; `partial` ones do not say which are yours.
+    Reactions { chat_id: i64, id: i32, reactions: Vec<mellogram_core::model::ReactionCount>, partial: bool },
     /// Nothing for the UI (internal bookkeeping only).
     Quiet,
 }
@@ -631,6 +639,10 @@ impl AppState {
             TgEvent::ChatChanged { .. } => UiEvent::Quiet,
             TgEvent::Presence { user_id, presence } => UiEvent::Presence { user_id, presence },
             TgEvent::Typing { chat_id, user_id, action } => UiEvent::Typing { chat_id, user_id, action },
+            TgEvent::ReadByOther { chat_id, max_id } => UiEvent::ReadByOther { chat_id, max_id },
+            TgEvent::ReadByYou { chat_id, unread } => UiEvent::ReadByYou { chat_id, unread },
+            TgEvent::Draft { chat_id, text } => UiEvent::Draft { chat_id, text },
+            TgEvent::Reactions { chat_id, id, reactions, partial } => UiEvent::Reactions { chat_id, id, reactions, partial },
         }
     }
 

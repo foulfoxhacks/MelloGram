@@ -16,9 +16,18 @@
     lastTyping: 0,
   };
 
-  // Unsent text stays with its chat, like Telegram's drafts. Kept in memory
-  // only: a draft can hold anything, and nothing here writes it to disk.
+  // Unsent text stays with its chat and, like in Telegram's own apps, is saved
+  // to your account so other devices show it (Settings → Telegram Account turns
+  // that off). Nothing here writes drafts to disk, and the backend never
+  // uploads one from a chat that uses the encrypted overlay.
   const drafts = new Map();
+  const cloudDrafts = new Map(); // chat id -> the text Telegram has
+  const syncDrafts = () => { try { return localStorage.getItem("mg-cloud-drafts") !== "off"; } catch { return true; } };
+  function pushDraft(chatId, text) {
+    if (!syncDrafts() || (cloudDrafts.get(chatId) || "") === text) return;
+    cloudDrafts.set(chatId, text);
+    Bridge.invoke("save_draft", { chatId, text, replyTo: null }).catch(() => cloudDrafts.delete(chatId));
+  }
 
   const App = {
     renderChats,
@@ -39,6 +48,17 @@
     },
     chats: () => state.chats,
     addMessage: (m) => upsert(m),
+    /** Jumps to a message, fetching the part of the chat it is in if needed. */
+    jumpFar: (id) => jumpFar(id),
+    latest: () => backToLatest(),
+    /** True while an older part of the chat is shown on its own. */
+    detached: () => detached != null,
+    /** Opens a chat that may not be in the chat list yet (from a link). */
+    openPeer: async (c) => {
+      const known = state.chats.find((x) => String(x.id) === String(c.id));
+      await openChat(known || { unread: 0, title: c.name || "Chat", ...c });
+    },
+    draftSync: { get: syncDrafts, set: (on) => localStorage.setItem("mg-cloud-drafts", on ? "on" : "off") },
     me: () => state.me || null,
     avatar: (name, id, photo) => avatar(name, id, photo),
     openChat: (c) => openChat(c),
@@ -495,6 +515,14 @@
         do {
           chatsAgain = false;
           state.chats = await Bridge.invoke("list_chats", { limit: 300 });
+          for (const c of state.chats) {
+            if (!syncDrafts()) break;
+            const before = cloudDrafts.get(c.id) || "";
+            const now = c.draft || "";
+            // Text typed here and not uploaded yet wins over the cloud copy.
+            if (state.current?.id !== c.id && (drafts.get(c.id) || "") === before) { if (now) drafts.set(c.id, now); else drafts.delete(c.id); }
+            cloudDrafts.set(c.id, now);
+          }
           renderChats();
         } while (chatsAgain);
       } catch (e) {
@@ -712,7 +740,8 @@
       { label: "Copy ID", onClick: () => navigator.clipboard.writeText(String(chat.id)) },
     ];
     for (const a of Hooks.chatActions.values()) {
-      items.push({ label: typeof a.label === "function" ? a.label(chat) : a.label, onClick: () => a.onClick(chat) });
+      if (a.when && !a.when(chat)) continue;
+      items.push({ label: typeof a.label === "function" ? a.label(chat) : a.label, danger: a.danger, onClick: () => a.onClick(chat) });
     }
     UI.contextMenu(e.clientX, e.clientY, items);
   }
@@ -722,10 +751,15 @@
     if (state.current && state.current.id !== chat.id) {
       const text = composer.value.trim() ? composer.value : "";
       if (text) drafts.set(state.current.id, text); else drafts.delete(state.current.id);
+      pushDraft(state.current.id, text);
       composer.value = drafts.get(chat.id) || "";
       autosize(); // not an input event: that would send "typing" to a chat
     }
+    else if (!state.current && drafts.get(chat.id)) { composer.value = drafts.get(chat.id); autosize(); }
     drafts.delete(chat.id);
+    // A page from far back is not kept: it would leave a hole in the history.
+    if (detached) state.messages.delete(detached);
+    detached = null;
     state.current = chat;
     state.replyTo = null;
     $("reply-bar").hidden = true;
@@ -760,6 +794,7 @@
   $("chat-back").addEventListener("click", () => {
     $("app").classList.remove("mg-show-chat");
     // Back on a phone keeps the chat's unsent text, shown as a draft in the list.
+    if (state.current) pushDraft(state.current.id, $("composer").value.trim() ? $("composer").value : "");
     if (state.current && $("composer").value.trim()) { drafts.set(state.current.id, $("composer").value); renderChats(); }
   });
 
@@ -801,7 +836,64 @@
     const first = $("messages").querySelector(".mg-message[data-id]");
     if (first) jumpTo(first.dataset.id);
   }
-  $("messages").addEventListener("scroll", (e) => { if (e.target.scrollTop < 80) loadOlder(); });
+  $("messages").addEventListener("scroll", (e) => {
+    const box = e.target;
+    if (box.scrollTop < 80) loadOlder();
+    if (detached && box.scrollHeight - box.scrollTop - box.clientHeight < 80) loadNewer();
+  });
+
+  // ---- jumping far back -----------------------------------------------------------
+  //
+  // Loaded history is one unbroken run of messages. A jump outside it swaps in
+  // the page around the target; the chat is then "detached" from its newest
+  // messages until you scroll down to them or press the button.
+  let detached = null;
+
+  async function jumpFar(id) {
+    const chat = state.current;
+    if (!chat) return;
+    id = Number(id);
+    if (state.messages.get(chat.id)?.has(id)) return jumpTo(id);
+    let page;
+    try { page = await Bridge.invoke("history_around", { chatId: chat.id, messageId: id }); } catch (e) { UI.toast(String(e), "error"); return; }
+    if (state.current?.id !== chat.id) return;
+    if (!page.some((m) => m.id === id)) { UI.toast("That message was deleted", "info"); return; }
+    state.messages.set(chat.id, new Map(page.map((m) => [m.id, m])));
+    detached = chat.id;
+    renderMessages(false);
+    jumpTo(id);
+  }
+
+  let loadingNewer = false;
+  async function loadNewer() {
+    const chat = state.current;
+    if (loadingNewer || !chat || detached !== chat.id) return;
+    loadingNewer = true;
+    try {
+      const map = state.messages.get(chat.id);
+      const newest = Math.max(...map.keys());
+      const page = await Bridge.invoke("history_around", { chatId: chat.id, messageId: newest });
+      if (state.current?.id !== chat.id || detached !== chat.id) return;
+      const fresh = page.filter((m) => m.id > newest);
+      for (const m of fresh) map.set(m.id, m);
+      if (!fresh.length) detached = null;
+      const box = $("messages");
+      const top = box.scrollTop;
+      renderMessages(false);
+      box.scrollTop = top;
+    } catch (e) { UI.toast(String(e), "error"); }
+    finally { loadingNewer = false; }
+  }
+
+  async function backToLatest() {
+    const chat = state.current;
+    if (!chat) return;
+    if (detached === chat.id) {
+      detached = null;
+      state.messages.set(chat.id, new Map());
+      await loadOlder(true);
+    } else $("messages").scrollTop = $("messages").scrollHeight;
+  }
 
   // ---- messages ------------------------------------------------------------------
 
@@ -849,9 +941,10 @@
         ? Object.assign(avatar(m.display_name || m.sender_name || "?", m.sender_id, m.sender_photo), { className: "mg-avatar mg-sender-avatar" })
         : null,
       m.display_name || m.sender_name || ""),
-    m.reply_to ? h("div", { class: "mg-reply-preview", onclick: () => jumpTo(m.reply_to) },
+    m.forwarded_from ? h("div", { class: "mg-forwarded", text: `Forwarded from ${m.forwarded_from}` }) : null,
+    m.reply_to ? h("div", { class: "mg-reply-preview", onclick: () => jumpFar(m.reply_to) },
       reply ? h("span", { class: "mg-reply-time", text: formatTime(reply.date) }) : null,
-      reply ? (reply.text || "Media").slice(0, 90) : "Reply") : null,
+      m.quote ? `“${m.quote.slice(0, 120)}”` : reply ? (reply.text || "Media").slice(0, 90) : "Reply") : null,
     m.edit_history?.length ? h("div", { class: "mg-edit-history" }, ...m.edit_history.map((t) => h("div", { text: t }))) : null,
     m.__album ? window.MelloGram.Media.album(m.__album) : (m.media || m.has_media) && window.MelloGram.Media ? window.MelloGram.Media.render(m) : null,
     h("div", { class: "mg-text" }, renderText(m.text)),
@@ -859,10 +952,21 @@
       ...m.badges.map((b) => h("span", { class: "mg-badge", title: b.tooltip || b.plugin, text: b.label })),
       m.deleted ? h("span", { class: "mg-badge", text: "deleted" }) : null,
       m.silent ? h("span", { title: "Sent silently", text: "🔕" }) : null,
-      h("span", { class: "mg-time", title: new Date(m.date * 1000).toLocaleString(), text: formatTime(m.date) })));
+      m.views != null ? h("span", { class: "mg-views", title: `${m.views.toLocaleString()} views`, text: `👁 ${compact(m.views)}` }) : null,
+      m.edit_date ? h("span", { class: "mg-edited", title: `Edited ${new Date(m.edit_date * 1000).toLocaleString()}`, text: "edited" }) : null,
+      h("span", { class: "mg-time", title: new Date(m.date * 1000).toLocaleString(), text: formatTime(m.date) }),
+      m.outgoing && !m.deleted && state.current?.kind !== "channel" ? tick(m) : null));
     if (m.highlight && CSS.supports("color", m.highlight)) el.style.setProperty("--mg-hl", m.highlight);
     for (const fn of Hooks.messageRender) { try { fn(m, el); } catch (e) { console.error(e); } }
     return el;
+  }
+
+  const compact = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}K` : String(n));
+
+  /** ✓ sent, ✓✓ read by the other side. */
+  function tick(m) {
+    const read = m.id <= (state.current?.read_max || 0);
+    return h("span", { class: `mg-tick${read ? " mg-read" : ""}`, title: read ? "Read" : "Sent", text: read ? "✓✓" : "✓" });
   }
 
   function renderMessages(scrollToEnd) {
@@ -919,7 +1023,10 @@
       { label: "Copy text", onClick: () => navigator.clipboard.writeText(m.text) },
     ];
     if (m.outgoing && !m.deleted) items.push({ label: "Edit", onClick: () => editMessage(m) });
-    for (const a of Hooks.messageActions.values()) items.push({ label: a.label, onClick: () => a.onClick(structuredClone(m)) });
+    for (const a of Hooks.messageActions.values()) {
+      if (a.when && !a.when(m)) continue;
+      items.push({ label: typeof a.label === "function" ? a.label(m) : a.label, onClick: () => a.onClick(structuredClone(m)) });
+    }
     if (!m.deleted) items.push({ label: "Delete", danger: true, onClick: () => deleteMessage(m) });
     UI.contextMenu(e.clientX, e.clientY, items);
   }
@@ -935,7 +1042,8 @@
 
   function editMessage(m) {
     const ta = h("textarea", { rows: 4 });
-    ta.value = m.text;
+    // Show formatting as the markers the composer understands, so saving keeps it.
+    ta.value = window.MelloGram.Actions?.toMarkup(m.text, m.entities) ?? m.text;
     const close = UI.modal("Edit message", [ta, h("div", { class: "mg-toolbar" }, h("button", {
       class: "mg-btn mg-primary", text: "Save",
       onclick: async () => {
@@ -1041,6 +1149,7 @@
       silent: !!Hooks.composerFlags.silent,
       attachments: state.attachments.map((a) => a.path),
       schedule_at: Hooks.composerFlags.scheduleAt ?? null,
+      as_files: asFiles,
     };
     composer.value = "";
     autosize();
@@ -1053,6 +1162,8 @@
       UI.toast(String(e), "error");
       return;
     }
+    // Telegram clears the cloud draft itself when a message is sent.
+    cloudDrafts.set(chat.id, "");
     state.replyTo = null;
     $("reply-bar").hidden = true;
     state.attachments = [];
@@ -1065,16 +1176,21 @@
       UI.toast(`Scheduled for ${new Date(result.at * 1000).toLocaleString()}`, "success");
     } else {
       upsert(result.message);
+      for (const m of result.more || []) upsert(m);
     }
     for (const fn of Hooks.composerSent) { try { fn(result); } catch (e) { console.error(e); } }
     for (const fn of Hooks.composerInput) { try { fn(""); } catch (e) { console.error(e); } }
   }
 
   // Drag & drop attachments. Tauri gives us real paths through its drop event.
+  let asFiles = false;
   function renderAttachments() {
     const box = $("attachments");
     box.hidden = !state.attachments.length;
-    box.replaceChildren(...state.attachments.map((a, i) => h("span", { class: "mg-chip" }, `📎 ${a.name} `,
+    if (!state.attachments.length) asFiles = false;
+    const picture = state.attachments.some((a) => /\.(jpe?g|png)$/i.test(a.name));
+    box.replaceChildren(picture ? h("label", { class: "mg-check mg-as-files", title: "Keeps full quality; Telegram compresses photos" },
+      h("input", { type: "checkbox", checked: asFiles, onchange: (e) => { asFiles = e.target.checked; } }), " Send as files") : "", ...state.attachments.map((a, i) => h("span", { class: "mg-chip" }, `📎 ${a.name} `,
       a.progress != null ? h("span", { class: "mg-muted", text: `${a.progress}% ` }) : null,
       h("button", { class: "mg-icon-btn", text: "✕", title: "Remove", onclick: () => {
         state.attachments.splice(i, 1);
@@ -1138,6 +1254,11 @@
   const freshIds = new Set();
   function upsert(m) {
     if (!state.messages.has(m.chat_id)) return;
+    if (detached === m.chat_id && !state.messages.get(m.chat_id).has(m.id)) {
+      // Adding it to an older page would leave a hole in the history.
+      if (m.outgoing) backToLatest();
+      return;
+    }
     if (!state.messages.get(m.chat_id).has(m.id)) {
       freshIds.add(m.id);
       setTimeout(() => freshIds.delete(m.id), 600);
@@ -1182,6 +1303,43 @@
         renderMessages(false);
         break;
       case "typing": Typing.set(ev.chat_id, ev.user_id, ev.action); break;
+      case "read-by-other": {
+        const chat = state.chats.find((c) => c.id === ev.chat_id);
+        if (!chat) break;
+        chat.read_max = Math.max(chat.read_max || 0, ev.max_id);
+        const ids = [...(state.messages.get(chat.id)?.values() || [])].filter((m) => m.outgoing).map((m) => m.id);
+        if (chat.last_out && (!ids.length || Math.max(...ids) <= chat.read_max)) chat.last_read = true;
+        renderChats();
+        if (state.current?.id === chat.id) renderMessages(false);
+        break;
+      }
+      case "read-by-you": {
+        const chat = state.chats.find((c) => c.id === ev.chat_id);
+        if (chat && chat.unread !== ev.unread) { chat.unread = ev.unread; renderChats(); }
+        break;
+      }
+      case "draft": {
+        if (!syncDrafts()) break;
+        const before = cloudDrafts.get(ev.chat_id) || "";
+        const now = ev.text || "";
+        cloudDrafts.set(ev.chat_id, now);
+        if (state.current?.id === ev.chat_id) {
+          // Never replace what is being typed here.
+          if (composer.value === before) { composer.value = now; autosize(); }
+        } else if ((drafts.get(ev.chat_id) || "") === before) {
+          if (now) drafts.set(ev.chat_id, now); else drafts.delete(ev.chat_id);
+          renderChats();
+        }
+        break;
+      }
+      case "reactions": {
+        const m = state.messages.get(ev.chat_id)?.get(ev.id);
+        if (!m) break;
+        const mine = new Set((m.reactions || []).filter((r) => r.chosen).map((r) => r.emoji));
+        m.reactions = ev.reactions.map((r) => (ev.partial ? { ...r, chosen: mine.has(r.emoji) } : r));
+        if (state.current?.id === ev.chat_id) renderMessages(false);
+        break;
+      }
       case "disconnected": UI.toast(`Disconnected: ${ev.reason}`, "warning"); break;
       case "logged-in": refreshChatsSoon(0); break;
     }

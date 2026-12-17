@@ -7,7 +7,9 @@
 #![forbid(unsafe_code)]
 
 pub mod parity;
+pub mod stories;
 pub mod features;
+pub mod actions;
 pub mod admin;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -412,6 +414,9 @@ pub struct ChatSummary {
     /// Your last message has been read by the other side (✓✓).
     #[serde(default)]
     pub last_read: bool,
+    /// The other side has read your messages up to this id.
+    #[serde(default)]
+    pub read_max: i32,
     /// One-to-one chat with someone in your contacts (for folder rules).
     #[serde(default)]
     pub contact: bool,
@@ -422,6 +427,10 @@ pub struct ChatSummary {
     pub archived: bool,
     /// For one-to-one chats: the other person's online status.
     pub presence: Option<Presence>,
+    /// Unsent text saved to Telegram from any of your devices.
+    pub draft: Option<String>,
+    /// Unread messages that mention you.
+    pub mentions: i32,
     pub verified: bool,
     pub bot: bool,
     /// Current profile photo id, as a string (it does not fit a JS number).
@@ -513,6 +522,15 @@ pub struct ChatInfo {
     pub location: Option<String>,
     pub join_requests: Option<i32>,
     pub boosts: Option<i32>,
+    /// You are looking at a public chat you have not joined.
+    pub left: bool,
+    pub creator: bool,
+    pub admin: bool,
+    pub forum: bool,
+    pub signatures: bool,
+    pub join_by_request: bool,
+    pub protected: bool,
+    pub history_hidden: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -541,7 +559,31 @@ pub enum TgEvent {
     /// short kebab-case name; `cancel` clears it). Shown client-side for a few
     /// seconds, as Telegram Desktop does.
     Typing { chat_id: i64, user_id: i64, action: &'static str },
+    /// The other side read your messages up to `max_id`.
+    ReadByOther { chat_id: i64, max_id: i32 },
+    /// You read a chat on another device.
+    ReadByYou { chat_id: i64, unread: i32 },
+    /// A draft changed on another device (`None`: it was cleared).
+    Draft { chat_id: i64, text: Option<String> },
+    /// New reaction counts. `partial`: which ones are yours is not included.
+    Reactions { chat_id: i64, id: i32, reactions: Vec<mellogram_core::model::ReactionCount>, partial: bool },
     Disconnected { reason: String },
+}
+
+/// False when the session itself is gone (signed out elsewhere, banned) or the
+/// client was shut down, where trying again cannot help.
+fn updates_can_resume(e: &grammers_client::InvocationError) -> bool {
+    use grammers_client::InvocationError as E;
+    match e {
+        E::Rpc(rpc) => rpc.code != 401 && rpc.code != 406,
+        E::Io(_) | E::Transport(_) | E::Deserialize(_) => true,
+        _ => false,
+    }
+}
+
+/// 1, 2, 4… seconds, at most a minute.
+fn retry_delay(failures: u32) -> std::time::Duration {
+    std::time::Duration::from_secs((1 << failures.min(6)).min(60))
 }
 
 /// Short name for a send action, mirroring Telegram Desktop's send-action types.
@@ -566,6 +608,32 @@ pub fn send_action_name(action: &tl::enums::SendMessageAction) -> &'static str {
     }
 }
 
+/// The text of a cloud draft, or `None` when there is none.
+fn draft_text(d: &tl::enums::DraftMessage) -> Option<String> {
+    match d {
+        tl::enums::DraftMessage::Message(d) => Some(d.message.clone()).filter(|t| !t.trim().is_empty()),
+        tl::enums::DraftMessage::Empty(_) => None,
+    }
+}
+
+/// Read marks, drafts and reactions from your other devices and other people.
+pub fn sync_from_raw(update: &tl::enums::Update) -> Option<TgEvent> {
+    use tl::enums::Update as U;
+    let channel = |id: i64| PeerId::channel_unchecked(id).bot_api_dialog_id_unchecked();
+    Some(match update {
+        U::ReadHistoryOutbox(u) => TgEvent::ReadByOther { chat_id: actions::peer_chat_id(&u.peer), max_id: u.max_id },
+        U::ReadChannelOutbox(u) => TgEvent::ReadByOther { chat_id: channel(u.channel_id), max_id: u.max_id },
+        U::ReadHistoryInbox(u) if u.top_msg_id.is_none() => TgEvent::ReadByYou { chat_id: actions::peer_chat_id(&u.peer), unread: u.still_unread_count },
+        U::ReadChannelInbox(u) => TgEvent::ReadByYou { chat_id: channel(u.channel_id), unread: u.still_unread_count },
+        U::DraftMessage(u) if u.top_msg_id.is_none() => TgEvent::Draft { chat_id: actions::peer_chat_id(&u.peer), text: draft_text(&u.draft) },
+        U::MessageReactions(u) => {
+            let tl::enums::MessageReactions::Reactions(r) = &u.reactions;
+            TgEvent::Reactions { chat_id: actions::peer_chat_id(&u.peer), id: u.msg_id, reactions: parity::reaction_counts(r), partial: r.min }
+        }
+        _ => return None,
+    })
+}
+
 fn peer_user_id(peer: &tl::enums::Peer) -> i64 {
     match peer {
         tl::enums::Peer::User(u) => u.user_id,
@@ -576,7 +644,18 @@ fn peer_user_id(peer: &tl::enums::Peer) -> i64 {
 #[derive(Debug, Clone, Serialize)]
 pub struct SendResult {
     pub message: IncomingMessage,
+    /// The other messages of an album, or further files.
+    pub more: Vec<IncomingMessage>,
     pub latency_ms: u64,
+}
+
+/// Albums hold up to ten items.
+const ALBUM: usize = 10;
+
+/// True for a picture Telegram accepts as a photo (which it recompresses).
+fn is_photo(file: &mellogram_core::OutgoingFile) -> bool {
+    let ext = std::path::Path::new(&file.file_name).extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+    file.voice.is_none() && matches!(ext.as_str(), "jpg" | "jpeg" | "png") && std::fs::metadata(&file.path).is_ok_and(|m| m.len() <= 10 * 1024 * 1024)
 }
 
 enum Pending {
@@ -1217,13 +1296,22 @@ impl Telegram {
         let mut out = Vec::new();
         while out.len() < limit {
             let Some(dialog) = iter.next().await? else { break };
-            let (unread, pinned, read_outbox, muted, archived) = match &dialog.raw {
+            let (unread, pinned, read_outbox, muted, archived, draft, mentions) = match &dialog.raw {
                 tl::enums::Dialog::Dialog(d) => {
                     let tl::enums::PeerNotifySettings::Settings(n) = &d.notify_settings;
                     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|t| t.as_secs() as i64).unwrap_or(0);
-                    (d.unread_count, d.pinned, d.read_outbox_max_id, n.mute_until.is_some_and(|u| i64::from(u) > now), d.folder_id == Some(1))
+                    (
+                        // A chat you marked as unread counts as one.
+                        if d.unread_mark { d.unread_count.max(1) } else { d.unread_count },
+                        d.pinned,
+                        d.read_outbox_max_id,
+                        n.mute_until.is_some_and(|u| i64::from(u) > now),
+                        d.folder_id == Some(1),
+                        d.draft.as_ref().and_then(draft_text),
+                        d.unread_mentions_count,
+                    )
                 }
-                _ => (0, false, 0, false, false),
+                _ => (0, false, 0, false, false, None, 0),
             };
             let last_out = dialog.last_message.as_ref().is_some_and(|m| m.outgoing());
             let last_read = last_out && dialog.last_message.as_ref().is_some_and(|m| m.id() <= read_outbox);
@@ -1239,10 +1327,13 @@ impl Telegram {
                 last_date: dialog.last_message.as_ref().map(|m| m.date().as_second()),
                 last_out,
                 last_read,
+                read_max: read_outbox,
                 contact: matches!(peer, Peer::User(u) if u.contact()),
                 muted,
                 archived,
                 presence: match peer { Peer::User(u) => Some(user_presence(u)), _ => None },
+                draft,
+                mentions,
                 verified: match peer { Peer::User(u) => u.verified(), _ => false },
                 bot: matches!(peer, Peer::User(u) if u.is_bot()),
                 photo: peer_photo(peer).map(|(id, dc)| {
@@ -1282,33 +1373,73 @@ impl Telegram {
         if let Some(at) = msg.schedule_at {
             input = input.schedule_date(Some(std::time::UNIX_EPOCH + std::time::Duration::from_secs(u64::try_from(at).unwrap_or(0))));
         }
-        // Telegram sends one file per message here; extra files go as follow-ups.
+        let photos = !msg.as_files && msg.attachments.iter().all(is_photo);
+        // Several pictures (or several files) go out together as an album.
+        // Silent and scheduled ones cannot (grammers has no option for it) and
+        // are sent one by one below.
+        if msg.attachments.len() > 1 && !msg.silent && msg.schedule_at.is_none() && msg.attachments.iter().all(|a| a.voice.is_none()) {
+            return self.send_albums(peer, msg, photos).await;
+        }
         let mut files = msg.attachments.iter();
         if let Some(first) = files.next() {
-            input = Self::attach(input, self.upload(first).await?, first);
+            input = Self::attach(input, self.upload(first).await?, first, !msg.as_files);
         }
         let started = Instant::now();
-        let sent = self.client.send_message(peer, input).await?;
+        let sent = match self.client.send_message(peer, input.clone()).await {
+            // Too large or too narrow for a photo: send the picture as a file.
+            Err(e) if photos && msg.attachments.len() == 1 && (e.is("PHOTO_*") || e.is("IMAGE_PROCESS_FAILED")) => {
+                let file = &msg.attachments[0];
+                self.client.send_message(peer, Self::attach(input, self.upload(file).await?, file, false)).await?
+            }
+            r => r?,
+        };
         let latency_ms = started.elapsed().as_millis() as u64;
+        let mut more = Vec::new();
         for file in files {
             let up = self.upload(file).await?;
-            let mut extra = Self::attach(InputMessage::new().silent(msg.silent), up, file);
+            let mut extra = Self::attach(InputMessage::new().silent(msg.silent), up, file, !msg.as_files);
             if let Some(at) = msg.schedule_at {
                 extra = extra.schedule_date(Some(std::time::UNIX_EPOCH + std::time::Duration::from_secs(u64::try_from(at).unwrap_or(0))));
             }
-            self.client.send_message(peer, extra).await?;
+            more.push(convert(&self.client.send_message(peer, extra).await?));
         }
-        Ok(SendResult { message: convert(&sent), latency_ms })
+        Ok(SendResult { message: convert(&sent), more, latency_ms })
     }
 
-    /// A file as a document, or as a voice note (Ogg/Opus with duration and
+    async fn send_albums(&self, peer: PeerRef, msg: &OutgoingMessage, photos: bool) -> Result<SendResult> {
+        use grammers_client::media::InputMedia;
+        let started = Instant::now();
+        let mut sent = Vec::new();
+        for (n, files) in msg.attachments.chunks(ALBUM).enumerate() {
+            let mut items = Vec::new();
+            for (i, file) in files.iter().enumerate() {
+                let up = self.upload(file).await?;
+                let mut item = InputMedia::new().reply_to(msg.reply_to);
+                // The text belongs to the first item, as a caption.
+                if n == 0 && i == 0 {
+                    item = item.caption(msg.text.clone()).fmt_entities(parity::entities_to_tl(&msg.entities));
+                }
+                items.push(if photos { item.photo(up) } else { item.file(up) });
+            }
+            sent.extend(self.client.send_album(peer, items).await?.into_iter().flatten().map(|m| convert(&m)));
+        }
+        let latency_ms = started.elapsed().as_millis() as u64;
+        if sent.is_empty() {
+            return Err(TgError::Login("Telegram did not confirm the album; check the chat before retrying".into()));
+        }
+        let message = sent.remove(0);
+        Ok(SendResult { message, more: sent, latency_ms })
+    }
+
+    /// A picture as a photo, a file as a document, or as a voice note (Ogg/Opus with duration and
     /// waveform) when it carries voice metadata.
-    fn attach(input: InputMessage, up: grammers_client::media::Uploaded, file: &mellogram_core::OutgoingFile) -> InputMessage {
+    fn attach(input: InputMessage, up: grammers_client::media::Uploaded, file: &mellogram_core::OutgoingFile, photos: bool) -> InputMessage {
         match &file.voice {
             Some(v) => input.mime_type("audio/ogg").document(up).attribute(grammers_client::media::Attribute::Voice {
                 duration: std::time::Duration::from_secs(u64::from(v.duration)),
                 waveform: Some(v.waveform.clone()),
             }),
+            None if photos && is_photo(file) => input.photo(up),
             None => input.file(up),
         }
     }
@@ -1367,9 +1498,7 @@ impl Telegram {
     }
 
     pub async fn edit(&self, chat_id: i64, id: i32, text: &str) -> Result<()> {
-        let peer = self.peer_ref(chat_id).await?;
-        self.client.edit_message(peer, id, InputMessage::new().text(text)).await?;
-        Ok(())
+        self.edit_formatted(chat_id, id, text, None).await
     }
 
     /// Round-trip time of an MTProto ping.
@@ -1454,7 +1583,12 @@ impl Telegram {
                 };
                 let title = full.chats.iter().find_map(|c| match c { tl::enums::Chat::Chat(c) if c.id == f.id => Some(c.title.clone()), _ => None }).unwrap_or_default();
                 let photo = match &f.chat_photo { Some(tl::enums::Photo::Photo(p)) => Some(p.id.to_string()), _ => None };
-                Ok(ChatInfo { id: chat_id, kind: "group", title, photo, about: Some(f.about).filter(|a| !a.is_empty()), members, pinned_message_id: f.pinned_msg_id, auto_delete_seconds: f.ttl_period, invite_link: invite(&f.exported_invite), can_view_members: true, ..Default::default() })
+                let (creator, admin, protected) = full
+                    .chats
+                    .iter()
+                    .find_map(|c| match c { tl::enums::Chat::Chat(c) if c.id == f.id => Some((c.creator, c.creator || c.admin_rights.is_some(), c.noforwards)), _ => None })
+                    .unwrap_or_default();
+                Ok(ChatInfo { id: chat_id, kind: "group", title, photo, creator, admin, protected, about: Some(f.about).filter(|a| !a.is_empty()), members, pinned_message_id: f.pinned_msg_id, auto_delete_seconds: f.ttl_period, invite_link: invite(&f.exported_invite), can_view_members: true, ..Default::default() })
             }
             PeerKind::Channel => {
                 let tl::enums::messages::ChatFull::Full(full) = self.client.invoke(&tl::functions::channels::GetFullChannel { channel: (&peer).into() }).await?;
@@ -1473,6 +1607,7 @@ impl Telegram {
                     slow_mode_seconds: f.slowmode_seconds,
                     pinned_message_id: f.pinned_msg_id,
                     auto_delete_seconds: f.ttl_period,
+                    history_hidden: f.hidden_prehistory,
                     invite_link: invite(&f.exported_invite),
                     can_view_members: f.can_view_participants,
                     members_hidden: f.participants_hidden,
@@ -1488,6 +1623,13 @@ impl Telegram {
                     info.username = c.username.clone();
                     info.verified = c.verified;
                     info.scam = c.scam || c.fake;
+                    info.left = c.left;
+                    info.creator = c.creator;
+                    info.admin = c.creator || c.admin_rights.is_some();
+                    info.forum = c.forum;
+                    info.signatures = c.signatures;
+                    info.join_by_request = c.join_request;
+                    info.protected = c.noforwards;
                 }
                 Ok(info)
             }
@@ -1552,8 +1694,13 @@ impl Telegram {
         }
         let me = Arc::clone(self);
         tokio::spawn(async move {
+            let mut failures = 0u32;
             loop {
-                let event = match stream.next().await {
+                let next = stream.next().await;
+                if next.is_ok() {
+                    failures = 0;
+                }
+                let event = match next {
                     Ok(Update::NewMessage(m)) => {
                         let self_id = me.self_id.load(std::sync::atomic::Ordering::Relaxed);
                         if let Some(ev) = membership_from_service(&m, self_id) {
@@ -1563,7 +1710,7 @@ impl Telegram {
                     }
                     Ok(Update::Raw(raw)) => {
                         let self_id = me.self_id.load(std::sync::atomic::Ordering::Relaxed);
-                        match membership_from_raw(&raw.raw, self_id) {
+                        match membership_from_raw(&raw.raw, self_id).or_else(|| sync_from_raw(&raw.raw)) {
                             Some(ev) => ev,
                             None => continue,
                         }
@@ -1574,8 +1721,20 @@ impl Telegram {
                         ids: d.messages().to_vec(),
                     },
                     Ok(_) => continue,
+                    // A dropped connection or a server hiccup must not end live
+                    // updates until the next restart: wait and carry on, and the
+                    // update state fetches what was missed.
+                    Err(e) if updates_can_resume(&e) && !tx.is_closed() => {
+                        // Said once per outage, not on every attempt.
+                        if failures == 0 {
+                            let _ = tx.send(TgEvent::Disconnected { reason: describe_invocation(&e) });
+                        }
+                        tokio::time::sleep(retry_delay(failures)).await;
+                        failures = failures.saturating_add(1);
+                        continue;
+                    }
                     Err(e) => {
-                        let _ = tx.send(TgEvent::Disconnected { reason: e.to_string() });
+                        let _ = tx.send(TgEvent::Disconnected { reason: describe_invocation(&e) });
                         break;
                     }
                 };
@@ -1634,6 +1793,7 @@ pub fn convert(m: &grammers_client::message::Message) -> IncomingMessage {
         ..Default::default()
     };
     parity::decorate(m, &mut out);
+    actions::decorate(m, &mut out);
     out
 }
 
@@ -1770,6 +1930,38 @@ mod retry_tests {
     }
     fn retry(error: InvocationError, attempt: u32) -> ControlFlow<(), Duration> {
         Patient.should_retry(&RetryContext { fail_count: NonZeroU32::new(attempt).unwrap(), slept_so_far: Duration::ZERO, error })
+    }
+
+    #[test]
+    fn live_updates_survive_outages_but_not_sign_out() {
+        use super::{retry_delay, updates_can_resume};
+        use grammers_client::InvocationError as E;
+        let io = || E::Io(std::io::Error::from(std::io::ErrorKind::ConnectionReset));
+        assert!(updates_can_resume(&io()));
+        assert!(!updates_can_resume(&E::Dropped("shut down")));
+        let delays: Vec<u64> = [0, 1, 2, 5, 6, 40].iter().map(|n| retry_delay(*n).as_secs()).collect();
+        assert_eq!(delays, [1, 2, 4, 32, 60, 60]);
+    }
+
+    #[test]
+    fn other_devices_updates() {
+        use super::{sync_from_raw, tl, TgEvent};
+        let peer: tl::enums::Peer = tl::types::PeerUser { user_id: 7 }.into();
+        let read = tl::types::UpdateReadHistoryOutbox { peer, max_id: 9, pts: 1, pts_count: 1 }.into();
+        assert!(matches!(sync_from_raw(&read), Some(TgEvent::ReadByOther { chat_id: 7, max_id: 9 })));
+        let inbox = tl::types::UpdateReadChannelInbox { folder_id: None, channel_id: 5, max_id: 3, still_unread_count: 2, pts: 1 }.into();
+        assert!(matches!(sync_from_raw(&inbox), Some(TgEvent::ReadByYou { chat_id: -1_000_000_000_005, unread: 2 })));
+        assert!(sync_from_raw(&tl::enums::Update::Config).is_none());
+    }
+
+    #[test]
+    fn only_small_pictures_go_out_as_photos() {
+        let dir = std::env::temp_dir().join(format!("mg-photo-{}", std::process::id()));
+        std::fs::write(&dir, b"x").unwrap();
+        let file = |name: &str| mellogram_core::OutgoingFile { path: dir.clone(), file_name: name.into(), voice: None };
+        assert!(super::is_photo(&file("a.JPG")) && super::is_photo(&file("a.png")));
+        assert!(!super::is_photo(&file("a.gif")) && !super::is_photo(&file("jpg")));
+        let _ = std::fs::remove_file(&dir);
     }
 
     #[test]

@@ -501,7 +501,6 @@ mod windows_local {
                 }
             }
             let state = Arc::clone(&state);
-            let kind = kind;
             tokio::spawn(async move {
                 match kind {
                     EndpointKind::Native => handle_native(connected, state).await,

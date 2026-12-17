@@ -9,16 +9,20 @@ test("MTProto transport always uses the page origin and validated DC number", ()
   for (const id of [0, 6, "2", 1.5, NaN, "https://elsewhere.example"]) assert.throws(() => relaySocketUrl("https://wc.example.com", id));
 });
 
-test("only supported user and group chats are listed, with their unread count", async () => {
+test("users, groups and channels are listed with their unread count, forums are not", async () => {
   const groups = [
     { peer: { id: 1, type: "user", displayName: "Ada", inputPeer: { _: "inputPeerUser", userId: 1, accessHash: 7n } }, unreadCount: 3 },
     { peer: { id: -2, type: "chat", chatType: "group", raw: {}, displayName: "Team", inputPeer: { _: "inputPeerChat", chatId: 2 } }, unreadCount: 0 },
-    { peer: { id: -3, type: "chat", chatType: "channel", raw: {}, displayName: "News", inputPeer: {} }, unreadCount: 9 },
+    { peer: { id: -3, type: "chat", chatType: "channel", raw: {}, displayName: "News", inputPeer: {} }, unreadCount: 9, raw: { draft: { _: "draftMessage", message: "later" } } },
+    { peer: { id: -5, type: "chat", chatType: "channel", raw: { adminRights: { postMessages: true } }, displayName: "Mine", inputPeer: {} }, unreadCount: 0 },
     { peer: { id: -4, type: "chat", chatType: "supergroup", raw: { forum: true }, displayName: "Forum", inputPeer: {} }, unreadCount: 1 },
   ];
   const chats = await listChats({ async *iterDialogs() { for (const dialog of groups) yield dialog; } });
-  assert.deepEqual(chats.map((chat) => chat.id), [1, -2]);
-  assert.deepEqual(chats.map((chat) => chat.unreadCount), [3, 0]);
+  assert.deepEqual(chats.map((chat) => chat.id), [1, -2, -3, -5]);
+  assert.deepEqual(chats.map((chat) => chat.unreadCount), [3, 0, 9, 0]);
+  assert.deepEqual(chats.map((chat) => chat.canPost), [true, true, false, true]);
+  assert.equal(chats[2].kind, "channel");
+  assert.equal(chats[2].draft, "later");
   assert.equal(chats[0].displayName, "Ada");
   assert.equal(chats[0].kind, "user");
   assert.equal(chats[1].kind, "group");

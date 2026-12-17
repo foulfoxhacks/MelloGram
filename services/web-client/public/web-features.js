@@ -23,7 +23,7 @@ const el = (tag, props = {}, ...kids) => {
 
 const EMOJI = "😀 😃 😄 😁 😆 😅 🤣 😂 🙂 😉 😊 😇 🥰 😍 🤩 😘 😋 😛 😜 🤪 🤗 🤭 🤫 🤔 😐 😏 😒 🙄 😬 😌 😔 😴 😷 🤯 🥳 😎 🤓 😕 😮 😳 🥺 😢 😭 😱 😤 😡 💀 🤡 👻 🤖 👋 👌 ✌️ 🤞 🤟 🤙 👍 👎 👏 🙌 🤝 🙏 💪 👀 ❤️ 🧡 💛 💚 💙 💜 🖤 🤍 💔 💯 🔥 ✨ ⭐ ⚡ 🎉 🎁 🏆 ☕ 🍕 🍔 🍺 🐶 🐱 🦊 🐻 🐼 🦄 🌈 ☀️ 🌙 ✅ ❌ ❓ ❗ ⚠️".split(" ");
 
-export function installFeatures({ client, sdk, signal, selected, openPeer, refreshSoon, status, me }) {
+export function installFeatures({ join, client, sdk, signal, selected, openPeer, refreshSoon, status, me }) {
   const composer = document.getElementById("compose");
   const draft = document.getElementById("compose-text");
   const tools = el("div", { class: "mw-compose-tools" });
@@ -362,6 +362,7 @@ export function installFeatures({ client, sdk, signal, selected, openPeer, refre
     showMenu(r.left, r.bottom + 4, [
       { label: "👥 New group", run: () => contacts(true) },
       { label: "📇 Contacts", run: () => contacts(false) },
+      { label: "🔗 Join by link", run: () => join() },
       { label: "🔖 Saved Messages", run: () => openPeer({ id: me.id, name: "Saved Messages", kind: "user" }) },
       { label: "🔒 Privacy and blocked users", run: privacy },
     ]);

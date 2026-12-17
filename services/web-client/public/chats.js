@@ -1,5 +1,6 @@
-import { parseFormatting, renderEntities, reactionList, QUICK_REACTIONS, showMenu, showDialog } from "./message-tools.js";
+import { parseFormatting, toMarkup, renderEntities, reactionList, QUICK_REACTIONS, showMenu, showDialog } from "./message-tools.js";
 import { installFeatures } from "./web-features.js";
+import { installActions } from "./web-actions.js";
 import { avatarColor, chatPreview, chatSubtitle, chatTime, dayLabel, initials, messageTime, unreadBadge } from "./chat-format.js";
 
 const byId = (id) => document.getElementById(id);
@@ -28,6 +29,7 @@ const FILTERS = {
   unread: (chat) => chat.unreadCount > 0,
   personal: (chat) => chat.kind === "user" && !chat.bot,
   groups: (chat) => chat.kind === "group",
+  channels: (chat) => chat.kind === "channel",
 };
 const PAGE_SIZE = 30;
 const MAX_HISTORY = 120;
@@ -342,7 +344,7 @@ export function openChats(client, sdk, user, onExit) {
     showDialog("Edit message", (body, close) => {
       const area = document.createElement("textarea");
       area.rows = 4;
-      area.value = message.text;
+      area.value = toMarkup(message.text, message.raw?.entities);
       const save = document.createElement("button");
       save.type = "button"; save.className = "mw-btn mw-primary"; save.textContent = "Save";
       save.addEventListener("click", () => { close(); void act("Edited.", () => client.editMessage({ chatId: selected().inputPeer, message: message.id, text: parseFormatting(area.value) })); });
@@ -538,6 +540,10 @@ export function openChats(client, sdk, user, onExit) {
         }
         bubble.append(row);
       }
+      const buttons = actions?.renderButtons(message);
+      if (buttons) bubble.append(buttons);
+      const views = message.raw?.views;
+      if (views) time.textContent = `👁 ${views.toLocaleString()} · ${time.textContent}`;
       bubble.append(time);
       item.setAttribute("aria-label", `${message.isOutgoing ? "You" : senderName}, ${time.textContent}`);
       item.addEventListener("contextmenu", (e) => { e.preventDefault(); messageMenu(message, e.clientX, e.clientY); });
@@ -638,6 +644,7 @@ export function openChats(client, sdk, user, onExit) {
 
   function choose(id = "") {
     setReply(null);
+    actions.saveDraft(selected(), draft.value.trim() ? draft.value : "");
     view?.abort();
     forgetPreviews();
     view = new AbortController();
@@ -650,7 +657,9 @@ export function openChats(client, sdk, user, onExit) {
     history = [];
     messagesEl.replaceChildren();
     composer.reset();
-    composer.hidden = !chat;
+    composer.hidden = !chat || chat.canPost === false;
+    if (chat?.draft) draft.value = chat.draft;
+    void actions.chosen(chat);
     heading.textContent = chat ? chat.displayName : "Choose a chat";
     subtitle.textContent = chatSubtitle(chat);
     convAvatar.hidden = !chat;
@@ -788,6 +797,7 @@ export function openChats(client, sdk, user, onExit) {
         abortSignal: AbortSignal.timeout(30000),
       });
       if (draft.value === text) draft.value = "";
+      chat.draft = ""; // Telegram clears it when a message is sent
       setReply(null);
       status.textContent = "Sent.";
       refreshSoon();
@@ -803,6 +813,7 @@ export function openChats(client, sdk, user, onExit) {
 
   function close(message) {
     features.dispose();
+    actions.dispose();
     lifetime.abort();
     view?.abort();
     clearTimeout(refreshTimer);
@@ -870,7 +881,7 @@ export function openChats(client, sdk, user, onExit) {
       try {
         conversations.set(key, {
           id: info.id, displayName: info.name, inputPeer: await client.resolvePeer(info.id),
-          unreadCount: 0, kind: info.kind === "user" ? "user" : "group", pinned: false, username: info.username ?? null,
+          unreadCount: 0, kind: info.kind === "user" ? "user" : "group", canPost: true, draft: "", pinned: false, username: info.username ?? null,
           members: null, status: null, lastSeen: null, bot: false, lastText: "", lastOutgoing: false, lastRead: false, photo: null, lastDate: null,
         });
       } catch (error) { status.textContent = sdk.telegramError(error, "That chat can't be opened here."); return; }
@@ -883,7 +894,9 @@ export function openChats(client, sdk, user, onExit) {
     }
   }
 
-  const features = installFeatures({ client, sdk, signal, selected, openPeer, refreshSoon, status, me: user });
+  const features = installFeatures({ join: () => actions.join(), client, sdk, signal, selected, openPeer, refreshSoon, status, me: user });
+
+  const actions = installActions({ client, sdk, signal, selected, refreshSoon, reloadChats: loadChats, deselect: () => choose(), status, parseFormatting });
 
   choose();
   void loadChats();

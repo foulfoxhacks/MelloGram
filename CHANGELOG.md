@@ -1,3 +1,21 @@
+## More of Telegram, in the app — 2026-12-17
+
+- Scheduled messages: see them per chat, edit, send now or delete.
+- Drafts follow you between devices, like in Telegram's own apps. Unsent text is now saved to your Telegram account when you switch chats; Settings → Telegram Account turns that off. Chats that use the end-to-end overlay never upload drafts.
+- Settings → Telegram Account: name, bio, username, photo, inactivity timer and websites signed in with Telegram. Settings → Chat Folders: create, edit, reorder and delete folders.
+- Pictures are sent as photos, and several at once as an album. Tick "Send as files" to keep full quality.
+- Links to Telegram chats, posts and invites open inside MelloGram. Invites show what you would join first.
+- Jump to any message, however old: replies, pins, search results and mentions load the right part of the chat.
+- Bots: buttons under messages, reply keyboards, commands, start links and inline bots such as @gif.
+- Groups and channels: edit name, photo, description and public link, protected content, signatures, topics, invite links, join requests, adding members, leaving and deleting. Comments open under channel posts.
+- Contacts: add by phone number, edit and remove. Auto-delete timers per chat.
+- Select several messages to copy, forward or delete. Message → Info shows read time, readers and who reacted.
+- Stories: watch, like, post a photo and delete. Opening a story tells its author, as in Telegram's apps; they can be hidden in Settings → Telegram Account.
+- Channels and bots show Telegram's sponsored messages, which its API terms require of other apps.
+- Read ticks, reactions, drafts and unread counts update live.
+- Fixed: editing a message no longer drops its formatting. A brief connection error no longer stops new messages until a restart.
+- Web client: channels, photos and files up to 4 MiB, scheduled messages, drafts, bot buttons, joining by link and leaving chats. Editing keeps formatting there too.
+
 ## Clicks, streaming and dependencies — 2026-12-11
 
 - Click Actions plugin: choose what double-click does on a message (edit your own and reply to others by default, or reply, react, copy) and what Shift+click does (delete your own message, with or without asking).

@@ -12,7 +12,7 @@
     "test": "node --test test/*.test.js",
     "build": "node scripts/build-browser.mjs",
     "preview": "node dev.mjs",
-    "check": "node --check src/worker.js && node --check src/capabilities.js && node --check public/app.js && node --check public/signin.js && node --check public/chats.js && npm test && npm run build"
+    "check": "node --check src/worker.js && node --check src/capabilities.js && node --check public/app.js && node --check public/signin.js && node --check public/chats.js && node --check public/web-actions.js && npm test && npm run build"
   },
   "devDependencies": {
     "esbuild": "^0.28.2",

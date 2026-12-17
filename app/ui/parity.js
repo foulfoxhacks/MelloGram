@@ -162,7 +162,12 @@
     },
   });
 
+  /** Forwards one message, or several from the same chat. */
   function forward(m) {
+    const list0 = Array.isArray(m) ? m : [m];
+    if (list0.some((x) => x.protected)) return UI.toast("This chat doesn't allow forwarding", "info");
+    m = list0[0];
+    const ids = list0.map((x) => x.id).sort((a, b) => a - b);
     const picked = new Set();
     const search = h("input", { type: "search", placeholder: "Search chats", autocomplete: "off" });
     const list = h("div", { class: "mg-forward-list" });
@@ -176,12 +181,12 @@
     };
     search.addEventListener("input", draw);
     draw();
-    const close = UI.modal("Forward message", [search, list,
+    const close = UI.modal(ids.length > 1 ? `Forward ${ids.length} messages` : "Forward message", [search, list,
       h("label", { class: "mg-forward-opt" }, hide, " Hide sender's name"), h("div", { class: "mg-toolbar" }, go)]);
     go.onclick = async () => {
       go.disabled = true;
       try {
-        const n = await Bridge.invoke("forward_messages", { request: { from_chat: m.chat_id, ids: [m.id], to_chats: [...picked].slice(0, 20), hide_sender: hide.checked } });
+        const n = await Bridge.invoke("forward_messages", { request: { from_chat: m.chat_id, ids, to_chats: [...picked].slice(0, 20), hide_sender: hide.checked } });
         close();
         UI.toast(`Forwarded to ${n} chat${n === 1 ? "" : "s"}`, "success");
       } catch (e) { go.disabled = false; UI.toast(String(e), "error"); }
@@ -262,7 +267,7 @@
       if (App().currentChat()?.id !== chat.id) return;
       const what = m ? (m.text || (m.media?.kind ? `[${m.media.kind}]` : "Media")) : "Tap to jump to it";
       pinnedBar.replaceChildren(h("b", { text: "📌 Pinned message" }), h("span", { text: what.replace(/\s+/g, " ").slice(0, 120) }));
-      pinnedBar.onclick = () => App().jumpTo(id);
+      pinnedBar.onclick = () => App().jumpFar(id);
       pinnedBar.hidden = false;
     } catch { /* no rights / offline */ }
   }
@@ -285,8 +290,8 @@
           results.replaceChildren(...(found.length ? found.map((m) => h("button", {
             class: "mg-search-hit",
             onclick: () => {
-              const loaded = App().loadedMessages().some((x) => x.id === m.id);
-              if (loaded) { close(); App().jumpTo(m.id); } else UI.toast("That message is further back — scroll up in the chat to load it.", "info");
+              close();
+              App().jumpFar(m.id);
             },
           }, h("small", { text: `${m.sender_name || (m.outgoing ? "You" : "")} · ${new Date(m.date * 1000).toLocaleString()}` }), h("span", { text: (m.text || "Media").slice(0, 200) })))
             : [h("p", { class: "mg-hint", text: "No messages found." })]));
@@ -301,5 +306,5 @@
   const composer = $("composer");
   if (composer && !composer.title) composer.title = "Formatting: **bold**  __italic__  ~~strike~~  ||spoiler||  `code`  ```block```  [text](https://link)";
 
-  window.MelloGram.Parity = { renderEntities, react };
+  window.MelloGram.Parity = { renderEntities, react, forward };
 })();

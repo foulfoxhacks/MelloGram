@@ -1,9 +1,11 @@
 import { connectWs } from "@fuman/net";
-import { Document, FileLocation, IdbStorage, IntermediatePacketCodec, TelegramClient, networkMiddlewares, tl } from "@mtcute/web";
+import { Document, FileLocation, IdbStorage, IntermediatePacketCodec, Long, TelegramClient, networkMiddlewares, tl } from "@mtcute/web";
 import qrcode from "qrcode-generator";
 
 // Picker GIFs arrive as raw TL documents; the page wraps them to send by file id.
 export { Document };
+/** The empty hash for calls that can answer "not modified". */
+export const longZero = Long.ZERO;
 
 const MAX_MEDIA = 4 * 1024 * 1024;
 // One IndexedDB database per browser profile. It holds the authorization key
@@ -119,8 +121,10 @@ export async function listChats(client) {
   const chats = [];
   for await (const dialog of client.iterDialogs({ limit: 100 })) {
     const peer = dialog.peer;
-    // Broadcast channels require a separate sponsored message integration.
-    if (peer.type !== "user" && (!["group", "supergroup"].includes(peer.chatType) || peer.raw?.forum)) continue;
+    // Forums need their topics, which this client does not show yet.
+    if (peer.type !== "user" && (!["group", "supergroup", "channel"].includes(peer.chatType) || peer.raw?.forum)) continue;
+    const channel = peer.chatType === "channel";
+    const draft = dialog.raw?.draft;
     const last = dialog.lastMessage ?? null;
     chats.push({
       id: peer.id,
@@ -129,7 +133,10 @@ export async function listChats(client) {
       unreadCount: dialog.unreadCount,
       // The extra fields mirror the desktop chat list: kind, pin, preview, time
       // and the header subtitle. All are optional so older peers still list.
-      kind: peer.type === "user" ? "user" : "group",
+      kind: peer.type === "user" ? "user" : channel ? "channel" : "group",
+      // Only the owner and admins allowed to post can write in a channel.
+      canPost: !channel || Boolean(peer.raw?.creator || peer.raw?.adminRights?.postMessages),
+      draft: draft?._ === "draftMessage" ? draft.message : "",
       pinned: Boolean(dialog.isPinned),
       username: peer.username ?? null,
       members: peer.type === "user" ? null : (peer.membersCount ?? null),

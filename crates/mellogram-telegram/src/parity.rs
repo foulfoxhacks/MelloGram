@@ -69,15 +69,23 @@ pub fn entities_to_tl(list: &[TextEntity]) -> Vec<tl::enums::MessageEntity> {
 pub fn reactions_of(m: &grammers_client::message::Message) -> Vec<ReactionCount> {
     let tl::enums::Message::Message(raw) = &m.raw else { return Vec::new() };
     let Some(tl::enums::MessageReactions::Reactions(r)) = &raw.reactions else { return Vec::new() };
+    reaction_counts(r)
+}
+
+pub(crate) fn reaction_label(r: &tl::enums::Reaction) -> String {
+    match r {
+        tl::enums::Reaction::Emoji(e) => e.emoticon.clone(),
+        tl::enums::Reaction::CustomEmoji(_) => "custom".into(),
+        tl::enums::Reaction::Paid => "paid".into(),
+        tl::enums::Reaction::Empty => "?".into(),
+    }
+}
+
+pub(crate) fn reaction_counts(r: &tl::types::MessageReactions) -> Vec<ReactionCount> {
     r.results
         .iter()
         .map(|tl::enums::ReactionCount::Count(c)| ReactionCount {
-            emoji: match &c.reaction {
-                tl::enums::Reaction::Emoji(e) => e.emoticon.clone(),
-                tl::enums::Reaction::CustomEmoji(_) => "custom".into(),
-                tl::enums::Reaction::Paid => "paid".into(),
-                tl::enums::Reaction::Empty => "?".into(),
-            },
+            emoji: reaction_label(&c.reaction),
             count: c.count,
             chosen: c.chosen_order.is_some(),
         })

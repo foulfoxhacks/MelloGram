@@ -379,6 +379,9 @@ pub struct SendRequest {
     /// `levels` are loudness samples for its waveform.
     #[serde(default)]
     voice: Option<VoiceRequest>,
+    /// Pictures as uncompressed files.
+    #[serde(default)]
+    as_files: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -444,6 +447,7 @@ pub async fn send_message(state: S<'_>, request: SendRequest) -> R<SendOutcome> 
     let mut msg = OutgoingMessage::text(request.chat_id, request.text);
     msg.reply_to = request.reply_to;
     msg.silent = request.silent;
+    msg.as_files = request.as_files;
     if let Some(at) = request.schedule_at {
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
         msg.schedule_at = Some(validate_schedule(at, now)?);
@@ -531,6 +535,7 @@ pub async fn send_message(state: S<'_>, request: SendRequest) -> R<SendOutcome> 
         return Ok(SendOutcome::Scheduled { at });
     }
     state.decorate(std::slice::from_mut(&mut result.message));
+    state.decorate(&mut result.more);
     Ok(SendOutcome::Sent(result))
 }
 

@@ -990,3 +990,37 @@ body.mg-sm-usernames .mg-info-row[data-field="also-known-as"] > :last-child { fi
 .mg-file-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 .mg-text-preview { max-height: 60vh; max-width: min(80vw, 760px); overflow: auto; white-space: pre-wrap; word-break: break-word;
   font: 12px/1.45 var(--mg-mono, ui-monospace, monospace); background: color-mix(in srgb, currentColor 6%, transparent); padding: 10px; border-radius: 8px; margin: 0; }
+
+/* ---- Telegram actions (actions.js, stories.js) ---- */
+.mg-forwarded { font-size: .82em; font-weight: 600; color: inherit; opacity: .85; }
+.mg-tick { margin-left: .35em; letter-spacing: -.2em; padding-right: .2em; color: inherit; opacity: .75; }
+.mg-tick.mg-read { opacity: 1; font-weight: 700; }
+.mg-mentions, .mg-chat > .mg-mentions { position: absolute; right: 18px; bottom: 144px; z-index: 3; min-width: 40px; height: 40px; padding: 0 10px; border: 0; border-radius: 20px; background: var(--mg-accent); color: var(--mg-accent-text); cursor: pointer; }
+.mg-mentions[hidden] { display: none; }
+.mg-mention-count { margin-right: 4px; }
+.mg-bot-buttons, .mg-bot-keyboard { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+.mg-bot-buttons > div, .mg-bot-keyboard > div { display: flex; gap: 4px; }
+.mg-bot-buttons .mg-btn, .mg-bot-keyboard .mg-btn { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
+.mg-bot-keyboard { max-height: 30vh; overflow-y: auto; margin: 0 0 8px; }
+.mg-inline-results { max-height: 40vh; overflow-y: auto; margin-bottom: 8px; border: 1px solid var(--mg-border); border-radius: var(--mg-radius); background: var(--mg-surface); }
+.mg-inline-results .mg-list-item, .mg-info-section button.mg-list-item { width: 100%; text-align: left; color: inherit; background: none; border: 0; cursor: pointer; }
+.mg-bot-keyboard[hidden], .mg-inline-results[hidden], .mg-join-bar[hidden], .mg-select-bar[hidden], .mg-sponsored[hidden], .mg-stories[hidden] { display: none; }
+.mg-comments-btn { display: block; width: 100%; margin-top: 6px; padding: 6px 0 0; border: 0; border-top: 1px solid color-mix(in srgb, currentColor 18%, transparent); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.mg-join-bar { padding: 8px 12px; text-align: center; border-top: 1px solid var(--mg-border); background: var(--mg-bg-2); }
+.mg-select-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 14px; background: var(--mg-bg-2); border-bottom: 1px solid var(--mg-border); }
+.mg-select-bar b { flex: 1; min-width: 6em; }
+.mg-selecting .mg-message { cursor: pointer; user-select: none; }
+.mg-message.mg-picked { outline: 2px solid var(--mg-accent); outline-offset: 2px; }
+.mg-sponsored { display: grid; gap: 3px; justify-items: start; padding: 8px 14px; border-top: 1px solid var(--mg-border); background: var(--mg-bg-2); max-height: 30vh; overflow-y: auto; }
+.mg-as-files { font-size: .85em; }
+.mg-stories { display: flex; gap: 10px; overflow-x: auto; padding: 8px 12px; border-bottom: 1px solid var(--mg-border); flex: none; }
+.mg-story { display: grid; justify-items: center; gap: 4px; width: 60px; flex: none; padding: 2px; border: 0; background: none; color: inherit; font-size: .72em; cursor: pointer; }
+.mg-story .mg-avatar { outline: 2px solid var(--mg-border); outline-offset: 2px; }
+.mg-story.mg-unseen .mg-avatar { outline-color: var(--mg-accent); }
+.mg-story > span { width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; }
+.mg-story-card { display: flex; flex-direction: column; gap: 8px; width: min(440px, 96vw); max-height: 94vh; padding: 12px; border-radius: var(--mg-radius); background: var(--mg-bg-2); color: var(--mg-text); overflow-y: auto; }
+.mg-story-bars { display: flex; gap: 3px; }
+.mg-story-bars i { flex: 1; height: 3px; border-radius: 2px; background: var(--mg-border); }
+.mg-story-bars .mg-on { background: var(--mg-accent); }
+.mg-story-stage { display: grid; place-items: center; min-height: 240px; }
+.mg-story-stage img, .mg-story-stage video { max-width: 100%; max-height: 66vh; border-radius: 8px; }
