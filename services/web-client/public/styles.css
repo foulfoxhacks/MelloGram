@@ -346,3 +346,12 @@ input:focus, textarea:focus { border-color: var(--mello-purple); }
 .tg-save-link { background: none; border: 0; padding: 0 0 2px; color: inherit; opacity: .75; font-size: 12px; text-decoration: underline; cursor: pointer; }
 .has-sticker { background: transparent !important; box-shadow: none !important; }
 .mw-row { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* ---- chat actions (web-actions.js) ---- */
+.tg-bot-buttons { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
+.tg-bot-buttons > div { display: flex; gap: 4px; }
+.tg-bot-buttons .mw-btn { flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; border: 1px solid rgba(255, 255, 255, .25); color: inherit; }
+.tg-sponsored { display: grid; gap: 4px; justify-items: start; padding: 10px 16px; border-top: 1px solid rgba(255, 255, 255, .12); }
+.tg-sponsored[hidden] { display: none; }
+.tg-sponsored p { margin: 0; }
+.tg-sponsored small { opacity: .7; }

@@ -280,7 +280,7 @@
       found.messages.length ? h("h5", { text: "Messages" }) : null,
       ...found.messages.map((m) => h("button", { class: "mg-list-item mg-found-msg", onclick: async () => {
         await openPerson({ id: m.chat_id, name: titleOf(m.chat_id) || m.display_name || m.sender_name || "Chat", kind: m.chat_id > 0 ? "user" : "group" });
-        App().jumpTo(m.id);
+        App().jumpFar(m.id);
       } }, h("div", { class: "mg-list-main" },
         h("b", { text: titleOf(m.chat_id) || m.display_name || m.sender_name || "Chat" }),
         h("div", { class: "mg-hint", text: `${m.sender_name ? `${m.sender_name}: ` : ""}${(m.text || "📎").slice(0, 120)}` }),
@@ -355,6 +355,8 @@
       { label: "👥 New group", onClick: () => newChat(false) },
       { label: "📢 New channel", onClick: () => newChat(true) },
       { label: "📇 Contacts", onClick: () => showContacts(false) },
+      { label: "➕ Add contact", onClick: () => window.MelloGram.Actions.newContact() },
+      { label: "🔗 Open link or username", onClick: () => window.MelloGram.Actions.askLink() },
       { label: "🔖 Saved Messages", onClick: openSaved },
     ]);
     e.stopPropagation();
@@ -374,7 +376,7 @@
     const item = (m) => {
       const md = m.media;
       if (kind === "media" || kind === "gifs") {
-        const cell = h("button", { class: "mg-shared-cell", title: new Date(m.date * 1000).toLocaleString(), onclick: () => App().jumpTo(m.id) },
+        const cell = h("button", { class: "mg-shared-cell", title: new Date(m.date * 1000).toLocaleString(), onclick: () => App().jumpFar(m.id) },
           h("span", { text: md?.kind === "video" ? "▶" : "🖼" }));
         Bridge.invoke("media_file", { chatId: m.chat_id, messageId: m.id, variant: "thumb", mime: null }).then((f) => { if (f?.url) cell.replaceChildren(h("img", { src: f.url, alt: "", loading: "lazy" })); }).catch(() => {});
         return cell;
@@ -383,9 +385,9 @@
         const url = md?.web?.url || (m.text.match(/https?:\/\/\S+/) || [])[0];
         return h("div", { class: "mg-shared-row" }, h("b", { text: md?.web?.title || url || "Link" }),
           url ? h("a", { href: url, target: "_blank", rel: "noopener noreferrer", text: url }) : null,
-          h("button", { class: "mg-btn mg-btn-small", text: "Show in chat", onclick: () => App().jumpTo(m.id) }));
+          h("button", { class: "mg-btn mg-btn-small", text: "Show in chat", onclick: () => App().jumpFar(m.id) }));
       }
-      return h("button", { class: "mg-shared-row", onclick: () => App().jumpTo(m.id) },
+      return h("button", { class: "mg-shared-row", onclick: () => App().jumpFar(m.id) },
         h("b", { text: md?.file_name || md?.title || (md?.kind === "voice" ? "Voice message" : md?.kind === "round-video" ? "Video message" : "File") }),
         h("small", { class: "mg-muted", text: [md?.performer, md?.duration ? `${Math.round(md.duration)} s` : null, md?.size ? `${(md.size / 1048576).toFixed(1)} MB` : null, new Date(m.date * 1000).toLocaleDateString()].filter(Boolean).join(" · ") }));
     };
@@ -430,18 +432,19 @@
   function topicsSection(chat) {
     const box = h("div", { class: "mg-topics" });
     const btn = h("button", { class: "mg-btn", text: "Topics", onclick: async () => {
-      btn.disabled = true;
       try {
         const topics = await Bridge.invoke("forum_topics", { chatId: chat.id });
         box.replaceChildren(...(topics.length ? topics.map((t) => h("button", { class: "mg-list-item mg-topic", onclick: () => openTopic(chat, t) },
           h("span", { class: "mg-topic-dot", style: `background:#${(t.color >>> 0).toString(16).padStart(6, "0").slice(-6)}` }),
           h("div", { class: "mg-list-main" }, h("b", { text: `${t.pinned ? "📌 " : ""}${t.closed ? "🔒 " : ""}${t.title}` })),
-          t.unread ? h("span", { class: "mg-unread", text: t.unread }) : null)) : [h("p", { class: "mg-hint", text: "This group has no topics." })]));
+          t.unread ? h("span", { class: "mg-unread", text: t.unread }) : null,
+          h("span", { class: "mg-icon-btn", role: "button", title: "Topic options", text: "⋯", onclick: (e) => { e.stopPropagation(); window.MelloGram.Actions.topicMenu(e, chat, t, () => btn.click()); } }))) : [h("p", { class: "mg-hint", text: "This group has no topics." })]));
       } catch (e) {
         box.replaceChildren(h("p", { class: "mg-hint", text: /FORUM|CHANNEL_INVALID|not a forum/i.test(String(e)) ? "Topics are off in this group." : String(e) }));
       }
     } });
-    return h("section", { class: "mg-info-section" }, h("h4", { text: "Forum" }), btn, box);
+    return h("section", { class: "mg-info-section" }, h("h4", { text: "Forum" }), h("div", { class: "mg-toolbar" }, btn,
+      h("button", { class: "mg-btn", text: "New topic", onclick: () => window.MelloGram.Actions.newTopic(chat, () => btn.click()) })), box);
   }
 
   window.MelloGram.Info?.extras.add((chat, info, panel) => {
@@ -463,7 +466,7 @@
       } }));
     }
     const members = panel.querySelector(".mg-info-members");
-    const add = [actions.children.length ? actions : null, sharedMedia(chat), info.kind === "supergroup" || info.kind === "group" ? topicsSection(chat) : null].filter(Boolean);
+    const add = [actions.children.length ? actions : null, sharedMedia(chat), info.forum ? topicsSection(chat) : null].filter(Boolean);
     if (members) members.before(...add); else panel.append(...add);
   });
 
@@ -541,5 +544,5 @@
   }
 
   window.MelloGram.Polls = { render: renderPoll, create: createPoll };
-  window.MelloGram.Features = { privacyPage, openPicker, showContacts, newChat, openSaved, globalSearch };
+  window.MelloGram.Features = { openTopic, openPerson, privacyPage, openPicker, showContacts, newChat, openSaved, globalSearch };
 })();

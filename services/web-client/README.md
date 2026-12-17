@@ -27,10 +27,11 @@ centres. The authorization key and peer cache live in this browser's IndexedDB
 accounts, sessions or messages.
 
 The beta supports QR sign-in and phone sign-in where Telegram delivers a
-supported code, recent direct chats and groups, paged message history, text
-sending and downloads up to 4 MiB. Some verification methods, account creation,
-broadcast channels, group topics, uploads and ephemeral content require the
-desktop or Android app. Ordinary Telegram chats do not use the MelloGram
+supported code, recent direct chats, groups and channels, paged message history,
+text, photos and files up to 4 MiB each way, scheduled messages, drafts and bot
+buttons. Channels show Telegram's sponsored messages, as its API terms require.
+Some verification methods, account creation, group topics and ephemeral content
+require the desktop or Android app. Ordinary Telegram chats do not use the MelloGram
 overlay. The demo generates throwaway identities and never stores their keys.
 
 **Sign out** revokes the session at Telegram and clears the local copy.

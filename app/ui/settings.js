@@ -39,6 +39,8 @@
     media: { group: "System", label: "Media & Storage", render: renderMedia },
     network: { group: "Security", label: "Network & Tunnels", render: renderNetwork },
     devices: { group: "Security", label: "Devices", render: renderDevices },
+    tgaccount: { group: "Security", label: "Telegram Account", render: () => window.MelloGram.Actions.accountPage() },
+    tgfolders: { group: "System", label: "Chat Folders", render: () => window.MelloGram.Actions.foldersPage() },
     tgprivacy: { group: "Security", label: "Telegram Privacy", render: () => window.MelloGram.Features.privacyPage() },
     general: { group: "System", label: "General", render: renderGeneral },
     about: { group: "System", label: "About & Updates", render: renderAbout },
@@ -422,7 +424,10 @@
       let sessions;
       try { sessions = (await Bridge.invoke("list_sessions")) || []; } catch (e) { list.replaceChildren(h("p", { class: "mg-error", text: String(e) })); return; }
       const when = (s) => new Date(s * 1000).toLocaleString();
-      list.replaceChildren(...sessions.map((s) => h("div", { class: `mg-list-item mg-device${s.current ? " mg-current" : ""}` },
+      list.replaceChildren(sessions.length > 1 ? h("button", { class: "mg-btn mg-danger", text: "Sign out all other devices", onclick: async () => {
+        if (!(await UI.confirm("Sign out all other devices?", "Every other app and browser signed in to your account has to sign in again.", "Sign out"))) return;
+        try { await Bridge.invoke("terminate_other_sessions"); UI.toast("Other devices signed out", "success"); show("devices"); } catch (e) { UI.toast(String(e), "error"); }
+      } }) : "", ...sessions.map((s) => h("div", { class: `mg-list-item mg-device${s.current ? " mg-current" : ""}` },
         h("div", { class: "mg-list-main" },
           h("b", { text: `${s.app || "Unknown app"}${s.current ? " — this device" : ""}` }),
           h("div", { class: "mg-hint", text: [s.device, s.platform].filter(Boolean).join(" · ") }),

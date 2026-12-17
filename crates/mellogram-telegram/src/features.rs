@@ -126,7 +126,7 @@ impl Telegram {
         }
     }
 
-    fn person_from_chat(&self, c: &tl::enums::Chat) -> Option<Person> {
+    pub(crate) fn person_from_chat(&self, c: &tl::enums::Chat) -> Option<Person> {
         let (id, title, username, kind, photo) = match c {
             tl::enums::Chat::Chat(c) => (-c.id, c.title.clone(), None, "group", chat_photo(&c.photo)),
             tl::enums::Chat::Channel(c) => (
@@ -423,7 +423,7 @@ pub struct InviteLink {
     pub expires: Option<i64>,
 }
 
-fn message_id(m: &tl::enums::Message) -> i32 {
+pub(crate) fn message_id(m: &tl::enums::Message) -> i32 {
     match m {
         tl::enums::Message::Message(m) => m.id,
         tl::enums::Message::Service(m) => m.id,

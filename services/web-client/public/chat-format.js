@@ -63,6 +63,9 @@ export function dayLabel(value, now = new Date()) {
 /** Header subtitle under the chat name. */
 export function chatSubtitle(chat) {
   if (!chat) return "";
+  if (chat.kind === "channel") {
+    return Number.isInteger(chat.members) ? `${chat.members.toLocaleString("en-GB")} subscriber${chat.members === 1 ? "" : "s"}` : "Channel";
+  }
   if (chat.kind === "group") {
     return Number.isInteger(chat.members) ? `${chat.members.toLocaleString("en-GB")} member${chat.members === 1 ? "" : "s"}` : "Group";
   }

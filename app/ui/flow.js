@@ -16,14 +16,14 @@
 
   const badge = h("span", { class: "mg-jump-count", hidden: true });
   const jump = h("button", { class: "mg-jump-latest", title: "Jump to latest", "aria-label": "Jump to latest message", hidden: true,
-    onclick: () => box.scrollTo({ top: box.scrollHeight, behavior: reduceMotion.matches ? "auto" : "smooth" }) }, "⌄", badge);
+    onclick: () => (App().detached() ? App().latest() : box.scrollTo({ top: box.scrollHeight, behavior: reduceMotion.matches ? "auto" : "smooth" })) }, "⌄", badge);
   document.querySelector(".mg-composer").append(jump);
 
   let unseen = 0;
   let newest = 0;
   const fromBottom = () => box.scrollHeight - box.scrollTop - box.clientHeight;
   function update() {
-    const away = fromBottom() > 320;
+    const away = fromBottom() > 320 || App()?.detached();
     if (!away) unseen = 0;
     jump.hidden = !away;
     badge.hidden = unseen === 0;
@@ -40,7 +40,7 @@
     let top = newest;
     for (const el of box.querySelectorAll(".mg-message[data-id]")) {
       const id = Number(el.dataset.id);
-      if (id > newest && newest && !el.classList.contains("mg-out") && fromBottom() > 320) unseen++;
+      if (id > newest && newest && !App().detached() && !el.classList.contains("mg-out") && fromBottom() > 320) unseen++;
       if (id > top) top = id;
     }
     newest = top;

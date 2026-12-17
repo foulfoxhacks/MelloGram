@@ -22,6 +22,9 @@ pub struct OutgoingMessage {
     /// Formatting (bold, links…) for `text`, UTF-16 offsets.
     #[serde(default)]
     pub entities: Vec<crate::format::TextEntity>,
+    /// Send pictures as uncompressed files instead of photos.
+    #[serde(default)]
+    pub as_files: bool,
 }
 
 impl OutgoingMessage {
@@ -96,6 +99,50 @@ pub struct IncomingMessage {
     /// Pinned in its chat.
     #[serde(default)]
     pub pinned: bool,
+    /// Channel post view and forward counts.
+    #[serde(default)]
+    pub views: Option<i32>,
+    #[serde(default)]
+    pub forwards: Option<i32>,
+    /// Original author when the message was forwarded.
+    #[serde(default)]
+    pub forwarded_from: Option<String>,
+    /// Comment count of a channel post with a discussion group.
+    #[serde(default)]
+    pub comments: Option<i32>,
+    /// Quoted part of the message this one replies to.
+    #[serde(default)]
+    pub quote: Option<String>,
+    /// The sender or chat forbids saving and forwarding this message.
+    #[serde(default)]
+    pub protected: bool,
+    /// Bot buttons under the message.
+    #[serde(default)]
+    pub buttons: Vec<Vec<MessageButton>>,
+    /// Bot keyboard offered instead of typing.
+    #[serde(default)]
+    pub keyboard: Option<ReplyKeyboard>,
+}
+
+/// One inline button. Callback data stays in the backend: the UI presses a
+/// button by its row and column.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MessageButton {
+    pub text: String,
+    /// "callback" | "url" | "copy" | "switch-inline" | "user" | "unsupported"
+    pub kind: String,
+    /// Address, text to copy, inline query or user id, depending on `kind`.
+    #[serde(default)]
+    pub value: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReplyKeyboard {
+    /// No rows removes the keyboard shown before.
+    pub rows: Vec<Vec<String>>,
+    pub single_use: bool,
+    #[serde(default)]
+    pub placeholder: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

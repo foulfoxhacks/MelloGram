@@ -203,3 +203,24 @@ export function showDialog(title, build) {
   body.querySelector("input, textarea, button")?.focus();
   return close;
 }
+
+const MARKS = Object.fromEntries(PAIRS.map(([marker, type]) => [type, marker]));
+
+/** The reverse of parseFormatting: text with its raw entities as markers, so
+ *  editing a message keeps its formatting. */
+export function toMarkup(text, entities = []) {
+  const marks = [];
+  for (const e of entities) {
+    const [open, close] = MARKS[e._] ? [MARKS[e._], MARKS[e._]]
+      : e._ === "messageEntityCode" ? ["`", "`"]
+        : e._ === "messageEntityPre" ? [`\`\`\`${e.language || ""}\n`, "```"]
+          : e._ === "messageEntityTextUrl" ? ["[", `](${e.url})`] : [];
+    if (open) marks.push([e.offset, 1, e.length, open], [e.offset + e.length, 0, -e.length, close]);
+  }
+  // At one place: close inner before outer, then open outer before inner.
+  marks.sort((a, b) => a[0] - b[0] || a[1] - b[1] || b[2] - a[2]);
+  let out = "";
+  let last = 0;
+  for (const [at, , , mark] of marks) { out += text.slice(last, at) + mark; last = at; }
+  return out + text.slice(last);
+}

@@ -198,7 +198,7 @@
         link ? h("button", { class: "mg-btn", text: "QR code", onclick: () => showQr(link, chat.title) }) : null,
         h("button", { class: "mg-btn", text: "Copy ID", onclick: () => navigator.clipboard.writeText(String(chat.id)).then(() => UI.toast("ID copied", "success")) }),
         info.personal_channel_id ? h("button", { class: "mg-btn", text: "Personal channel", onclick: () => App().openChatById(info.personal_channel_id).catch((e) => UI.toast(String(e), "info")) }) : null,
-        info.pinned_message_id ? h("button", { class: "mg-btn", text: "Pinned message", onclick: () => App().jumpTo(info.pinned_message_id) }) : null,
+        info.pinned_message_id ? h("button", { class: "mg-btn", text: "Pinned message", onclick: () => App().jumpFar(info.pinned_message_id) }) : null,
         info.linked_chat_id ? h("button", { class: "mg-btn", text: info.kind === "channel" ? "Discussion group" : "Linked channel", onclick: () => App().openChatById(info.linked_chat_id).catch((e) => UI.toast(String(e), "info")) }) : null),
       members,
     ].filter(Boolean));

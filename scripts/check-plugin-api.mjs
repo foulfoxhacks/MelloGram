@@ -4,8 +4,9 @@
 // ship as a runtime crash.
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const root = new URL("..", import.meta.url).pathname;
+const root = fileURLToPath(new URL("..", import.meta.url));
 const mg = readFileSync(join(root, "app/ui/mg.js"), "utf8");
 const start = mg.indexOf("function createPluginApi");
 if (start < 0) throw new Error("createPluginApi not found in app/ui/mg.js");

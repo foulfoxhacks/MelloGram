@@ -43,7 +43,7 @@ export function capabilities(beta = false) {
       label: "Chats, messages, media",
       ready: false,
       beta,
-      detail: beta ? "Recent direct chats and groups with unread counts, paged history, text messages and downloads up to 4 MiB." : "Available only when the messaging beta is enabled. The Worker does not store messages.",
+      detail: beta ? "Recent direct chats, groups and channels with unread counts, drafts, paged history, text, photos and files up to 4 MiB each way, scheduled messages and bot buttons. Forum topics are not shown yet." : "Available only when the messaging beta is enabled. The Worker does not store messages.",
     },
     {
       id: "voice",
