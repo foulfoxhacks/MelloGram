@@ -188,7 +188,7 @@ pub fn save_melloid_profile(state: S<'_>, mut profile: MelloProfile) -> R<MelloP
 
 // ---- login -----------------------------------------------------------------------
 
-async fn after_login(state: &Arc<AppState>, login: LoginState) -> R<LoginState> {
+pub(crate) async fn after_login(state: &Arc<AppState>, login: LoginState) -> R<LoginState> {
     if let LoginState::Ready { me } = &login {
         state.record_me(me);
         if let Some(tg) = state.tg.lock().await.clone() {

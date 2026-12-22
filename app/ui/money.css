@@ -1,0 +1,51 @@
+/* Account security (account_security.js) and Money (money.js). */
+.mg-sec-form { display: flex; flex-direction: column; gap: 10px; }
+.mg-sec-field { display: flex; flex-direction: column; gap: 4px; }
+.mg-sec-field.mg-check { flex-direction: row; align-items: center; }
+.mg-sec-field input:not([type="checkbox"]) { width: 100%; box-sizing: border-box; }
+.mg-sec-warn { color: var(--mg-danger); }
+.mg-sec-box { border: 1px solid var(--mg-border, rgba(127,127,127,.3)); border-radius: 8px; padding: 8px 12px; margin: 8px 0; }
+.mg-sec-warn-box { border-color: var(--mg-danger); }
+.mg-sec-actions { flex-wrap: wrap; }
+.mg-sec-meter { display: flex; flex-direction: column; gap: 2px; }
+.mg-sec-meter-track { height: 4px; border-radius: 2px; background: rgba(127,127,127,.25); overflow: hidden; }
+.mg-sec-meter-bar { display: block; height: 100%; width: 0; transition: width .2s; background: var(--mg-danger); }
+.mg-sec-meter[data-score="0"] .mg-sec-meter-bar { width: 10%; }
+.mg-sec-meter[data-score="1"] .mg-sec-meter-bar { width: 30%; }
+.mg-sec-meter[data-score="2"] .mg-sec-meter-bar { width: 55%; background: #e0a020; }
+.mg-sec-meter[data-score="3"] .mg-sec-meter-bar { width: 80%; background: #3aa55d; }
+.mg-sec-meter[data-score="4"] .mg-sec-meter-bar { width: 100%; background: #2e9d4f; }
+.mg-login-forgot { align-self: flex-start; margin-top: 4px; }
+
+.mg-money-balance { font-size: 2em; font-weight: 600; margin: 4px 0; }
+.mg-money-num { white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums; }
+.mg-money-in { color: #2e9d4f; }
+.mg-money-out { color: var(--mg-danger); }
+.mg-money-tx { align-items: center; }
+.mg-money-tabs { display: flex; gap: 6px; margin-bottom: 6px; }
+.mg-money-tabs .mg-active { border-color: var(--mg-accent); }
+.mg-money-prices { width: 100%; border-collapse: collapse; }
+.mg-money-prices td { padding: 3px 0; }
+.mg-money-total { font-size: 1.1em; }
+.mg-money-photo { max-width: 100%; max-height: 180px; border-radius: 8px; object-fit: cover; }
+.mg-money-choices { display: flex; flex-direction: column; gap: 6px; }
+.mg-money-gifts { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; max-height: 60vh; overflow: auto; }
+.mg-money-saved { max-height: none; }
+.mg-money-gift { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px; border-radius: 10px; background: var(--mg-surface); border: 1px solid transparent; color: inherit; text-align: center; }
+button.mg-money-gift { cursor: pointer; }
+button.mg-money-gift:hover { border-color: var(--mg-accent); }
+.mg-money-gift small { color: var(--mg-muted); font-size: .8em; }
+.mg-money-gift .mg-toolbar { flex-wrap: wrap; justify-content: center; }
+.mg-money-hidden { opacity: .6; }
+.mg-money-gift-art { font-size: 40px; line-height: 64px; width: 64px; height: 64px; display: flex; align-items: center; justify-content: center; }
+.mg-money-gift-art img { max-width: 64px; max-height: 64px; }
+.mg-money-msg { font-style: italic; }
+.mg-money-features { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px; margin: 8px 0; }
+.mg-money-features > div { display: flex; flex-direction: column; background: var(--mg-surface); border-radius: 8px; padding: 8px 10px; }
+.mg-money-addr { word-break: break-all; font-family: monospace; }
+
+/* Phones: full-width buttons and a single gift column pair. */
+body.mg-mobile .mg-sec-actions .mg-btn, body.mg-mobile .mg-money .mg-toolbar .mg-btn { flex: 1 1 100%; }
+body.mg-mobile .mg-money-gifts { grid-template-columns: repeat(2, 1fr); }
+body.mg-mobile .mg-money-features { grid-template-columns: 1fr; }
+body.mg-mobile .mg-sec-field input { font-size: 16px; }

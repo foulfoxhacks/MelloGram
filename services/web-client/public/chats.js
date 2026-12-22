@@ -1,6 +1,7 @@
 import { parseFormatting, toMarkup, renderEntities, reactionList, QUICK_REACTIONS, showMenu, showDialog } from "./message-tools.js";
 import { installFeatures } from "./web-features.js";
 import { installActions } from "./web-actions.js";
+import { installMoney } from "./web-money.js";
 import { avatarColor, chatPreview, chatSubtitle, chatTime, dayLabel, initials, messageTime, unreadBadge } from "./chat-format.js";
 import { aroundWindow, commentsOf, quoteOf, selectionActions, selectionText } from "./thread-tools.js";
 import { messageLink, parseTmeLink } from "./link-parse.js";
@@ -1019,6 +1020,7 @@ export function openChats(client, sdk, user, onExit, { db } = {}) {
     for (const m of modules) { try { m.dispose?.(); } catch { /* keep closing */ } }
     features.dispose();
     actions.dispose();
+    money.dispose();
     lifetime.abort();
     view?.abort();
     clearTimeout(refreshTimer);
@@ -1187,6 +1189,8 @@ export function openChats(client, sdk, user, onExit, { db } = {}) {
     const target = parseTmeLink(a.href);
     if (target && ctx.handleLink(target, a.href)) event.preventDefault();
   }, { signal });
+
+  const money = installMoney({ client, sdk, status });
 
   choose();
   void loadChats();
