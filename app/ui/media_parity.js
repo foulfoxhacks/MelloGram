@@ -788,5 +788,5 @@ if (typeof window !== "undefined" && window.MelloGram) (() => {
     }
   }).observe(document.body, { childList: true, subtree: true });
 
-  window.MelloGram.MediaParity = { openSendDialog, recordRound, videoPhotoButton, player: Player, pure: P };
+  window.MelloGram.MediaParity = { openSendDialog, recordRound, videoPhotoButton, profileVideoDialog, player: Player, pure: P };
 })();

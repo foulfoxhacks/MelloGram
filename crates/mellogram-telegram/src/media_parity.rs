@@ -139,7 +139,7 @@ fn clean_tag(s: &Option<String>) -> Option<String> {
 
 /// Checks the probed metadata so Telegram never gets a nonsensical attribute.
 pub fn validate(media: &RichMedia) -> Result<()> {
-    let ok_duration = |d: f64| d.is_finite() && d >= 0.0 && d <= 24.0 * 3600.0;
+    let ok_duration = |d: f64| d.is_finite() && (0.0..=24.0 * 3600.0).contains(&d);
     match media.kind {
         RichKind::Video | RichKind::Round | RichKind::Gif => {
             let v = media.video.as_ref().ok_or_else(|| bad("the video's length and size are missing"))?;
