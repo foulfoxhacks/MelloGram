@@ -4,7 +4,7 @@
 .mg-bot-menu { padding: 4px 10px; font-size: 13px; max-width: 9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .mg-miniapp-overlay {
-  position: fixed; inset: 0; z-index: 900; display: flex; flex-direction: column;
+  position: fixed; inset: 0; z-index: 45; /* below dialogs (.mg-overlay, 50) */ display: flex; flex-direction: column;
   background: var(--mg-bg); color: var(--mg-text);
 }
 .mg-miniapp-overlay[hidden] { display: none; }
@@ -23,7 +23,7 @@
 .mg-miniapp-bar .mg-btn { flex: 1; padding: 12px; }
 .mg-miniapp-bar .mg-btn[hidden] { display: none; }
 .mg-miniapp-pill {
-  position: fixed; right: 12px; bottom: 84px; z-index: 899; padding: 8px 14px; border: 0; border-radius: 18px;
+  position: fixed; right: 12px; bottom: 84px; z-index: 44; padding: 8px 14px; border: 0; border-radius: 18px;
   background: var(--mg-accent); color: var(--mg-accent-text); box-shadow: 0 4px 14px rgba(0, 0, 0, .3); cursor: pointer;
 }
 .mg-miniapp-popup-text { white-space: pre-wrap; word-break: break-word; }

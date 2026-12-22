@@ -313,8 +313,11 @@
     if (!slug && s) return;
     if (money?.openInvoice) {
       try {
-        const status = await money.openInvoice({ slug, botId: s?.bot_id, source: "mini-app", onClose: (st) => s && deliver(s, "invoice_closed", { slug, status: st || "cancelled" }) });
-        if (s && typeof status === "string") deliver(s, "invoice_closed", { slug, status });
+        // openInvoice(slugOrInvoice) resolves to the outcome ("paid",
+        // "cancelled", "failed", "pending") or an object carrying it.
+        const r = await money.openInvoice(slug);
+        const status = typeof r === "string" ? r : (r?.status || "cancelled");
+        if (s) deliver(s, "invoice_closed", { slug, status });
       } catch (e) { fail(e); if (s) deliver(s, "invoice_closed", { slug, status: "failed" }); }
       return;
     }
@@ -407,7 +410,7 @@
       case "url-auth": await urlAuth(m, b, row, column); return true;
       case "buy": {
         const money = window.MelloMoney;
-        if (money?.openInvoice) await money.openInvoice({ chatId: m.chat_id, messageId: m.id, source: "message" });
+        if (money?.openInvoice) await money.openInvoice({ chat_id: m.chat_id, message_id: m.id });
         else UI.toast("Payments aren't available in this version of MelloGram yet. Pay in an official Telegram app.", "info");
         return true;
       }
