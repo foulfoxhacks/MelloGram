@@ -36,6 +36,8 @@
     const readout = h("div", { class: "mg-chart-readout mg-hint", "aria-live": "polite" });
     const legend = h("div", { class: "mg-chart-legend" });
     const hidden = new Set();
+    let picked = null;
+    const zoomBtn = h("button", { class: "mg-btn mg-small", hidden: true, onclick: () => picked != null && onZoom(c.x[picked]) });
     const n = Math.max(c.x.length, ...c.series.map((s) => s.values.length));
     const isTime = c.x.length > 0 && c.x[0] > 1e11;
     const span = isTime && c.x.length > 1 ? c.x[c.x.length - 1] - c.x[0] : 0;
@@ -123,17 +125,22 @@
         const x = ((e.clientX - r.left) / r.width) * W;
         return Math.max(0, Math.min(n - 1, Math.round(((x - L) / (W - L - R)) * (n - 1))));
       };
-      hit.addEventListener("mousemove", (e) => {
-        const k = at(e);
+      const point = (k) => {
         cursor.setAttribute("x1", px(k));
         cursor.setAttribute("x2", px(k));
         cursor.setAttribute("visibility", "visible");
         readout.textContent = `${xLabel(k)} — ${vis.map(({ s }) => `${s.name}: ${num(s.values[k] || 0)}`).join(" · ")}`;
-      });
-      hit.addEventListener("mouseleave", () => cursor.setAttribute("visibility", "hidden"));
+        picked = k;
+        zoomBtn.hidden = !(onZoom && isTime);
+        zoomBtn.textContent = `Zoom into ${xLabel(k)}`;
+      };
+      hit.addEventListener("pointermove", (e) => { if (e.pointerType === "mouse") point(at(e)); });
+      hit.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") cursor.setAttribute("visibility", "hidden"); });
+      // A tap shows the values; zooming is then a button, since a touch has no hover.
+      hit.addEventListener("pointerdown", (e) => { if (e.pointerType !== "mouse") point(at(e)); });
       if (onZoom && isTime) {
         hit.style.cursor = "zoom-in";
-        hit.addEventListener("click", (e) => onZoom(c.x[at(e)]));
+        hit.addEventListener("click", (e) => { if (!matchMedia("(hover: none)").matches) onZoom(c.x[at(e)]); });
       }
       canvas.append(cursor, hit);
     }
@@ -150,8 +157,9 @@
       return b;
     }));
     draw();
-    readout.textContent = onZoom && isTime ? "Hover for values; click a day to zoom in." : "Hover for values.";
-    box.append(canvas, c.series.length > 1 ? legend : "", readout);
+    const touch = matchMedia("(hover: none)").matches;
+    readout.textContent = `${touch ? "Tap" : "Point at"} the chart for values${onZoom && isTime ? (touch ? ", then zoom into that day" : "; click a day to zoom in") : ""}.`;
+    box.append(canvas, c.series.length > 1 ? legend : "", readout, onZoom && isTime && touch ? zoomBtn : "");
     return box;
   }
 
