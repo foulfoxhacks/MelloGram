@@ -103,12 +103,13 @@ export default {
       return done(new Response(null, { status: 308, headers: { Location: url.toString() } }));
     }
 
-    // MTProto transport relay: /relay/dc/<1-5>. A 101 upgrade carries the
-    // socket itself, so it is returned unwrapped: copying the response into a
-    // new one would drop the WebSocket.
-    const relay = url.pathname.match(/^\/relay\/dc\/([^/]+)$/);
+    // MTProto transport relay: /relay/dc/<1-5> for the chat connection and
+    // /relay/media/<1-5> for file pages. A 101 upgrade carries the socket
+    // itself, so it is returned unwrapped: copying the response into a new one
+    // would drop the WebSocket.
+    const relay = url.pathname.match(/^\/relay\/(dc|media)\/([^/]+)$/);
     if (relay) {
-      const response = await relayFetch(request, env, relay[1]);
+      const response = await relayFetch(request, env, relay[2], relay[1]);
       return response.status === 101 ? response : done(response);
     }
 

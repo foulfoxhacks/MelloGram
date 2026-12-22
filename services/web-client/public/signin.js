@@ -2,6 +2,11 @@
 // by QR code or phone code. The client and its keys live in IndexedDB through
 // mtcute's IdbStorage; nothing is sent to the Worker beyond opaque MTProto.
 import { openChats } from "./chats.js";
+import { others, readAccounts, removeAccount, switchTo, writeAccounts } from "./accounts-store.js";
+
+// Several accounts: each has its own database; this page signs in to the active one.
+const registry = () => { try { return globalThis.localStorage ?? null; } catch { return null; } };
+const activeDb = () => readAccounts(registry()).active;
 
 const byId = (id) => document.getElementById(id);
 const signin = byId("signin");
@@ -95,7 +100,7 @@ async function boot() {
       }),
     ]);
     if (!response.ok) throw new Error("Sign-in unavailable");
-    const client = sdk.createTelegram(await response.json());
+    const client = sdk.createTelegram(await response.json(), location.href, activeDb());
     if (!available) {
       void client.destroy().catch(() => {});
       return;
@@ -108,6 +113,7 @@ async function boot() {
     if (!available) return;
     if (user) return signedInAs(user);
     note.textContent = READY_NOTE;
+    offerReturn();
   } catch {
     current?.client.destroy().catch(() => {});
     current = undefined;
@@ -132,12 +138,34 @@ function signedInAs(user) {
   signin.hidden = true;
   note.textContent = "";
   setButtons();
-  openChats(current.client, current.sdk, user, ended);
+  backTo.hidden = true;
+  openChats(current.client, current.sdk, user, ended, { db: activeDb() });
+}
+
+// While adding an account, the other signed-in accounts stay one click away.
+const backTo = document.createElement("button");
+backTo.type = "button";
+backTo.className = "mw-btn mw-ghost";
+backTo.hidden = true;
+cancel.after(backTo);
+function offerReturn() {
+  const state = readAccounts(registry());
+  const other = others(state)[0];
+  backTo.hidden = !other;
+  if (!other) return;
+  backTo.textContent = `Back to ${other.name}`;
+  backTo.onclick = () => { writeAccounts(registry(), switchTo(state, other.db)); location.reload(); };
 }
 
 // Called by the chats view when the session ends, either because the user
 // signed out, cleared this browser, or Telegram revoked the key.
-function ended(message) {
+function ended(message, { removed = false } = {}) {
+  if (removed) {
+    // The account left this browser: drop it, and open another signed-in one.
+    const state = readAccounts(registry());
+    const next = writeAccounts(registry(), removeAccount(state, state.active));
+    if (next.active !== state.active) { location.reload(); return; }
+  }
   signedIn = false;
   const previousAttempt = active;
   active = undefined;
