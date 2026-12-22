@@ -237,7 +237,7 @@ fn create_chat_window(app: &tauri::AppHandle, dir: std::path::PathBuf, account: 
         // This window may call MelloGram's commands (bots::main_window_only),
         // so it must never show anything but MelloGram's own pages. Links
         // open in the browser through the interface, never in here.
-        .on_navigation(|url| app_page(url))
+        .on_navigation(app_page)
         .title(if title.is_empty() { "MelloGram".to_owned() } else { format!("{title} — MelloGram") })
         .inner_size(480.0, 720.0)
         .min_inner_size(360.0, 420.0)
