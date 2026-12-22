@@ -17,6 +17,8 @@ mod unlock;
 mod net;
 mod network;
 mod parity;
+mod account_security;
+mod money;
 mod extras;
 mod features;
 mod admin;
@@ -139,6 +141,31 @@ pub fn run() {
             commands::check_for_update,
             network::get_network_settings,
             network::set_network_settings,
+            account_security::password_strength,
+            account_security::two_step_status,
+            account_security::check_two_step_password,
+            account_security::set_two_step_password,
+            account_security::set_two_step_hint,
+            account_security::remove_two_step_password,
+            account_security::set_recovery_email,
+            account_security::confirm_recovery_email,
+            account_security::resend_recovery_email,
+            account_security::cancel_recovery_email,
+            account_security::request_password_recovery,
+            account_security::check_recovery_code,
+            account_security::recover_two_step_password,
+            account_security::reset_two_step_password,
+            account_security::decline_password_reset,
+            account_security::login_request_recovery,
+            account_security::login_recover,
+            account_security::login_reset_password,
+            account_security::send_change_phone_code,
+            account_security::change_phone,
+            account_security::send_login_email_code,
+            account_security::verify_login_email,
+            account_security::list_passkeys,
+            account_security::delete_passkey,
+            // @@money-commands@@
             parity::react_message,
             parity::forward_messages,
             parity::pin_message,
