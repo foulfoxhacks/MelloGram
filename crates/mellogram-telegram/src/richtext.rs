@@ -224,10 +224,13 @@ fn caption_to_tl(c: &Option<RichSpan>) -> tl::enums::PageCaption {
 
 // ---- PageBlock → RichBlock -----------------------------------------------------------
 
+/// A file a rich message carries: id, name, size, MIME type.
+type FileInfo = (i64, Option<String>, Option<u64>, Option<String>);
+
 /// What a received message knows about the files its blocks name.
 #[derive(Default)]
 pub struct FileIndex {
-    documents: Vec<(i64, Option<String>, Option<u64>, Option<String>)>,
+    documents: Vec<FileInfo>,
 }
 
 impl FileIndex {
@@ -247,7 +250,7 @@ impl FileIndex {
             .collect();
         Self { documents }
     }
-    fn get(&self, id: i64) -> Option<&(i64, Option<String>, Option<u64>, Option<String>)> {
+    fn get(&self, id: i64) -> Option<&FileInfo> {
         self.documents.iter().find(|d| d.0 == id)
     }
 }
@@ -535,9 +538,9 @@ fn block_to_tl(b: &RichBlock, file_id: &dyn Fn(usize) -> Option<i64>, n: &mut us
                                     align_right: c.align == "right",
                                     valign_middle: false,
                                     valign_bottom: false,
-                                    text: Some(span_to_tl(&c.text)).filter(|_| !c.text.text.is_empty()),
-                                    colspan: (c.colspan > 1).then(|| c.colspan as i32),
-                                    rowspan: (c.rowspan > 1).then(|| c.rowspan as i32),
+                                    text: (!c.text.text.is_empty()).then(|| span_to_tl(&c.text)),
+                                    colspan: (c.colspan > 1).then_some(c.colspan as i32),
+                                    rowspan: (c.rowspan > 1).then_some(c.rowspan as i32),
                                 })
                             })
                             .collect(),

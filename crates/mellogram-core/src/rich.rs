@@ -391,7 +391,7 @@ mod tests {
 
     #[test]
     fn json_shape_is_stable() {
-        let json = serde_json::to_value(&sample()).unwrap();
+        let json = serde_json::to_value(sample()).unwrap();
         assert_eq!(json["blocks"][0]["type"], "heading");
         assert_eq!(json["blocks"][1]["items"][1]["blocks"][0]["items"][0]["checked"], true);
         let back: RichDoc = serde_json::from_value(json).unwrap();

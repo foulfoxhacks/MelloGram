@@ -239,9 +239,9 @@ fn parse_inner(input: &str, allow_quote: bool) -> (String, Vec<TextEntity>) {
             }
         }
         // ++underline++ (with the flanking rules above).
-        if rest.starts_with("++") {
+        if let Some(tail) = rest.strip_prefix("++") {
             let before = input[..i].chars().next_back();
-            let after = rest[2..].chars().next();
+            let after = tail.chars().next();
             let opened = open.iter().rposition(|(k, _)| *k == usize::MAX);
             if let Some(pos) = opened.filter(|_| underline_can_close(before, after)) {
                 let (_, start) = open.remove(pos);
@@ -250,7 +250,7 @@ fn parse_inner(input: &str, allow_quote: bool) -> (String, Vec<TextEntity>) {
                 i += 2;
                 continue;
             }
-            if underline_can_open(before, after) && rest[2..].contains("++") {
+            if underline_can_open(before, after) && tail.contains("++") {
                 open.push((usize::MAX, utf16_len(&out)));
                 i += 2;
                 continue;
@@ -637,7 +637,7 @@ mod tests {
                     EntityKind::TextUrl => Some("https://e.x/p".into()),
                     _ => None,
                 } };
-                let body: String = text.encode_utf16().skip(a as usize).take((b - a) as usize).map(|u| u).collect::<Vec<u16>>().iter().map(|&u| char::from_u32(u32::from(u)).unwrap_or('?')).collect();
+                let body: String = text.encode_utf16().skip(a as usize).take((b - a) as usize).map(|u| char::from_u32(u32::from(u)).unwrap_or('?')).collect();
                 let line_ok = |e: &TextEntity| {
                     let u: Vec<u16> = text.encode_utf16().collect();
                     let s = e.offset as usize;
