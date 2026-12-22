@@ -1795,6 +1795,7 @@ pub fn convert(m: &grammers_client::message::Message) -> IncomingMessage {
     };
     parity::decorate(m, &mut out);
     actions::decorate(m, &mut out);
+    channels::decorate(m, &mut out);
     out
 }
 

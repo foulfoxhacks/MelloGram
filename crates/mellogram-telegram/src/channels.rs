@@ -352,6 +352,40 @@ fn status_of(i: tl::enums::payments::GiveawayInfo) -> GiveawayStatus {
     }
 }
 
+/// Marks giveaway messages, which grammers has no media type for, so the UI
+/// can show a giveaway card instead of an empty bubble.
+pub const GIVEAWAY_MIME: &str = "telegram/giveaway";
+
+pub(crate) fn giveaway_media(media: &tl::enums::MessageMedia) -> Option<mellogram_core::MediaInfo> {
+    let prize = |months: Option<i32>, stars: Option<i64>, desc: &Option<String>| {
+        let mut parts = Vec::new();
+        if let Some(s) = stars {
+            parts.push(format!("{s} Stars"));
+        }
+        if let Some(m) = months {
+            parts.push(format!("Telegram Premium for {m} month{}", if m == 1 { "" } else { "s" }));
+        }
+        if let Some(d) = desc.as_deref().filter(|d| !d.is_empty()) {
+            parts.push(d.to_owned());
+        }
+        if parts.is_empty() { "a prize".to_owned() } else { parts.join(" + ") }
+    };
+    let title = match media {
+        tl::enums::MessageMedia::Giveaway(g) => format!("Giveaway: {} × {}", g.quantity, prize(g.months, g.stars, &g.prize_description)),
+        tl::enums::MessageMedia::GiveawayResults(r) => format!("Giveaway results: {} winner{} of {}", r.winners_count, if r.winners_count == 1 { "" } else { "s" }, prize(r.months, r.stars, &r.prize_description)),
+        _ => return None,
+    };
+    Some(mellogram_core::MediaInfo { kind: mellogram_core::MediaKind::Unsupported, mime: Some(GIVEAWAY_MIME.into()), title: Some(title), emoji: Some("🎁".into()), ..Default::default() })
+}
+
+pub(crate) fn decorate(m: &grammers_client::message::Message, out: &mut IncomingMessage) {
+    let tl::enums::Message::Message(raw) = &m.raw else { return };
+    if let Some(info) = raw.media.as_ref().and_then(giveaway_media) {
+        out.has_media = true;
+        out.media = Some(info);
+    }
+}
+
 // ---- welcome messages -------------------------------------------------------------------
 
 #[derive(Debug, Clone, Serialize)]
@@ -895,6 +929,17 @@ mod tests {
         assert_eq!(parse_boost_link("https://t.me/boost?c=-5"), None);
         assert_eq!(parse_boost_link("https://t.me/boost/a"), None);
         assert_eq!(parse_boost_link("https://evil.example/t.me/boost/durov"), None);
+    }
+
+    #[test]
+    fn giveaway_messages_get_a_card() {
+        let g = tl::types::MessageMediaGiveaway { only_new_subscribers: false, winners_are_visible: true, channels: vec![1], countries_iso2: None, prize_description: None, quantity: 3, months: Some(3), stars: None, until_date: 0 };
+        let info = giveaway_media(&g.into()).unwrap();
+        assert_eq!(info.mime.as_deref(), Some(GIVEAWAY_MIME));
+        assert_eq!(info.title.as_deref(), Some("Giveaway: 3 × Telegram Premium for 3 months"));
+        let r = tl::types::MessageMediaGiveawayResults { only_new_subscribers: false, refunded: false, channel_id: 1, additional_peers_count: None, launch_msg_id: 2, winners_count: 1, unclaimed_count: 0, winners: vec![5], months: None, stars: Some(500), prize_description: Some("mug".into()), until_date: 0 };
+        assert_eq!(giveaway_media(&r.into()).unwrap().title.as_deref(), Some("Giveaway results: 1 winner of 500 Stars + mug"));
+        assert!(giveaway_media(&tl::enums::MessageMedia::Empty).is_none());
     }
 
     fn post(chat_id: i64, id: i32, date: i64, grouped_id: Option<i64>) -> FeedPost {

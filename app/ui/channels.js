@@ -436,7 +436,16 @@
 
   const inChannel = () => { const c = App().currentChat(); return c && c.kind === "channel" && isChannel(c); };
   Hooks.messageActions.set("ch-post-stats", { label: "Post statistics", when: (m) => !m.deleted && m.views != null && inChannel(), onClick: (m) => postStats(m.chat_id, m.id) });
-  Hooks.messageActions.set("ch-giveaway", { label: "Giveaway details", when: (m) => !m.deleted && m.media?.kind === "unsupported", onClick: (m) => giveawayDialog(m.chat_id, m.id) });
+  const GIVEAWAY = "telegram/giveaway"; // set by the backend on giveaway messages
+  Hooks.messageActions.set("ch-giveaway", { label: "Giveaway details", when: (m) => !m.deleted && m.media?.mime === GIVEAWAY, onClick: (m) => giveawayDialog(m.chat_id, m.id) });
+  // Giveaway messages get a card, as in Telegram's apps, instead of "not supported".
+  Hooks.messageRender.add((m, el) => {
+    if (m.media?.mime !== GIVEAWAY) return;
+    const card = h("button", { class: "mg-giveaway-card", onclick: () => giveawayDialog(m.chat_id, m.id) },
+      h("span", { class: "mg-giveaway-icon", text: "🎁" }), h("b", { text: m.media.title || "Giveaway" }), h("small", { class: "mg-hint", text: "Tap for details" }));
+    const slot = el.querySelector(".mg-media");
+    if (slot) slot.replaceWith(card); else el.querySelector(".mg-text")?.before(card);
+  });
 
   window.MelloGram.Channels = { statsDialog, boostsDialog, welcomeDialog, giveawayDialog, feedDialog, postStats, storyStats, renderChart, openBoostLink };
 })();

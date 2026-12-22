@@ -30,7 +30,7 @@ function mock() {
     11: [...Array.from({ length: 200 }, (_, i) => msg(11, 801 + i, `Old message ${801 + i}`)), msg(11, 1001, "Hi"), msg(11, 1002, "Read by Ada", { outgoing: true }), msg(11, 1003, "Not read yet", { outgoing: true, entities: [{ kind: "bold", offset: 0, length: 3 }] }), msg(11, 1004, "See https://t.me/samplenews/5", { forwarded_from: "Grace", reply_to: 900, quote: "the quoted part" })],
     12: [msg(12, 1, "Choose", { buttons: [[{ text: "Press", kind: "callback" }, { text: "Site", kind: "url", value: "https://example.com" }], [{ text: "Pay", kind: "unsupported" }]], keyboard: { rows: [["Yes", "No"]], single_use: true } })],
     "-1000000000021": [msg(-1000000000021, 5, "Hello @you")],
-    "-1000000000022": [msg(-1000000000022, 5, "A post", { views: 15300, comments: 4 })],
+    "-1000000000022": [msg(-1000000000022, 5, "A post", { views: 15300, comments: 4 }), msg(-1000000000022, 6, "", { views: 900, has_media: true, media: { kind: "unsupported", mime: "telegram/giveaway", title: "Giveaway: 3 × Telegram Premium for 3 months", emoji: "🎁" } })],
   };
   const info = (c) => ({ ...c, about: "About text", members: 12, admin: c.id < 0, creator: c.id < 0, left: !!c.left, forum: c.id === -1000000000021, join_requests: 2, contact: false, extra_usernames: [], can_view_members: true, pinned_message_id: 5 });
   const settings = { general: { developer_mode: false }, media: {}, notifications: { timeout_ms: 5000, position: "bottom-right" }, appearance: {}, telegram: { has_hash: true }, startup: {} };
