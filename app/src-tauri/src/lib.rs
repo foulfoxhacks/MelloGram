@@ -24,6 +24,8 @@ mod accounts;
 mod mellorpc;
 mod state;
 mod wallpapers;
+mod richtext;
+mod communities;
 
 use std::sync::Arc;
 
@@ -94,6 +96,25 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            richtext::send_rich_message,
+            richtext::edit_rich_message,
+            richtext::save_rich_file,
+            richtext::press_rich_button,
+            richtext::to_markup,
+            communities::list_communities,
+            communities::community_info,
+            communities::mute_community,
+            communities::create_community,
+            communities::community_link,
+            communities::collapse_community,
+            communities::pin_community,
+            communities::join_community,
+            communities::leave_community,
+            communities::edit_community,
+            communities::community_link_requests,
+            communities::answer_link_request,
+            communities::community_ban,
+            communities::community_member_chats,
             wallpapers::get_wallpapers,
             wallpapers::set_wallpapers,
             wallpapers::wallpaper_presets,
