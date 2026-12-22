@@ -33,10 +33,15 @@
 
 /* A chat in its own window: only the chat */
 body.mg-chat-window .mg-sidebar,
+body.mg-chat-window .mg-titlebar,
 body.mg-chat-window .mg-back,
+body.mg-chat-window .mg-rail,
+body.mg-chat-window .mg-community-column,
+body.mg-chat-window .mg-account-panel,
+body.mg-chat-window .mg-ph-appbar,
 body.mg-chat-window #workspace-chip { display: none !important; }
-body.mg-chat-window .mg-app { grid-template-columns: 1fr !important; }
-body.mg-chat-window .mg-main { grid-column: 1 / -1; }
+body.mg-chat-window .mg-app { grid-template: "main" 1fr / 1fr !important; }
+body.mg-chat-window .mg-main { grid-area: main !important; }
 
 /* Dictation */
 .mg-dictate-btn[data-state="listening"], .mg-dictate-btn[data-state="recording"] { color: var(--mg-danger); }

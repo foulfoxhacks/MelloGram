@@ -513,9 +513,15 @@ pub fn run() {
             restore::restore_get,
             restore::restore_save,
             restore::restore_set_enabled,
+            restore::open_chat_window,
             dictation::dictation_transcribe,
         ])
         .on_window_event(|window, event| {
+            // Chat and payment windows have their own handlers: closing one
+            // must neither go to the tray nor shut MelloGram down.
+            if window.label() != "main" {
+                return;
+            }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 if background::intercept_close(window) {
                     api.prevent_close();
@@ -528,6 +534,8 @@ pub fn run() {
                 }
             }
             if let tauri::WindowEvent::Destroyed = event {
+                #[cfg(desktop)]
+                restore::close_chat_windows(window.app_handle());
                 if let Some(state) = window.app_handle().try_state::<Arc<state::AppState>>() {
                     state.shutdown();
                 }

@@ -2,10 +2,10 @@
 //!
 //! When the setting is on (the default, as in Telegram Desktop), MelloGram
 //! remembers per account the open chat, the message at the top of the view
-//! and whether the info panel was open, plus the main window's size,
-//! position and maximised state on desktop. Turning it off deletes the file,
-//! so no chat ids stay on disk. MelloGram has no detached chat windows, so
-//! there are none to restore.
+//! (scroll position) and whether the info panel was open, plus on desktop
+//! the main window's size, position and maximised state and every chat that
+//! was open in its own window ("Open in new window"), with that window's
+//! geometry. Turning it off deletes the file, so no chat ids stay on disk.
 
 use std::collections::HashMap;
 use std::path::Path;
@@ -22,6 +22,8 @@ type R<T> = Result<T, String>;
 const FILE: &str = "restore.json";
 /// Only so many accounts' views are kept.
 const MAX_ACCOUNTS: usize = 16;
+/// Chat windows kept open at most (per account).
+pub const MAX_DETACHED: usize = 12;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 pub struct ChatView {
@@ -46,6 +48,17 @@ pub struct WindowGeometry {
     pub maximized: bool,
 }
 
+/// A chat open in its own window.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct DetachedChat {
+    pub account: String,
+    pub chat_id: i64,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub window: Option<WindowGeometry>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct RestoreFile {
     #[serde(default = "yes")]
@@ -54,6 +67,8 @@ pub struct RestoreFile {
     pub accounts: HashMap<String, ChatView>,
     #[serde(default)]
     pub window: Option<WindowGeometry>,
+    #[serde(default)]
+    pub detached: Vec<DetachedChat>,
 }
 
 fn yes() -> bool {
@@ -62,7 +77,7 @@ fn yes() -> bool {
 
 impl Default for RestoreFile {
     fn default() -> Self {
-        Self { enabled: true, accounts: HashMap::new(), window: None }
+        Self { enabled: true, accounts: HashMap::new(), window: None, detached: Vec::new() }
     }
 }
 
@@ -103,16 +118,66 @@ pub fn put_view(file: &mut RestoreFile, account: &str, view: ChatView) {
     }
 }
 
+/// Remembers a chat window (keeping its geometry if it was open before).
+pub fn put_detached(file: &mut RestoreFile, account: &str, chat_id: i64, title: &str) {
+    if let Some(d) = file.detached.iter_mut().find(|d| d.account == account && d.chat_id == chat_id) {
+        d.title = title.to_owned();
+        return;
+    }
+    file.detached.push(DetachedChat { account: account.to_owned(), chat_id, title: title.to_owned(), window: None });
+    let mine: Vec<usize> = file.detached.iter().enumerate().filter(|(_, d)| d.account == account).map(|(i, _)| i).collect();
+    if mine.len() > MAX_DETACHED {
+        file.detached.remove(mine[0]);
+    }
+}
+
+pub fn drop_detached(file: &mut RestoreFile, account: &str, chat_id: i64) {
+    file.detached.retain(|d| !(d.account == account && d.chat_id == chat_id));
+}
+
+/// Window label for a chat window: `chat-<account>-<id>`, digits and `m`
+/// for the minus sign (labels allow only a few characters).
+pub fn window_label(account: &str, chat_id: i64) -> String {
+    let id = if chat_id < 0 { format!("m{}", chat_id.unsigned_abs()) } else { chat_id.to_string() };
+    let account: String = account.chars().filter(char::is_ascii_digit).collect();
+    format!("chat-{account}-{id}")
+}
+
+/// The reverse of [`window_label`].
+pub fn parse_label(label: &str) -> Option<(String, i64)> {
+    let rest = label.strip_prefix("chat-")?;
+    let (account, id) = rest.split_once('-')?;
+    let chat_id = match id.strip_prefix('m') {
+        Some(n) => -n.parse::<i64>().ok()?,
+        None => id.parse().ok()?,
+    };
+    Some((account.to_owned(), chat_id))
+}
+
+#[derive(Serialize)]
+pub struct DetachedView {
+    chat_id: i64,
+    title: String,
+}
+
 #[derive(Serialize)]
 pub struct RestoreView {
     enabled: bool,
     view: Option<ChatView>,
+    /// Chats that were open in their own windows (desktop).
+    detached: Vec<DetachedView>,
 }
 
 #[tauri::command]
 pub fn restore_get(state: S<'_>, account: i64) -> RestoreView {
     let f = load(&state.dir);
-    RestoreView { enabled: f.enabled, view: if f.enabled { f.accounts.get(&account.to_string()).cloned() } else { None } }
+    let key = account.to_string();
+    let detached = if f.enabled && cfg!(desktop) {
+        f.detached.iter().filter(|d| d.account == key).map(|d| DetachedView { chat_id: d.chat_id, title: d.title.clone() }).collect()
+    } else {
+        Vec::new()
+    };
+    RestoreView { enabled: f.enabled, view: if f.enabled { f.accounts.get(&key).cloned() } else { None }, detached }
 }
 
 #[tauri::command]
@@ -126,6 +191,104 @@ pub fn restore_save(state: S<'_>, account: i64, view: ChatView) -> R<()> {
 #[tauri::command]
 pub fn restore_set_enabled(state: S<'_>, enabled: bool) -> R<()> {
     update(&state.dir, |f| f.enabled = enabled)
+}
+
+/// Opens a chat in its own window (Telegram Desktop's "Open in new window").
+/// The window runs the same interface with only that chat.
+#[tauri::command]
+pub fn open_chat_window(app: tauri::AppHandle, state: S<'_>, account: i64, chat_id: i64, title: String) -> R<()> {
+    #[cfg(desktop)]
+    {
+        let account = account.to_string();
+        let title: String = title.chars().take(128).collect();
+        let saved = load(&state.dir);
+        let geometry = saved.detached.iter().find(|d| d.account == account && d.chat_id == chat_id).and_then(|d| d.window).filter(|_| saved.enabled);
+        if saved.enabled {
+            update(&state.dir, |f| put_detached(f, &account, chat_id, &title))?;
+        }
+        create_chat_window(&app, state.dir.clone(), &account, chat_id, &title, geometry)
+    }
+    #[cfg(not(desktop))]
+    {
+        let _ = (app, state, account, chat_id, title);
+        Err("chats open in their own window only on desktop".into())
+    }
+}
+
+#[cfg(desktop)]
+fn create_chat_window(app: &tauri::AppHandle, dir: std::path::PathBuf, account: &str, chat_id: i64, title: &str, geometry: Option<WindowGeometry>) -> R<()> {
+    use tauri::webview::{PermissionKind, PermissionResponse};
+    use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
+    let label = window_label(account, chat_id);
+    if let Some(w) = app.get_webview_window(&label) {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+        return Ok(());
+    }
+    let url = WebviewUrl::App(format!("index.html?chat={chat_id}").into());
+    let mut builder = WebviewWindowBuilder::new(app, &label, url)
+        .title(if title.is_empty() { "MelloGram".to_owned() } else { format!("{title} — MelloGram") })
+        .inner_size(480.0, 720.0)
+        .min_inner_size(360.0, 420.0)
+        // Voice notes, round videos and calls from this window, like the main one.
+        .on_permission_request(|_, kind| match kind {
+            PermissionKind::Microphone | PermissionKind::Camera | PermissionKind::DisplayCapture => PermissionResponse::Allow,
+            _ => PermissionResponse::Default,
+        });
+    if let Some(g) = geometry.filter(|g| g.width >= 320 && g.height >= 240) {
+        builder = builder.inner_size(f64::from(g.width), f64::from(g.height)).position(f64::from(g.x), f64::from(g.y));
+    }
+    let win = builder.build().map_err(|e| e.to_string())?;
+    if geometry.is_some_and(|g| g.maximized) {
+        let _ = win.maximize();
+    }
+    // Geometry is in physical pixels from here on; the builder took logical
+    // ones, which match on the usual 100% scale and are close enough elsewhere.
+    track_geometry(&win, dir, account.to_owned(), chat_id);
+    Ok(())
+}
+
+#[cfg(desktop)]
+fn track_geometry(win: &tauri::WebviewWindow, dir: std::path::PathBuf, account: String, chat_id: i64) {
+    let w = win.clone();
+    win.on_window_event(move |event| match event {
+        // Closed by the user: not reopened next time. (Windows closed because
+        // MelloGram quits are destroyed without this event and stay listed.)
+        tauri::WindowEvent::CloseRequested { .. } => {
+            let _ = update(&dir, |f| drop_detached(f, &account, chat_id));
+        }
+        tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_) => {
+            if w.is_minimized().unwrap_or(false) {
+                return;
+            }
+            let maximized = w.is_maximized().unwrap_or(false);
+            let (Ok(pos), Ok(size), Ok(scale)) = (w.outer_position(), w.inner_size(), w.scale_factor()) else { return };
+            let logical = |v: f64| (v / scale).round();
+            let g = WindowGeometry { x: logical(pos.x as f64) as i32, y: logical(pos.y as f64) as i32, width: logical(size.width as f64) as u32, height: logical(size.height as f64) as u32, maximized };
+            let _ = update(&dir, |f| {
+                if let Some(d) = f.detached.iter_mut().find(|d| d.account == account && d.chat_id == chat_id) {
+                    d.window = Some(match d.window.filter(|_| maximized) {
+                        Some(old) => WindowGeometry { maximized: true, ..old },
+                        None => g,
+                    });
+                }
+            });
+        }
+        _ => {}
+    });
+}
+
+/// The main window closed for good: chat windows close with it (they are
+/// remembered for next time).
+#[cfg(desktop)]
+pub fn close_chat_windows(app: &tauri::AppHandle) {
+    use tauri::Manager;
+    for (label, w) in app.webview_windows() {
+        if parse_label(&label).is_some() {
+            let _ = w.destroy();
+        }
+    }
 }
 
 /// Desktop: put the main window back where it was and remember changes.
@@ -196,11 +359,16 @@ mod tests {
     #[test]
     fn disabling_wipes_the_file() {
         let dir = std::env::temp_dir().join(format!("mg-restore-{}", std::process::id()));
-        update(&dir, |f| put_view(f, "1", ChatView { chat_id: Some(1), ..Default::default() })).unwrap();
+        update(&dir, |f| {
+            put_view(f, "1", ChatView { chat_id: Some(1), ..Default::default() });
+            put_detached(f, "1", -100, "Group");
+        })
+        .unwrap();
         assert_eq!(load(&dir).accounts.len(), 1);
+        assert_eq!(load(&dir).detached.len(), 1);
         update(&dir, |f| f.enabled = false).unwrap();
         let f = load(&dir);
-        assert!(!f.enabled && f.accounts.is_empty() && f.window.is_none());
+        assert!(!f.enabled && f.accounts.is_empty() && f.window.is_none() && f.detached.is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -208,5 +376,34 @@ mod tests {
     fn defaults_to_on() {
         let f: RestoreFile = serde_json::from_str("{}").unwrap();
         assert!(f.enabled);
+        assert!(f.detached.is_empty());
+    }
+
+    #[test]
+    fn detached_windows_are_listed_once_and_capped() {
+        let mut f = RestoreFile::default();
+        put_detached(&mut f, "7", 5, "Ada");
+        put_detached(&mut f, "7", 5, "Ada L.");
+        put_detached(&mut f, "8", 5, "Other account");
+        assert_eq!(f.detached.len(), 2);
+        assert_eq!(f.detached[0].title, "Ada L.");
+        for i in 0..20 {
+            put_detached(&mut f, "7", 100 + i, "x");
+        }
+        assert_eq!(f.detached.iter().filter(|d| d.account == "7").count(), MAX_DETACHED);
+        assert!(f.detached.iter().any(|d| d.account == "8"), "other accounts untouched");
+        drop_detached(&mut f, "8", 5);
+        assert!(!f.detached.iter().any(|d| d.account == "8"));
+    }
+
+    #[test]
+    fn labels_round_trip() {
+        for (account, id) in [("12345", -1_000_000_000_021i64), ("1", 11), ("99", -5)] {
+            let label = window_label(account, id);
+            assert!(label.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'), "{label}");
+            assert_eq!(parse_label(&label), Some((account.to_owned(), id)));
+        }
+        assert_eq!(parse_label("main"), None);
+        assert_eq!(parse_label("chat-1-x"), None);
     }
 }

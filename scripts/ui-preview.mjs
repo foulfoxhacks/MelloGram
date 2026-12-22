@@ -139,7 +139,9 @@ function mock() {
       { id: "p3", kind: "web", host: "web.example.net", port: 443, address: "web.example.net:443", username: null, has_secret: true, connectable: false, mode: null, tls_domain: null, health: null, active: false },
     ], enabled: false, selected: "p1", auto_switch: false, use_for_calls: false, live: false };
     let data = { data_saver: false, wifi_mb: 15, cellular_mb: 1, autoplay_on_cellular: false, follow_system_saver: true, customized: false };
-    let restore = { enabled: true, views: {}, detached: [] };
+    // Kept in localStorage so a reload shows the restore working.
+    let restore = (() => { try { return JSON.parse(localStorage.getItem("mg-preview-restore")) || null; } catch { return null; } })() || { enabled: true, views: {}, detached: [] };
+    const keep = () => { try { localStorage.setItem("mg-preview-restore", JSON.stringify(restore)); } catch { /* private mode */ } };
     let seq = 4;
     const parse = (link) => {
       const u = new URL(link.replace(/^tg:(\/\/)?/, "https://t.me/").replace(/^(?!\w+:)/, "https://"));
@@ -175,9 +177,9 @@ function mock() {
       get_data_prefs: () => data, set_data_prefs: ({ prefs }) => { data = { ...prefs, customized: true }; return null; },
       auto_download_limit: ({ network, saveData }) => (data.data_saver || (data.follow_system_saver && saveData) ? 0 : /cellular|2g|3g/.test(network) ? data.cellular_mb : data.wifi_mb),
       restore_get: ({ account }) => ({ enabled: restore.enabled, view: restore.enabled ? restore.views[account] || null : null, detached: restore.enabled ? restore.detached : [] }),
-      restore_save: ({ account, view }) => { if (restore.enabled) restore.views[account] = view; return null; },
-      restore_set_enabled: ({ enabled }) => { restore = { enabled, views: enabled ? restore.views : {}, detached: enabled ? restore.detached : [] }; return null; },
-      open_chat_window: ({ chatId, title }) => { if (!restore.detached.some((d) => d.chat_id === chatId)) restore.detached.push({ chat_id: chatId, title }); window.open(`index.html?chat=${chatId}`, "_blank"); return null; },
+      restore_save: ({ account, view }) => { if (restore.enabled) restore.views[account] = view; keep(); return null; },
+      restore_set_enabled: ({ enabled }) => { restore = { enabled, views: enabled ? restore.views : {}, detached: enabled ? restore.detached : [] }; keep(); return null; },
+      open_chat_window: ({ chatId, title }) => { if (!restore.detached.some((d) => d.chat_id === chatId)) restore.detached.push({ chat_id: chatId, title }); window.open(`index.html?chat=${chatId}`, "_blank"); keep(); return null; },
       dictation_transcribe: () => ({ text: "This text came from Telegram's speech recognition", trial_remaining: null, trial_until: null }),
     };
   }
