@@ -21,13 +21,13 @@ has not been built or run on a device for this update.
 | Sign-in: phone, QR, two-step password | Yes | Yes | Yes | |
 | Several accounts | Yes | Yes | Yes | |
 | Profile: name, bio, username, photo | Yes | Yes | Yes | |
-| Video profile photos (you, groups, channels) | Yes | Yes | No | |
+| Video profile photos (you, groups, channels) | Yes | Yes | Yes | |
 | Devices, sign out others, website logins | Yes | Yes | Yes | |
 | Privacy settings, blocked users | Yes | Yes | Yes | |
 | Account self-destruct timer | Yes | Yes | Yes | |
 | Two-step password: set, change, hint, recovery email, forgot, 7-day reset, turn off | Yes | Yes | Part | Web: set, change and turn off |
 | Change phone number | Yes | Yes | Yes | |
-| Login email, passkeys | Part | Part | No | Passkeys can be listed and removed, not created |
+| Login email, passkeys | Part | Part | Part | Passkeys can be listed and removed, not created |
 | **Connection** | | | | |
 | SOCKS5, HTTP, MTProto (dd/ee) proxies, links, latency, auto-switch | Yes | Yes | No | The browser can't use a proxy; the relay is the web's connection |
 | WEB proxy (tdesktop 7.1) | Part | Part | No | Links can be saved and shared; connecting through one is not built |
@@ -37,22 +37,22 @@ has not been built or run on a device for this update.
 | **Chats** | | | | |
 | List, pin, archive, mute, unread | Yes | Yes | Yes | |
 | Folders: view, create, edit, reorder, delete | Yes | Yes | Yes | Shared (link) folders are read-only |
-| Communities | Yes | Yes | No | No search across a community |
+| Communities | Yes | Yes | Yes | No search across a community |
 | Drafts synced with other devices | Yes | Yes | Yes | |
 | Join by link or username, join requests | Yes | Yes | Yes | |
 | Leave, clear history, delete | Yes | Yes | Yes | |
 | `t.me` links open in the app | Yes | Yes | Yes | `tg://` links from outside the app are not registered with the OS |
 | **Messages** | | | | |
 | Formatting, replies, quotes, expandable quotes | Yes | Yes | Yes | |
-| Rich text editor (shortcuts, Markdown paste, lossless edit) | Yes | Yes | No | |
-| Rich messages: headings, lists, tables, buttons, files | Yes | Yes | No | Photo blocks show a placeholder |
+| Rich text editor (shortcuts, Markdown paste, lossless edit) | Yes | Yes | Yes | |
+| Rich messages: headings, lists, tables, buttons, files | Yes | Yes | Yes | Photo blocks show a placeholder |
 | Edit, delete, forward, pin, multi-select | Yes | Yes | Yes | |
 | Photos, files, albums, files over 4 MiB | Yes | Yes | Yes | |
-| Videos sent as playable video, with trim, quality and cover | Yes | Yes | No | Re-encoding runs in real time in the webview |
-| Music with title/performer, playlist player | Yes | Yes | No | |
+| Videos sent as playable video, with trim, quality and cover | Yes | Yes | Yes | Re-encoding runs in real time |
+| Music with title/performer, playlist player | Yes | Yes | Yes | |
 | Voice notes | Yes | Yes | Yes | |
-| Round video messages: record and play | Yes | Yes | No | |
-| Self-destructing and view-once photos and videos | Yes | Yes | No | |
+| Round video messages: record and play | Yes | Yes | Yes | |
+| Self-destructing and view-once photos and videos | Yes | Yes | Yes | |
 | Dictation (speech to text into the composer) | Yes | Yes | No | |
 | Scheduled: list, edit, send now, delete | Yes | Yes | Yes | |
 | Reactions, who reacted, readers, read date | Yes | Yes | Yes | |
@@ -65,29 +65,29 @@ has not been built or run on a device for this update.
 | Invite links, join requests, add members | Yes | Yes | Yes | |
 | Topics: read, send, create, edit, pin, delete | Yes | Yes | Yes | |
 | Channel posts, views, comments | Yes | Yes | Yes | |
-| Welcome messages | Part | Part | No | Can be set; new members don't see them in MelloGram yet |
-| Statistics, boosts | Yes | Yes | No | |
-| Giveaways | Part | Part | No | Viewing only |
-| News feed | Part | Part | No | No API in layer 233; built from your channels plus recommendations |
+| Welcome messages | Part | Part | Part | Can be set; new members don't see them in MelloGram yet |
+| Statistics, boosts | Yes | Yes | Yes | |
+| Giveaways | Part | Part | Part | Viewing only |
+| News feed | Part | Part | Part | No API in layer 233; built from your channels plus recommendations |
 | Sponsored messages (required by the API terms) | Yes | Yes | Yes | |
 | **Bots** | | | | |
 | Buttons, keyboards, commands, start links | Yes | Yes | Yes | |
 | Inline bots | Yes | Yes | Yes | |
-| Mini apps (all entry points), attachment-menu bots | Yes | Part | No | Desktop: separate window with no permissions. Android: sandboxed frame |
-| Games, high scores | Yes | Yes | No | |
-| Login buttons | Yes | Yes | No | |
+| Mini apps (all entry points), attachment-menu bots | Yes | Part | Part | Desktop: separate window with no permissions. Android and web: sandboxed frame. Web lacks fullscreen, location, QR, `t.me/bot/app` links |
+| Games, high scores | Yes | Yes | Yes | |
+| Login buttons | Yes | Yes | Yes | |
 | HTML widgets, invisible bot messages | Yes | Yes | No | Bot HTML profile pages have no API in layer 233 |
 | **Stories** | | | | |
-| View, react, reply | Yes | Yes | Part | Web: viewing |
-| Post photo and video, privacy lists, edit, archive, albums, viewers | Yes | Yes | No | |
+| View, react, reply | Yes | Yes | Yes | |
+| Post photo and video, privacy lists, edit, archive, albums, viewers | Yes | Yes | Yes | |
 | **Calls** | | | | |
-| One-to-one voice and video | Yes | Yes | No | WebRTC in the webview. **Calls with official apps are unverified** (see calls.md) |
-| Video chats, live streams, screen sharing | Yes | Part | No | Screen sharing is desktop only |
-| **Secret chats** | Part | Part | No | Experimental, off by default, needs an external security review |
+| One-to-one voice and video | Yes | Yes | Yes | WebRTC. **Calls with official apps are unverified** (see calls.md) |
+| Video chats, live streams, screen sharing | Yes | Part | Part | Screen sharing desktop only. Web: voice chats only, no video, streams or screen sharing |
+| **Secret chats** | Part | Part | Part | Experimental, off by default, needs an external security review. Web: text only, no attachments |
 | **Money** | | | | |
-| Stars: balance, history, buy, pay invoices, subscriptions | Yes | Yes | Part | Web: balance, history, subscriptions, paying invoices |
-| Card payments, receipts | Yes | No | No | The provider's page opens in a separate window; Android has no second window yet |
-| Paid media, Star reactions, revenue | Yes | Yes | No | |
+| Stars: balance, history, buy, pay invoices, subscriptions | Yes | Yes | Yes | |
+| Card payments, receipts | Yes | No | Part | The provider's page opens in a separate window (web: sandboxed frame). Android has no second window yet. Web: no receipts or 3-D Secure completion |
+| Paid media, Star reactions, revenue | Yes | Yes | Part | Web: revenue view only |
 | Gifts, Premium, gift codes | Yes | Yes | Part | Web: received gifts and gift codes. Upgrade, transfer and resale are not built |
 | TON balance and history | Part | Part | No | View only; Gram staking has no API in layer 233 |
 | MelloGram end-to-end overlay | Yes | Yes | Demo | Not a Telegram secret chat |
