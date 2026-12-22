@@ -101,6 +101,13 @@ export function capabilities(beta = false) {
       detail: beta ? "The stories strip and viewer (watching marks stories as seen); posting photo and video stories as yourself or a channel with an audience, lifetime and protection; active, archived and profile stories; viewers with reactions; keep on profile, pin, copy link, delete." : "Available with the messaging beta.",
     },
     {
+      id: "richtext",
+      label: "Rich text and Telegram Communities",
+      ready: false,
+      beta,
+      detail: beta ? "The message field shows formatting as you type (desktop shortcuts, formatting bar, Markdown and formatted paste, underline, quotes and custom emoji); rich messages with headings, lists, tables, quotes, code, collapsible sections and buttons are shown and can be written and edited; communities group their chats in the list and have a community page with admin tools." : "Available with the messaging beta.",
+    },
+    {
       id: "channels",
       label: "Statistics, boosts, giveaways, welcome messages, news feed",
       ready: false,

@@ -19,9 +19,9 @@ const chatRow = (o) => ({
 const CHATS = [
   chatRow({ id: 101, displayName: "Ada Lovelace", kind: "user", inputPeer: peerUser(101), unreadCount: 2, lastText: "See the quote above", contact: true, username: "ada", pinned: true }),
   chatRow({ id: 102, displayName: "Helper Bot", kind: "user", bot: true, inputPeer: peerUser(102), lastText: "Pick an option", username: "helperbot" }),
-  chatRow({ id: -1000000000201, displayName: "Builders (forum)", kind: "group", supergroup: true, forum: true, creator: true, inputPeer: peerChannel(201), lastText: "New topic" }),
+  chatRow({ id: -1000000000201, displayName: "Builders (forum)", kind: "group", supergroup: true, forum: true, creator: true, inputPeer: peerChannel(201), lastText: "New topic", communityId: "501" }),
   chatRow({ id: -1000000000202, displayName: "MelloGram News", kind: "channel", supergroup: true, creator: true, inputPeer: peerChannel(202), lastText: "Release notes", username: "mellonews" }),
-  chatRow({ id: -1000000000203, displayName: "Weekend Hikers", kind: "group", supergroup: true, adminRights: { banUsers: true, inviteUsers: true, deleteMessages: true }, inputPeer: peerChannel(203), muted: true, unreadCount: 14, lastText: "Saturday?" }),
+  chatRow({ id: -1000000000203, displayName: "Weekend Hikers", kind: "group", supergroup: true, adminRights: { banUsers: true, inviteUsers: true, deleteMessages: true }, inputPeer: peerChannel(203), muted: true, unreadCount: 14, lastText: "Saturday?", communityId: "501" }),
   chatRow({ id: -301, displayName: "Family", kind: "group", creator: true, inputPeer: { _: "inputPeerChat", chatId: 301 }, lastText: "Dinner at 7" }),
   chatRow({ id: 103, displayName: "Old Newsletter", kind: "user", inputPeer: peerUser(103), archived: true, lastText: "Archived chat" }),
   chatRow({ id: 100, displayName: "Saved Messages", kind: "user", self: true, inputPeer: { _: "inputPeerSelf" }, lastText: "Notes" }),
@@ -36,7 +36,7 @@ function message(chat, id, o = {}) {
     isOutgoing: out, isService: false, sender, text: o.text ?? "", entities: [], date: new Date((now - (500 - id) * 60) * 1000),
     replyToMessage: o.replyTo ? { id: o.replyTo } : null, isPinned: Boolean(o.pinned), editDate: null, media: o.media || null, isService: Boolean(o.service), action: o.action || null,
     reactions: o.reactions ? { reactions: o.reactions } : null,
-    raw: { _: o.service ? "messageService" : "message", id, views: o.views, replies: o.replies, replyTo: o.quote ? { _: "messageReplyHeader", replyToMsgId: o.replyTo, quote: true, quoteText: o.quote } : null, replyMarkup: o.markup, entities: [], media: o.rawMedia, mediaUnread: o.mediaUnread ?? true, action: o.rawAction, richMessage: o.rich },
+    raw: { _: o.service ? "messageService" : "message", id, views: o.views, replies: o.replies, replyTo: o.quote ? { _: "messageReplyHeader", replyToMsgId: o.replyTo, quote: true, quoteText: o.quote } : null, replyMarkup: o.markup, entities: o.entities || [], media: o.rawMedia, mediaUnread: o.mediaUnread ?? true, action: o.rawAction, richMessage: o.rich },
   };
 }
 function historyFor(chat, threadId) {
@@ -59,6 +59,20 @@ function historyFor(chat, threadId) {
     list.push(message(chat, 31, { media: { type: "giveaway" }, rawMedia: { _: "messageMediaGiveaway", channels: [202], quantity: 3, months: 3, untilDate: now + 86400 }, views: 88 }));
   } else {
     const ann = { id: 104, displayName: "Ann" };
+    if (chat.communityId && !threadId) {
+      // Rich text pass: a community service line, a rich message and formatted text.
+      list.push(message(chat, 37, { service: true, action: "community", rawAction: { _: "messageActionChangeCommunity", communityId: 501 }, sender: { id: 100, displayName: "Preview User" } }));
+      const p = (t) => ({ _: "textPlain", text: t });
+      list.push(message(chat, 38, { text: "Trip plan", sender: ann, rich: { _: "richMessage", blocks: [
+        { _: "pageBlockHeading2", text: p("Trip plan") },
+        { _: "pageBlockParagraph", text: { _: "textConcat", texts: [p("Meet at the "), { _: "textBold", text: p("station") }, p(" at 9. "), { _: "textUrl", text: p("Map"), url: "https://example.org/map", webpageId: 0n }] } },
+        { _: "pageBlockList", items: [{ _: "pageListItemText", checkbox: true, checked: true, text: p("Boots") }, { _: "pageListItemText", checkbox: true, text: p("Water") }] },
+        { _: "pageBlockTable", bordered: true, title: { _: "textEmpty" }, rows: [{ _: "pageTableRow", cells: [{ _: "pageTableCell", header: true, text: p("Stop") }, { _: "pageTableCell", header: true, text: p("Time") }] }, { _: "pageTableRow", cells: [{ _: "pageTableCell", text: p("Lake") }, { _: "pageTableCell", text: p("12:00") }] }] },
+        { _: "pageBlockBlockquote", collapsed: true, text: p("Bring a jacket: the forecast says wind after 3 pm, and it gets cold by the lake. Better safe than sorry."), caption: { _: "textEmpty" } },
+        { _: "pageBlockButtonRow", buttons: [{ _: "pageButton", text: p("Route"), type: { _: "inlineButtonTypeUrl", url: "https://example.org/route" } }, { _: "pageButton", text: p("Meeting code"), type: { _: "inlineButtonTypeCopy", copyText: "HIKE-42" } }] },
+      ] } }));
+      list.push(message(chat, 39, { out: true, text: "underlined and quoted", entities: [{ _: "messageEntityUnderline", offset: 0, length: 10 }] }));
+    }
     list.push(message(chat, 40 + (threadId || 0), { text: threadId ? `Message in topic ${threadId}` : "Saturday?", sender: ann }));
     list.push(message(chat, 41 + (threadId || 0), { out: true, text: "I'm in." }));
   }
@@ -122,6 +136,15 @@ const RAW = {
   "contacts.getBlocked": () => ({ blocked: [], users: [] }),
   "messages.getSponsoredMessages": () => ({ _: "messages.sponsoredMessagesEmpty" }),
   // Stories, statistics, boosts, giveaways, welcome messages (pass 2).
+  // Telegram Communities (rich text pass).
+  "communities.getJoinedCommunities": () => ({ chats: [{ _: "community", id: 501, accessHash: 5n, title: "Outdoor Club", creator: true }] }),
+  "channels.getFullChannel": (req) => (req.channel?.channelId === 501 ? {
+    fullChat: { _: "communityFull", id: 501, about: "Hikes, gear and trip plans.", linkedPeers: [{ _: "communityPeer", peer: { _: "peerChannel", channelId: 201 }, visible: true }, { _: "communityPeer", peer: { _: "peerChannel", channelId: 203 }, visible: true }, { _: "communityPeer", peer: { _: "peerChannel", channelId: 204 }, visible: false, canViewHistory: true }], notifySettings: {}, adminsCount: 2, peerLinkRequestsPending: 1 },
+    chats: [{ _: "community", id: 501, accessHash: 5n, title: "Outdoor Club", creator: true }, { _: "channel", id: 201, accessHash: 1n, title: "Builders (forum)", megagroup: true }, { _: "channel", id: 203, accessHash: 3n, title: "Weekend Hikers", megagroup: true }, { _: "channel", id: 204, accessHash: 4n, title: "Gear Deals", broadcast: true }],
+    users: [],
+  } : { fullChat: { _: "channelFull", about: "" }, chats: [], users: [] }),
+  "communities.getPeerLinkRequests": () => ({ totalCount: 1, requests: [{ _: "communityPeerRequest", peer: { _: "peerChannel", channelId: 205 }, requestedBy: 104, date: now, visible: true }], chats: [{ _: "channel", id: 205, accessHash: 6n, title: "Trail Runners", megagroup: true }], users: [user(104, "Ann")] }),
+  "communities.getParticipantJoinedChats": () => ({ creatorChatIds: [203], joinedChatIds: [201], chats: [{ _: "channel", id: 201, title: "Builders (forum)" }, { _: "channel", id: 203, title: "Weekend Hikers" }], users: [] }),
   "stories.getChatsToSend": () => ({ chats: [{ _: "channel", id: 202, accessHash: 2n, title: "MelloGram News" }] }),
   "stories.exportStoryLink": () => ({ link: "https://t.me/preview/s/1" }),
   "stats.getBroadcastStats": () => ({
@@ -181,6 +204,7 @@ const sdk = {
   downloadMedia: async () => toneWav(),
   forgetDevice: async () => {},
   longZero: 0n,
+  longFrom: (v) => BigInt(v),
   randomLong: () => 1n,
   Document: class { constructor(raw) { this.raw = raw; this.thumbnails = []; } },
 };

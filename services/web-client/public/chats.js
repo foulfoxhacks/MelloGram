@@ -1,4 +1,6 @@
-import { parseFormatting, toMarkup, renderEntities, reactionList, QUICK_REACTIONS, showMenu, showDialog } from "./message-tools.js";
+import { renderEntities, reactionList, QUICK_REACTIONS, showMenu, showDialog } from "./message-tools.js";
+// The shared formatting model (also the desktop composer's): ++underline++, quotes, custom emoji.
+import { parseFormatting, toMarkup } from "./rich-format.js";
 import { installFeatures } from "./web-features.js";
 import { installActions } from "./web-actions.js";
 import { installMoney } from "./web-money.js";
@@ -300,9 +302,12 @@ export function openChats(client, sdk, user, onExit, { db } = {}) {
       attachPhoto(avatar, chat);
       button.append(avatar, meta);
       item.append(button);
+      item.dataset.id = String(chat.id);
       return item;
     });
     chatsEl.replaceChildren(...rows);
+    // Modules may group rows (Telegram Communities) after they are drawn.
+    for (const m of modules) { try { m.chatList?.(chatsEl, shown, { query, folder: Boolean(listFilter) }); } catch { /* the plain list stays */ } }
   }
 
   // ---- message actions (desktop parity) ---------------------------------------------
