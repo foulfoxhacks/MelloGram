@@ -209,7 +209,12 @@
     "need-password": {
       busy: "Signing in…",
       help: (s) => `This account has two-step verification.${s.hint ? ` Hint: ${s.hint}` : ""}`,
-      fields: () => [field("Password", h("input", { type: "password", name: "password", required: true }))],
+      fields: (s) => [field("Password", h("input", { type: "password", name: "password", required: true })),
+        // Recovery email or 7-day reset (account_security.js).
+        window.MelloGram.AccountSecurity ? h("button", { type: "button", class: "mg-btn mg-btn-small mg-login-forgot", text: "Forgot password?", onclick: async () => {
+          const next = await window.MelloGram.AccountSecurity.loginForgot(s);
+          if (next) showLogin(next);
+        } }) : null],
       submit: (f) => withDeadline(Bridge.invoke("submit_password", { password: f.password.value }), UNREACHABLE),
     },
   };
@@ -328,7 +333,7 @@
     loginStep = { key, s: s || {} };
     const step = loginSteps[key];
     $("login-help").textContent = typeof step.help === "function" ? step.help(s) : step.help;
-    $("login-fields").replaceChildren(...step.fields(s || {}));
+    $("login-fields").replaceChildren(...step.fields(s || {}).filter(Boolean));
     const picking = key === "need-phone" || key === "need-qr";
     $("login-methods").hidden = !picking;
     for (const b of document.querySelectorAll("#login-methods [data-method]")) {
