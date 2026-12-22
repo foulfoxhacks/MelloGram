@@ -433,7 +433,7 @@ fn unless_same<T>(r: std::result::Result<T, grammers_client::InvocationError>) -
     }
 }
 
-fn reply_target(id: i32) -> tl::enums::InputReplyTo {
+pub(crate) fn reply_target(id: i32) -> tl::enums::InputReplyTo {
     tl::enums::InputReplyTo::Message(tl::types::InputReplyToMessage {
         reply_to_msg_id: id,
         top_msg_id: None,
