@@ -8,6 +8,7 @@
 
 pub mod parity;
 pub mod stories;
+pub mod channels;
 pub mod features;
 pub mod actions;
 pub mod admin;
@@ -1810,6 +1811,7 @@ pub fn convert(m: &grammers_client::message::Message) -> IncomingMessage {
     parity::decorate(m, &mut out);
     actions::decorate(m, &mut out);
     media_parity::decorate(m, &mut out);
+    channels::decorate(m, &mut out);
     out
 }
 

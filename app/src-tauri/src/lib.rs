@@ -23,6 +23,8 @@ mod extras;
 mod features;
 mod admin;
 mod calls;
+mod channels;
+mod stories;
 mod accounts;
 mod mellorpc;
 mod state;
@@ -393,6 +395,41 @@ pub fn run() {
             actions::set_chat_photo,
             actions::post_story,
             actions::story_file,
+            stories::send_story,
+            stories::edit_story,
+            stories::delete_stories,
+            stories::story_archive,
+            stories::pinned_stories,
+            stories::set_stories_pinned,
+            stories::pin_stories_to_top,
+            stories::story_albums,
+            stories::album_stories,
+            stories::create_story_album,
+            stories::update_story_album,
+            stories::delete_story_album,
+            stories::story_viewers,
+            stories::reply_story,
+            stories::peer_stories,
+            stories::story_targets,
+            stories::story_link,
+            stories::stealth_status,
+            stories::activate_stealth,
+            channels::chat_stats,
+            channels::load_stats_graph,
+            channels::message_stats,
+            channels::story_stats,
+            channels::boost_status,
+            channels::my_boosts,
+            channels::apply_boost,
+            channels::list_boosters,
+            channels::boost_link_chat,
+            channels::giveaway_info,
+            channels::welcome_messages,
+            channels::add_welcome_message,
+            channels::edit_welcome_message,
+            channels::delete_welcome_message,
+            channels::channel_recommendations,
+            channels::news_feed,
             accounts::list_accounts,
             accounts::add_account,
             accounts::switch_account,
