@@ -3090,6 +3090,7 @@ dependencies = [
 name = "mellogram-telegram"
 version = "0.1.0"
 dependencies = [
+ "flate2",
  "getrandom 0.4.4",
  "grammers-client",
  "grammers-crypto",
@@ -3097,6 +3098,7 @@ dependencies = [
  "grammers-session",
  "mellogram-core",
  "serde",
+ "serde_json",
  "thiserror 2.0.21",
  "tokio",
  "tracing",

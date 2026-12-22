@@ -122,6 +122,44 @@ pub struct IncomingMessage {
     /// Bot keyboard offered instead of typing.
     #[serde(default)]
     pub keyboard: Option<ReplyKeyboard>,
+    /// Games, HTML widgets and "only you can see this" bot messages.
+    #[serde(default)]
+    pub bot_extra: Option<BotExtra>,
+}
+
+/// Bot content beyond text and buttons.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BotExtra {
+    #[serde(default)]
+    pub game: Option<GameInfo>,
+    #[serde(default)]
+    pub widget: Option<WidgetInfo>,
+    /// An ephemeral ("invisible") bot message: only you see it, and it is
+    /// not part of the chat history.
+    #[serde(default)]
+    pub ephemeral: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GameInfo {
+    pub short_name: String,
+    pub title: String,
+    pub description: String,
+}
+
+/// An HTML widget a bot attached to a message. The HTML is untrusted and is
+/// only ever rendered inside a sandboxed iframe with a strict CSP.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WidgetInfo {
+    pub width: i32,
+    pub height: i32,
+    /// None when the payload could not be decoded as HTML.
+    pub html: Option<String>,
+    pub can_query: bool,
+    #[serde(default)]
+    pub public_data: Option<String>,
+    #[serde(default)]
+    pub chat_data: Option<String>,
 }
 
 /// One inline button. Callback data stays in the backend: the UI presses a
@@ -129,7 +167,8 @@ pub struct IncomingMessage {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MessageButton {
     pub text: String,
-    /// "callback" | "url" | "copy" | "switch-inline" | "user" | "unsupported"
+    /// "callback" | "url" | "url-auth" | "web-app" | "game" | "buy" | "copy" |
+    /// "switch-inline" | "user" | "unsupported"
     pub kind: String,
     /// Address, text to copy, inline query or user id, depending on `kind`.
     #[serde(default)]
@@ -143,6 +182,10 @@ pub struct ReplyKeyboard {
     pub single_use: bool,
     #[serde(default)]
     pub placeholder: Option<String>,
+    /// Parallel to `rows`: the mini app address of a `web_app` button, so
+    /// pressing it opens the app instead of sending the label.
+    #[serde(default)]
+    pub web_app_urls: Vec<Vec<Option<String>>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

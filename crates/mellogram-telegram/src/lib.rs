@@ -11,6 +11,7 @@ pub mod stories;
 pub mod features;
 pub mod actions;
 pub mod admin;
+pub mod bots;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
@@ -567,6 +568,8 @@ pub enum TgEvent {
     Draft { chat_id: i64, text: Option<String> },
     /// New reaction counts. `partial`: which ones are yours is not included.
     Reactions { chat_id: i64, id: i32, reactions: Vec<mellogram_core::model::ReactionCount>, partial: bool },
+    /// Ephemeral bot messages, mini app results, menu changes (see `bots`).
+    Bot { event: bots::BotEvent },
     Disconnected { reason: String },
 }
 
@@ -1710,7 +1713,7 @@ impl Telegram {
                     }
                     Ok(Update::Raw(raw)) => {
                         let self_id = me.self_id.load(std::sync::atomic::Ordering::Relaxed);
-                        match membership_from_raw(&raw.raw, self_id).or_else(|| sync_from_raw(&raw.raw)) {
+                        match membership_from_raw(&raw.raw, self_id).or_else(|| sync_from_raw(&raw.raw)).or_else(|| bots::event_from_raw(&raw.raw).map(|event| TgEvent::Bot { event })) {
                             Some(ev) => ev,
                             None => continue,
                         }
@@ -1794,6 +1797,7 @@ pub fn convert(m: &grammers_client::message::Message) -> IncomingMessage {
     };
     parity::decorate(m, &mut out);
     actions::decorate(m, &mut out);
+    bots::decorate(m, &mut out);
     out
 }
 
