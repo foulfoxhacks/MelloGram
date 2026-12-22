@@ -28,7 +28,11 @@ function mock() {
   const msg = (chat_id, id, text, o) => ({ chat_id, id, text, date: now - 1000 + id, outgoing: false, sender_id: 11, sender_name: "Ada", display_name: "Ada", entities: [], badges: [], classes: [], reactions: [], buttons: [], media: null, has_media: false, views: null, forwards: null, comments: null, keyboard: null, quote: null, forwarded_from: null, protected: false, ...o });
   const history = {
     11: [...Array.from({ length: 200 }, (_, i) => msg(11, 801 + i, `Old message ${801 + i}`)), msg(11, 1001, "Hi"), msg(11, 1002, "Read by Ada", { outgoing: true }), msg(11, 1003, "Not read yet", { outgoing: true, entities: [{ kind: "bold", offset: 0, length: 3 }] }), msg(11, 1004, "See https://t.me/samplenews/5", { forwarded_from: "Grace", reply_to: 900, quote: "the quoted part" })],
-    12: [msg(12, 1, "Choose", { buttons: [[{ text: "Press", kind: "callback" }, { text: "Site", kind: "url", value: "https://example.com" }], [{ text: "Pay", kind: "unsupported" }]], keyboard: { rows: [["Yes", "No"]], single_use: true } })],
+    12: [msg(12, 1, "Choose", { buttons: [[{ text: "Press", kind: "callback" }, { text: "Site", kind: "url", value: "https://example.com" }], [{ text: "Pay", kind: "unsupported" }]], keyboard: { rows: [["Yes", "No"]], single_use: true } }),
+      msg(12, 2, "Bot apps", { sender_id: 12, sender_name: "Test Bot", buttons: [[{ text: "Open shop", kind: "web-app", value: "https://example.com/app" }, { text: "Log in", kind: "url-auth", value: "https://example.com/login" }], [{ text: "Buy", kind: "buy" }]] }),
+      msg(12, 3, "", { sender_id: 12, sender_name: "Test Bot", bot_extra: { game: { short_name: "tetris", title: "Tetris", description: "Stack the blocks" }, widget: null, ephemeral: false }, buttons: [[{ text: "Play Tetris", kind: "game" }]] }),
+      msg(12, 4, "Weather", { sender_id: 12, sender_name: "Test Bot", bot_extra: { game: null, widget: { width: 300, height: 90, html: "<p style='font:16px sans-serif;margin:8px'>☀️ 21° <b>Sunny</b></p><script>parent.document.title='pwned'</script>", can_query: false }, ephemeral: false } }),
+      msg(12, 5, "Tap the keyboard", { sender_id: 12, sender_name: "Test Bot", keyboard: { rows: [["Order", "Help"]], single_use: false, web_app_urls: [["https://example.com/order", null]] } })],
     "-1000000000021": [msg(-1000000000021, 5, "Hello @you")],
     "-1000000000022": [msg(-1000000000022, 5, "A post", { views: 15300, comments: 4 })],
   };
@@ -57,6 +61,18 @@ function mock() {
     inline_query: () => ({ query_id: "1", results: [{ id: "a", kind: "gif", title: "Cat", description: "A cat" }] }), ui_plugins: () => [], list_plugins: () => [], list_commands: () => [], list_accounts: () => [], list_workspaces: () => [], list_themes: () => [],
     e2e_chat_state: () => null, e2e_group_state: () => null,
     get_media_settings: () => ({ settings: {} }), get_wallpapers: () => ({}), get_appearance: () => ({}), shared_media: () => [], app_info: () => ({ version: "preview", os: "browser" }), save_folder: () => 3, order_folders: () => [],
+    // bots and mini apps (bots.js)
+    open_mini_app: ({ request }) => ({ id: (window.MG_APPS = (window.MG_APPS || 0) + 1), url: "/miniapp-demo.html", mode: "frame", fullscreen: false, bot_id: request.botId, chat_id: request.chatId ?? request.botId, keep_alive: !["game", "keyboard"].includes(request.kind), query_id: "77", can_send_data: request.kind === "keyboard", game: request.kind === "game" }),
+    mini_app_prolong: () => true, mini_app_close: () => null, mini_app_confirm_close: () => null, mini_app_focus: () => null, mini_app_deliver: () => null, mini_app_fullscreen: () => true,
+    mini_app_send_data: () => null, mini_app_custom_method: ({ method }) => ({ ok: true, method }), mini_app_can_write: () => false, mini_app_allow_write: () => null, mini_app_share_phone: () => null,
+    bot_apps: ({ botId }) => ({ bot_id: botId, name: "Test Bot", username: "sample_bot", menu_button: { text: "Shop", url: "https://example.com/app" }, has_main_app: true, attach_menu: true, attach_menu_enabled: false, privacy_policy_url: "https://example.com/privacy", has_welcome_messages: true }),
+    attach_menu_bots: () => [{ bot_id: 12, name: "Test Bot", request_write_access: false, inactive: false, in_attach_menu: true, in_side_menu: false, peer_types: ["users", "groups", "same-bot"] }],
+    toggle_attach_menu: () => null, bot_app_info: ({ botId, shortName }) => ({ bot_id: botId, short_name: shortName, title: "Sample app", description: "A demo mini app.", request_write_access: true, inactive: true }),
+    resolve_app_link: ({ link }) => (/\/sample_bot\/shop/.test(link) ? { bot_id: 12, link: { kind: "named", bot: "sample_bot", app: "shop", start: null, compact: false, fullscreen: false } } : /startapp/.test(link) ? { bot_id: 12, link: { kind: "main", bot: "sample_bot", start: null, compact: false, fullscreen: false } } : null),
+    game_high_scores: () => [{ position: 1, user_id: 11, name: "Ada", score: 4200 }, { position: 2, user_id: 1, name: "Me", score: 900 }],
+    request_url_auth: () => ({ status: "request", bot_id: 12, bot_name: "Test Bot", bot_username: "sample_bot", domain: "example.com", request_write_access: true, request_phone_number: true, browser: "Firefox", platform: "Linux", ip: "203.0.113.5", region: "Earth", match_codes: ["12", "47", "83"], verified_app_name: null }),
+    accept_url_auth: () => ({ status: "accepted", url: null }), decline_url_auth: () => null, press_ephemeral_button: () => ({ message: "Ephemeral pressed", alert: false, url: null }),
+    bot_welcome_messages: ({ chatId }) => [msg(chatId, 1, "Welcome! Only you can see this.", { sender_id: chatId, bot_extra: { ephemeral: true }, buttons: [[{ text: "Got it", kind: "callback" }]] })],
     sticker_set_of: () => ({ short_name: "s", title: "Set", installed: false }), get_message: () => null, create_invite: () => ({ link: "https://t.me/+new" }), add_members: () => 1,
   };
   const quiet = /^(mark_read|typing|save_draft|set_|edit_|delete_|send_|leave_|clear_|read_|react_|pin_|unpin_|start_|sponsored_event|order_|terminate_|answer_|revoke_|create_|end_|add_contact|mark_unread|install_|join_chat|discard_)/;
@@ -72,9 +88,29 @@ function mock() {
   };
 }
 
+/** A stand-in mini app speaking the official iframe protocol. */
+const DEMO_APP = `<!doctype html><meta charset="utf-8"><title>Demo mini app</title>
+<body style="font:15px system-ui;padding:16px"><h3>Demo mini app</h3><p id="log">ready</p>
+<button id="phone">Request phone</button> <button id="write">Request write access</button> <button id="clip">Read clipboard</button>
+<button id="cloud">Cloud storage</button> <button id="popup">Popup</button> <button id="link">Open link</button> <button id="close">Close</button>
+<script>
+const post = (eventType, eventData) => parent.postMessage(JSON.stringify({ eventType, eventData }), "*");
+const log = (t) => { document.getElementById("log").textContent = t; window.LOG = (window.LOG || []).concat(t); };
+addEventListener("message", (e) => { try { const m = JSON.parse(e.data); log(m.eventType + " " + JSON.stringify(m.eventData)); if (m.eventType === "main_button_pressed") post("web_app_open_popup", { title: "Buy", message: "Buy it?", buttons: [{ id: "y", type: "ok" }, { type: "cancel" }] }); } catch {} });
+post("iframe_ready", { reload_supported: false }); post("web_app_ready"); post("web_app_request_viewport");
+post("web_app_setup_main_button", { is_visible: true, is_active: true, text: "Buy", color: "#2481cc", text_color: "#ffffff" });
+post("web_app_setup_back_button", { is_visible: true });
+const on = (id, f) => document.getElementById(id).onclick = f;
+on("phone", () => post("web_app_request_phone")); on("write", () => post("web_app_request_write_access"));
+on("clip", () => post("web_app_read_text_from_clipboard", { req_id: "c1" })); on("cloud", () => post("web_app_invoke_custom_method", { req_id: "r1", method: "getStorageValues", params: { keys: ["a"] } }));
+on("popup", () => post("web_app_open_popup", { message: "Hello from the app", buttons: [{ id: "x", type: "destructive", text: "Delete" }, { type: "close" }] }));
+on("link", () => post("web_app_open_link", { url: "https://example.com" })); on("close", () => post("web_app_close"));
+</script>`;
+
 const port = Number(process.argv[2]) || 4179;
 createServer(async (req, res) => {
   const path = normalize(decodeURIComponent(new URL(req.url, "http://localhost").pathname)).replace(/^([\\/]|\.\.)+/, "") || "index.html";
+  if (path === "miniapp-demo.html") return res.writeHead(200, { "content-type": "text/html" }).end(DEMO_APP);
   if (path === "mock.js") return res.writeHead(200, { "content-type": "text/javascript" }).end(`(${mock})();`);
   try {
     let body = await readFile(join(root, path));

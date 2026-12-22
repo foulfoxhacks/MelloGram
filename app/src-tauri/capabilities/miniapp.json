@@ -1,0 +1,9 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "miniapp",
+  "description": "Bot mini app and game windows: untrusted web pages. They get no permissions at all; their only way out is the mgbridge: protocol (see src/bots.rs).",
+  "windows": [
+    "miniapp-*"
+  ],
+  "permissions": []
+}

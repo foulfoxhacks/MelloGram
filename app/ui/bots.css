@@ -1,0 +1,55 @@
+/* Bots: mini app frame (Android / preview), menu button, games, widgets,
+   ephemeral messages, login consent. See bots.js. */
+
+.mg-bot-menu { padding: 4px 10px; font-size: 13px; max-width: 9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.mg-miniapp-overlay {
+  position: fixed; inset: 0; z-index: 900; display: flex; flex-direction: column;
+  background: var(--mg-bg); color: var(--mg-text);
+}
+.mg-miniapp-overlay[hidden] { display: none; }
+.mg-miniapp-head {
+  display: flex; align-items: center; gap: 6px; padding: 6px 8px;
+  padding-top: max(6px, env(safe-area-inset-top));
+  background: var(--mg-bg-2); border-bottom: 1px solid var(--mg-border);
+}
+.mg-miniapp-title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mg-miniapp-frame { flex: 1; width: 100%; border: 0; background: #fff; }
+.mg-miniapp-bar {
+  display: flex; gap: 8px; padding: 8px; padding-bottom: max(8px, env(safe-area-inset-bottom));
+  background: var(--mg-bg-2); border-top: 1px solid var(--mg-border);
+}
+.mg-miniapp-bar[hidden] { display: none; }
+.mg-miniapp-bar .mg-btn { flex: 1; padding: 12px; }
+.mg-miniapp-bar .mg-btn[hidden] { display: none; }
+.mg-miniapp-pill {
+  position: fixed; right: 12px; bottom: 84px; z-index: 899; padding: 8px 14px; border: 0; border-radius: 18px;
+  background: var(--mg-accent); color: var(--mg-accent-text); box-shadow: 0 4px 14px rgba(0, 0, 0, .3); cursor: pointer;
+}
+.mg-miniapp-popup-text { white-space: pre-wrap; word-break: break-word; }
+
+.mg-game-card {
+  display: flex; flex-direction: column; gap: 4px; margin-top: 6px; padding: 8px 10px;
+  border-radius: var(--mg-radius); background: color-mix(in srgb, var(--mg-accent) 12%, transparent);
+}
+.mg-game-card .mg-btn { align-self: flex-start; }
+.mg-highscores { margin: 0; padding-left: 2em; }
+.mg-highscores li { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; }
+
+.mg-bot-widget { display: block; max-width: 100%; margin-top: 6px; border: 1px solid var(--mg-border); border-radius: var(--mg-radius); background: #fff; }
+
+.mg-ephemeral-list { display: flex; flex-direction: column; gap: 6px; padding: 6px 12px; max-height: 40vh; overflow-y: auto; }
+.mg-ephemeral-list[hidden] { display: none; }
+.mg-ephemeral {
+  align-self: flex-start; max-width: min(var(--mg-bubble-max, 560px), 92%); padding: 8px 10px;
+  border-radius: var(--mg-radius); border: 1px dashed var(--mg-accent);
+  background: var(--mg-bubble-in); color: var(--mg-bubble-in-text);
+}
+.mg-ephemeral-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }
+.mg-ephemeral-text { white-space: pre-wrap; word-break: break-word; }
+
+.mg-urlauth-codes { display: flex; gap: 8px; flex-wrap: wrap; }
+
+body.mg-mobile .mg-ephemeral-list { padding: 4px 8px; max-height: 35vh; }
+body.mg-mobile .mg-bot-menu { max-width: 6em; }
+body.mg-mobile .mg-bot-widget { width: 100%; }
