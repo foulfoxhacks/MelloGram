@@ -64,9 +64,11 @@ fn pad_256(bytes: &[u8]) -> Vec<u8> {
 }
 
 /// The 2048-bit prime and generator checks from the spec. `check_p_and_g`
-/// panics on a generator outside 2..=7, so that is refused first.
+/// panics on a generator outside 2..=7, so that is refused first. The prime
+/// must be a full 2048-bit number (a small prime padded with zeros would pass
+/// the length check alone).
 fn safe_group(p: &[u8], g: i32) -> bool {
-    (2..=7).contains(&g) && grammers_crypto::two_factor_auth::check_p_and_g(p, &g)
+    (2..=7).contains(&g) && p.len() == 256 && p[0] & 0x80 != 0 && grammers_crypto::two_factor_auth::check_p_and_g(p, &g)
 }
 
 /// The algorithm a new password is hashed with: Telegram's `new_algo` with
@@ -222,9 +224,9 @@ pub enum ResetOutcome {
 
 fn reset_outcome(r: tl::enums::account::ResetPasswordResult) -> ResetOutcome {
     match r {
-        tl::enums::account::ResetPasswordResult::Ok => ResetOutcome::Done,
-        tl::enums::account::ResetPasswordResult::RequestedWait(w) => ResetOutcome::Requested { until: i64::from(w.until_date) },
-        tl::enums::account::ResetPasswordResult::FailedWait(w) => ResetOutcome::TooSoon { retry: i64::from(w.retry_date) },
+        tl::enums::account::ResetPasswordResult::ResetPasswordOk => ResetOutcome::Done,
+        tl::enums::account::ResetPasswordResult::ResetPasswordRequestedWait(w) => ResetOutcome::Requested { until: i64::from(w.until_date) },
+        tl::enums::account::ResetPasswordResult::ResetPasswordFailedWait(w) => ResetOutcome::TooSoon { retry: i64::from(w.retry_date) },
     }
 }
 
@@ -811,9 +813,9 @@ mod tests {
     #[test]
     fn reset_results() {
         use tl::enums::account::ResetPasswordResult as R;
-        assert_eq!(reset_outcome(R::Ok), ResetOutcome::Done);
-        assert_eq!(reset_outcome(R::RequestedWait(tl::types::account::ResetPasswordRequestedWait { until_date: 5 })), ResetOutcome::Requested { until: 5 });
-        assert_eq!(reset_outcome(R::FailedWait(tl::types::account::ResetPasswordFailedWait { retry_date: 9 })), ResetOutcome::TooSoon { retry: 9 });
+        assert_eq!(reset_outcome(R::ResetPasswordOk), ResetOutcome::Done);
+        assert_eq!(reset_outcome(R::ResetPasswordRequestedWait(tl::types::account::ResetPasswordRequestedWait { until_date: 5 })), ResetOutcome::Requested { until: 5 });
+        assert_eq!(reset_outcome(R::ResetPasswordFailedWait(tl::types::account::ResetPasswordFailedWait { retry_date: 9 })), ResetOutcome::TooSoon { retry: 9 });
     }
 
     fn rpc(name: &str, value: Option<u32>) -> grammers_client::InvocationError {
