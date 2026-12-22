@@ -542,7 +542,7 @@
     let info;
     try { info = await call("group_call_for_chat", { chatId: chat.id }); } catch (e) { return fail(e); }
     if (!info) {
-      const admin = await call("chat_info", { chatId: chat.id }).then((i) => i?.admin || i?.creator).catch(() => false);
+      const admin = await call("chat_admin", { chatId: chat.id }).then((a) => a?.creator || a?.rights?.manage_call).catch(() => false);
       if (!admin) return UI.toast("There's no video chat here right now.");
       return startDialog(chat);
     }

@@ -97,6 +97,7 @@ function mock() {
     const members = [member(1, "Me", { is_self: true }), member(11, "Ada", { muted: false }), member(31, "Lin", { raise_hand: true, can_self_unmute: false })];
     const flip = (sdp) => sdp.split("\r\n").filter((l) => !/^a=(ssrc|candidate|ice-options|msid)/.test(l)).map((l) => l.replace("a=setup:actpass", "a=setup:active").replace(/^a=(sendonly|recvonly)$/, (_, d) => (d === "sendonly" ? "a=recvonly" : "a=sendonly"))).join("\r\n");
     return {
+      chat_admin: () => ({ kind: "supergroup", creator: true, rights: null, defaults: {}, slow_mode: 0, slow_mode_supported: true }),
       call_capabilities: () => ({ platform: "windows", relay_only: false, library_versions: ["10.0.0"] }),
       call_config: () => "{}",
       call_request: ({ video }) => { callId = String(Date.now()); setTimeout(() => emit({ kind: "state", call_id: callId, state: "ringing" }), 600); setTimeout(() => emit({ kind: "state", call_id: callId, state: "exchanging-keys" }), 1800); setTimeout(() => ready(true, video), 2200); return callId; },
