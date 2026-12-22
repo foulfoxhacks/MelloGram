@@ -13,6 +13,7 @@ mod commands;
 mod e2e;
 mod media;
 mod media_vault;
+mod media_parity;
 mod unlock;
 mod net;
 mod network;
@@ -31,7 +32,7 @@ use tauri::Manager;
 
 /// Builds the desktop main window from its config entry (`"create": false`)
 /// so it can carry a permission handler: the microphone is allowed for voice
-/// notes (WebKitGTK otherwise refuses it silently, and WebView2/WKWebView
+/// notes and the camera for round video messages (WebKitGTK otherwise refuses it silently, and WebView2/WKWebView
 /// would ask on every recording); everything else keeps the platform default.
 /// Android creates its window from `tauri.android.conf.json` and asks for the
 /// runtime permission itself.
@@ -43,6 +44,8 @@ fn create_main_window(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>
         tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?
             .on_permission_request(|_, kind| match kind {
                 PermissionKind::Microphone => PermissionResponse::Allow,
+                // Round video messages; the camera only starts when you press record.
+                PermissionKind::Camera => PermissionResponse::Allow,
                 _ => PermissionResponse::Default,
             })
             .build()?;
@@ -155,6 +158,12 @@ pub fn run() {
             uploads::finish_upload,
             uploads::cancel_upload,
             uploads::discard_staged,
+            media_parity::send_rich_media,
+            media_parity::open_ttl_media,
+            media_parity::purge_message_media,
+            media_parity::set_profile_video,
+            media_parity::set_chat_video,
+            media_parity::chat_photo_video,
             media::save_media,
             media::send_location,
             media::get_media_settings,
