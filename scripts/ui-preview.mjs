@@ -27,7 +27,13 @@ function mock() {
   ];
   const msg = (chat_id, id, text, o) => ({ chat_id, id, text, date: now - 1000 + id, outgoing: false, sender_id: 11, sender_name: "Ada", display_name: "Ada", entities: [], badges: [], classes: [], reactions: [], buttons: [], media: null, has_media: false, views: null, forwards: null, comments: null, keyboard: null, quote: null, forwarded_from: null, protected: false, ...o });
   const history = {
-    11: [...Array.from({ length: 200 }, (_, i) => msg(11, 801 + i, `Old message ${801 + i}`)), msg(11, 1001, "Hi"), msg(11, 1002, "Read by Ada", { outgoing: true }), msg(11, 1003, "Not read yet", { outgoing: true, entities: [{ kind: "bold", offset: 0, length: 3 }] }), msg(11, 1004, "See https://t.me/samplenews/5", { forwarded_from: "Grace", reply_to: 900, quote: "the quoted part" })],
+    11: [...Array.from({ length: 200 }, (_, i) => msg(11, 801 + i, `Old message ${801 + i}`)), msg(11, 1001, "Hi"), msg(11, 1002, "Read by Ada", { outgoing: true }), msg(11, 1003, "Not read yet", { outgoing: true, entities: [{ kind: "bold", offset: 0, length: 3 }] }), msg(11, 1004, "See https://t.me/samplenews/5", { forwarded_from: "Grace", reply_to: 900, quote: "the quoted part" }),
+      // Media parity: self-destructing, view-once and expired media, and music for the playlist.
+      msg(11, 1005, "", { has_media: true, media: { kind: "photo", mime: "image/jpeg", ttl_seconds: 10, view_once: false, expired: false, unopened: true } }),
+      msg(11, 1006, "", { has_media: true, media: { kind: "video", mime: "video/mp4", duration: 4, ttl_seconds: 2147483647, view_once: true, expired: false, unopened: true } }),
+      msg(11, 1007, "", { has_media: true, media: { kind: "photo", ttl_seconds: 5, view_once: false, expired: true } }),
+      msg(11, 1008, "", { has_media: true, media: { kind: "audio", mime: "audio/mpeg", title: "First Song", performer: "Sample Band", duration: 185, file_name: "first.mp3", size: 3000000 } }),
+      msg(11, 1009, "", { has_media: true, media: { kind: "audio", mime: "audio/mpeg", title: "Second Song", performer: "Sample Band", duration: 201, file_name: "second.mp3", size: 3200000 } })],
     12: [msg(12, 1, "Choose", { buttons: [[{ text: "Press", kind: "callback" }, { text: "Site", kind: "url", value: "https://example.com" }], [{ text: "Pay", kind: "unsupported" }]], keyboard: { rows: [["Yes", "No"]], single_use: true } })],
     "-1000000000021": [msg(-1000000000021, 5, "Hello @you")],
     "-1000000000022": [msg(-1000000000022, 5, "A post", { views: 15300, comments: 4 })],
@@ -57,6 +63,10 @@ function mock() {
     inline_query: () => ({ query_id: "1", results: [{ id: "a", kind: "gif", title: "Cat", description: "A cat" }] }), ui_plugins: () => [], list_plugins: () => [], list_commands: () => [], list_accounts: () => [], list_workspaces: () => [], list_themes: () => [],
     e2e_chat_state: () => null, e2e_group_state: () => null,
     get_media_settings: () => ({ settings: {} }), get_wallpapers: () => ({}), get_appearance: () => ({}), shared_media: () => [], app_info: () => ({ version: "preview", os: "browser" }), save_folder: () => 3, order_folders: () => [],
+    // Media parity (app/ui/media_parity.js)
+    begin_upload: () => "up1", upload_chunk: () => 0, finish_upload: ({ id }) => ({ path: `/staged/${id}`, name: "file", bytes: 1 }), cancel_upload: () => null,
+    media_file: () => ({ url: "logo.png" }), open_ttl_media: () => null, purge_message_media: () => 1, chat_photo_video: () => null,
+    send_rich_media: ({ request }) => ({ status: "sent", latency_ms: 5, more: [], message: msg(request.chat_id, Math.floor(Math.random() * 1e6) + 1000, request.text, { outgoing: true, has_media: true, media: { kind: { photo: "photo", video: "video", round: "round-video", audio: "audio", file: "document" }[request.media.kind], ttl_seconds: request.media.ttl_seconds, view_once: request.media.ttl_seconds === 2147483647, title: request.media.audio?.title, performer: request.media.audio?.performer, duration: request.media.video?.duration ?? request.media.audio?.duration, file_name: request.media.file_name } }) }),
     sticker_set_of: () => ({ short_name: "s", title: "Set", installed: false }), get_message: () => null, create_invite: () => ({ link: "https://t.me/+new" }), add_members: () => 1,
   };
   const quiet = /^(mark_read|typing|save_draft|set_|edit_|delete_|send_|leave_|clear_|read_|react_|pin_|unpin_|start_|sponsored_event|order_|terminate_|answer_|revoke_|create_|end_|add_contact|mark_unread|install_|join_chat|discard_)/;

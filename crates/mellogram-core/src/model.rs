@@ -176,6 +176,22 @@ pub struct MediaInfo {
     pub poll: Option<PollInfo>,
     /// Dice value.
     pub value: Option<i32>,
+    /// Self-destruct timer of a photo or video, in seconds (see `view_once`).
+    #[serde(default)]
+    pub ttl_seconds: Option<i32>,
+    /// Opens once, then is gone.
+    #[serde(default)]
+    pub view_once: bool,
+    /// A self-destructing photo or video whose time is up.
+    #[serde(default)]
+    pub expired: bool,
+    /// The recipient has not opened this media yet (voice notes, round
+    /// videos and self-destructing media).
+    #[serde(default)]
+    pub unopened: bool,
+    /// The video can be played while it downloads.
+    #[serde(default)]
+    pub streaming: bool,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]

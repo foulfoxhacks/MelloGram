@@ -477,6 +477,7 @@
     const close = UI.modal(`Edit ${channel ? "channel" : "group"}`, [
       h("div", { class: "mg-toolbar" },
         button("Change photo", busy(async () => { const path = await pickPhoto({ square: true }); if (path) { await call("set_chat_photo", { chatId: chat.id, path }); done(); } })),
+        window.MelloGram.MediaParity?.videoPhotoButton({ chatId: chat.id, done }) || "",
         info.photo ? button("Remove photo", busy(async () => { await call("set_chat_photo", { chatId: chat.id, path: null }); done(); })) : ""),
       h("label", {}, "Name", title), h("label", {}, "Description", about),
       h("div", { class: "mg-toolbar" }, button("Save", busy(async () => {
@@ -614,6 +615,7 @@
       h("p", { class: "mg-hint", text: "Changes here go to your Telegram account and show in every Telegram app." }),
       h("div", { class: "mg-toolbar" }, photo,
         button("Change photo", busy(async () => { const path = await pickPhoto({ square: true }); if (path) { await call("set_profile_photo", { path }); UI.toast("Photo updated", "success"); reload(); } })),
+        window.MelloGram.MediaParity?.videoPhotoButton({ done: reload }) || "",
         p.photo ? button("Remove photo", busy(async () => { if (await UI.confirm("Remove your profile photo?", "Your previous photo, if you have one, becomes current.", "Remove")) { await call("delete_profile_photo"); reload(); } })) : ""),
       h("label", {}, "First name", first), h("label", {}, "Last name", last), h("label", {}, "Bio", about),
       h("div", { class: "mg-toolbar" }, button("Save profile", busy(async () => { await call("edit_profile", { profile: { first_name: first.value, last_name: last.value, about: about.value } }); UI.toast("Profile saved", "success"); }), "mg-primary")),

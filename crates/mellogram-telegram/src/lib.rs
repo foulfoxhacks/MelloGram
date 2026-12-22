@@ -11,6 +11,7 @@ pub mod stories;
 pub mod features;
 pub mod actions;
 pub mod admin;
+pub mod media_parity;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
@@ -1794,6 +1795,7 @@ pub fn convert(m: &grammers_client::message::Message) -> IncomingMessage {
     };
     parity::decorate(m, &mut out);
     actions::decorate(m, &mut out);
+    media_parity::decorate(m, &mut out);
     out
 }
 
