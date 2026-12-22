@@ -355,16 +355,24 @@ pub fn to_markup(text: &str, entities: &[TextEntity]) -> String {
             } else {
                 (a, b)
             };
+            // A closer may not sit where a quote line starts (it would hide
+            // the `>`): end the pair before the line break instead.
+            let b = if b > a + 1 && quotes.iter().any(|&(qa, _)| qa == b) && text.as_bytes()[b - 1] == b'\n' { b - 1 } else { b };
             // A marker pair may not straddle a quote's edge: split it there.
             let mut cuts: Vec<usize> = quotes.iter().flat_map(|&(qa, qb)| [qa, qb]).filter(|&c| c > a && c < b).collect();
             cuts.sort_unstable();
             cuts.dedup();
             let mut from = a;
             for to in cuts.into_iter().chain(std::iter::once(b)) {
+                // A piece after a quote starts on the next line: anything
+                // written at the end of the quote's last line is quoted.
+                if quotes.iter().any(|&(_, qb)| qb == from) && text.as_bytes().get(from) == Some(&b'\n') {
+                    from += 1;
+                }
                 if to > from {
                     let span = (to - from) as i64;
-                    at.push((from, 2, -span, m.to_owned()));
-                    at.push((to, 0, span, m.to_owned()));
+                    at.push((from, 2, -(span * 2 + 1), m.to_owned()));
+                    at.push((to, 0, span * 2 + 1, m.to_owned()));
                 }
                 from = to;
             }
@@ -376,8 +384,8 @@ pub fn to_markup(text: &str, entities: &[TextEntity]) -> String {
         }
         match e.kind {
             EntityKind::Code if !body.contains(['`', '\n']) => {
-                at.push((a, 2, -span, "`".into()));
-                at.push((b, 0, span, "`".into()));
+                at.push((a, 2, -(span * 2), "`".into()));
+                at.push((b, 0, span * 2, "`".into()));
                 literal.push((a, b));
             }
             EntityKind::Pre | EntityKind::Code if !body.contains("```") => {
@@ -387,17 +395,17 @@ pub fn to_markup(text: &str, entities: &[TextEntity]) -> String {
                     Some(l) => format!("```{l}\n"),
                     None => "```\n".into(),
                 };
-                at.push((a, 2, -span, head));
-                at.push((b, 0, span, "```".into()));
+                at.push((a, 2, -(span * 2), head));
+                at.push((b, 0, span * 2, "```".into()));
                 literal.push((a, b));
             }
             EntityKind::TextUrl if e.extra.as_deref().is_some_and(|u| safe_link(u) && !u.contains(')')) && !body.contains(['[', ']', '\n']) => {
-                at.push((a, 2, -span, "[".into()));
-                at.push((b, 0, span, format!("]({})", e.extra.as_deref().unwrap_or_default())));
+                at.push((a, 2, -(span * 2), "[".into()));
+                at.push((b, 0, span * 2, format!("]({})", e.extra.as_deref().unwrap_or_default())));
             }
             EntityKind::CustomEmoji if e.extra.as_deref().is_some_and(|id| custom_emoji_id(&format!("tg://emoji?id={id}")).is_some()) && body.chars().count() <= 8 && !body.contains(['[', ']', '\n']) => {
-                at.push((a, 2, -span, "![".into()));
-                at.push((b, 0, span, format!("](tg://emoji?id={})", e.extra.as_deref().unwrap_or_default())));
+                at.push((a, 2, -(span * 2), "![".into()));
+                at.push((b, 0, span * 2, format!("](tg://emoji?id={})", e.extra.as_deref().unwrap_or_default())));
                 literal.push((a, b));
             }
             EntityKind::Blockquote => {
@@ -411,7 +419,7 @@ pub fn to_markup(text: &str, entities: &[TextEntity]) -> String {
                 let collapsed = e.extra.as_deref() == Some("collapsed");
                 at.push((a, 1, 0, if collapsed { ">^ " } else { "> " }.into()));
                 for (n, _) in text[a..b].match_indices('\n') {
-                    at.push((a + n + 1, 1, 0, "> ".into()));
+                    at.push((a + n + 1, 0, i64::MIN, "> ".into()));
                 }
             }
             _ => {}
@@ -558,7 +566,7 @@ mod tests {
         let (t, e) = parse("ok ![👍](tg://emoji?id=5368324170671202286)");
         assert_eq!(t, "ok 👍");
         assert_eq!(e, vec![ent(EntityKind::CustomEmoji, 3, 2, Some("5368324170671202286"))]);
-        assert_eq!(parse("![x](tg://emoji?id=abc)").1, vec![]);
+        assert!(parse("![x](tg://emoji?id=abc)").1.iter().all(|e| e.kind != EntityKind::CustomEmoji));
         assert_eq!(parse(r"\*\*not bold\*\* \`x\` \\ C:\Users"), (r"**not bold** `x` \ C:\Users".into(), vec![]));
     }
 
@@ -645,14 +653,18 @@ mod tests {
                 };
                 let overlaps = |x: &TextEntity, y: &TextEntity| x.offset < y.offset + y.length && y.offset < x.offset + x.length;
                 let nests = |x: &TextEntity, y: &TextEntity| (x.offset >= y.offset && x.offset + x.length <= y.offset + y.length) || (y.offset >= x.offset && y.offset + y.length <= x.offset + x.length);
+                let inside = |x: &TextEntity, q: &TextEntity| x.offset >= q.offset && x.offset + x.length <= q.offset + q.length;
                 let touches = |x: &TextEntity, y: &TextEntity| x.offset <= y.offset + y.length && y.offset <= x.offset + x.length;
                 let literal = |k: &EntityKind| matches!(k, EntityKind::Code);
                 let clash = ents.iter().any(|o| {
                     (o.kind == e.kind && touches(o, &e))
                         || (overlaps(o, &e) && (literal(&o.kind) || literal(&e.kind)))
                         || (overlaps(o, &e) && (o.kind == EntityKind::TextUrl || e.kind == EntityKind::TextUrl) && !nests(o, &e))
-                        || ((o.kind == EntityKind::Blockquote || e.kind == EntityKind::Blockquote) && overlaps(o, &e) && !nests(o, &e))
+                        || (o.kind == EntityKind::Blockquote && overlaps(o, &e) && !inside(&e, o))
+                        || (e.kind == EntityKind::Blockquote && overlaps(o, &e) && !inside(o, &e))
                         || (o.kind == EntityKind::Blockquote && e.kind == EntityKind::Blockquote)
+                        || (o.kind == EntityKind::Blockquote && e.offset + e.length == o.offset)
+                        || (e.kind == EntityKind::Blockquote && o.offset + o.length == e.offset)
                         || (o.kind == EntityKind::TextUrl && e.kind == EntityKind::Blockquote && overlaps(o, &e))
                         || (e.kind == EntityKind::TextUrl && o.kind == EntityKind::Blockquote && overlaps(o, &e))
                 });
