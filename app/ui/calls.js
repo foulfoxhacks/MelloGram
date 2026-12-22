@@ -150,22 +150,22 @@
     if (!cur) return;
     const b = cur.ui.buttons;
     if (cur.state === "incoming") {
-      b.replaceChildren(
+      b.replaceChildren(...[
         iconBtn("✕", "Decline", () => hangUp("busy"), "mg-call-red"),
         cur.video ? iconBtn("🎥", "Answer with video", () => answer(true), "mg-call-green") : null,
-        iconBtn("📞", "Answer", () => answer(false), "mg-call-green"),
-      );
+        iconBtn("📞", "Answer", () => answer(false), "mg-call-green")
+    ].filter(Boolean));
       return;
     }
     const cams = cur.cameras || 0;
-    b.replaceChildren(
+    b.replaceChildren(...[
       iconBtn(cur.muted ? "🔇" : "🎙", cur.muted ? "Unmute" : "Mute", toggleMute, cur.muted ? "mg-call-on" : ""),
       iconBtn(cur.camera ? "📷" : "🚫", cur.camera ? "Turn camera off" : "Turn camera on", toggleCamera, cur.camera ? "mg-call-on" : ""),
       cur.camera && cams > 1 ? iconBtn("🔄", "Switch camera", switchCamera) : null,
       support.screen && caps.platform !== "android" ? iconBtn("🖥", cur.screen ? "Stop sharing screen" : "Share screen", toggleScreen, cur.screen ? "mg-call-on" : "") : null,
       support.sinks || caps.platform === "android" ? iconBtn("🔈", "Audio output", pickOutput) : null,
-      iconBtn("✆", "Hang up", () => hangUp("hangup"), "mg-call-red"),
-    );
+      iconBtn("✆", "Hang up", () => hangUp("hangup"), "mg-call-red")
+    ].filter(Boolean));
   }
 
   function showKey() {
@@ -649,14 +649,14 @@
     if (!g) return;
     const me = g.participants.get(g.selfId);
     const canSpeak = !me || me.can_self_unmute || !me.muted;
-    g.ui.buttons.replaceChildren(
+    g.ui.buttons.replaceChildren(...[
       canSpeak
         ? iconBtn(g.muted ? "🔇" : "🎙", g.muted ? "Unmute" : "Mute", groupToggleMute, g.muted ? "" : "mg-call-on")
         : iconBtn(g.hand ? "✋" : "🖐", g.hand ? "Lower hand" : "Raise hand", groupToggleHand, g.hand ? "mg-call-on" : ""),
       g.call.can_start_video !== false && !g.stream ? iconBtn(g.camera ? "📷" : "🚫", g.camera ? "Turn camera off" : "Turn camera on", groupToggleCamera, g.camera ? "mg-call-on" : "") : null,
       support.screen && !g.stream ? iconBtn("🖥", g.presenting ? "Stop sharing screen" : "Share screen", groupToggleScreen, g.presenting ? "mg-call-on" : "") : null,
-      iconBtn("✆", "Leave", () => leaveGroup(), "mg-call-red"),
-    );
+      iconBtn("✆", "Leave", () => leaveGroup(), "mg-call-red")
+    ].filter(Boolean));
   }
 
   function renderParticipants() {

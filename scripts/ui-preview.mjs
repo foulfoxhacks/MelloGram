@@ -95,7 +95,7 @@ function mock() {
     const gcall = { id: "77", access_hash: "88", chat_id: -1000000000021, title: "Weekly sync", participants_count: 3, join_muted: false, can_change_join_muted: true, can_start_video: true, rtmp_stream: false, record_start_date: null, record_video_active: false, schedule_date: null, schedule_start_subscribed: false, unmuted_video_limit: 30, creator: true, conference: false, listeners_hidden: false, invite_link: null, version: 1, discarded: false, duration: null };
     const member = (peer_id, name, o) => ({ peer_id, name, photo: null, is_self: false, muted: true, can_self_unmute: true, muted_by_you: false, left: false, just_joined: false, raise_hand: false, volume: null, volume_by_admin: false, source: 1000 + peer_id, about: null, date: now - 100, active_date: now - peer_id, video: null, presentation: null, ...o });
     const members = [member(1, "Me", { is_self: true }), member(11, "Ada", { muted: false }), member(31, "Lin", { raise_hand: true, can_self_unmute: false })];
-    const flip = (sdp) => sdp.split("\r\n").filter((l) => !/^a=(ssrc|candidate|ice-options|msid)/.test(l)).map((l) => l.replace("a=setup:actpass", "a=setup:active").replace(/^a=sendonly$/, "a=recvonly").replace(/^a=recvonly$/, "a=sendonly")).join("\r\n");
+    const flip = (sdp) => sdp.split("\r\n").filter((l) => !/^a=(ssrc|candidate|ice-options|msid)/.test(l)).map((l) => l.replace("a=setup:actpass", "a=setup:active").replace(/^a=(sendonly|recvonly)$/, (_, d) => (d === "sendonly" ? "a=recvonly" : "a=sendonly"))).join("\r\n");
     return {
       call_capabilities: () => ({ platform: "windows", relay_only: false, library_versions: ["10.0.0"] }),
       call_config: () => "{}",
