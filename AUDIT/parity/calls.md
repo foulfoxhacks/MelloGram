@@ -34,6 +34,6 @@ Independent implementation on the documented API; no Telegram client code.
 - Not tested on real devices: Android runtime permissions, WebView2's
   `getDisplayMedia` with app audio, and Linux (WebKitGTK must be built with
   WebRTC).
-- The proxy-for-calls flag: calls are forced to TURN relays when a proxy is
-  set. A dedicated `proxy.use_for_calls` setting is left as a TODO for the
-  connectivity branch.
+- The proxy-for-calls flag: done in the connectivity merge. With "Use proxy for
+  calls" on, calls are forced through Telegram's relay servers, because a
+  webview call can't travel through a SOCKS5 or MTProto proxy.
