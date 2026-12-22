@@ -1,0 +1,140 @@
+// UI preview for the signed-in web client, without Telegram: a fake mtcute
+// client and SDK with fixture chats, so every feature module can be opened
+// and clicked through locally. Served only by `node dev.mjs --preview`; it is
+// not part of public/ and never deployed.
+import { openChats } from "/chats.js";
+
+const log = (...a) => console.info("[preview]", ...a);
+const now = Math.floor(Date.now() / 1000);
+const me = { id: 100, displayName: "Preview User", firstName: "Preview", lastName: "User", username: "preview", isPremium: false, isSelf: true };
+
+const peerUser = (id, hash = 1n) => ({ _: "inputPeerUser", userId: id, accessHash: hash });
+const peerChannel = (id) => ({ _: "inputPeerChannel", channelId: id, accessHash: 2n });
+const chatRow = (o) => ({
+  unreadCount: 0, draft: "", pinned: false, username: null, members: null, status: null, lastSeen: null, bot: false,
+  lastText: "", lastOutgoing: false, lastRead: false, photo: null, lastDate: new Date((now - 600) * 1000), canPost: true,
+  supergroup: false, forum: false, creator: false, adminRights: null, defaultBannedRights: null, muted: false, archived: false,
+  markedUnread: false, contact: false, self: false, protected: false, ...o,
+});
+const CHATS = [
+  chatRow({ id: 101, displayName: "Ada Lovelace", kind: "user", inputPeer: peerUser(101), unreadCount: 2, lastText: "See the quote above", contact: true, username: "ada", pinned: true }),
+  chatRow({ id: 102, displayName: "Helper Bot", kind: "user", bot: true, inputPeer: peerUser(102), lastText: "Pick an option", username: "helperbot" }),
+  chatRow({ id: -1000000000201, displayName: "Builders (forum)", kind: "group", supergroup: true, forum: true, creator: true, inputPeer: peerChannel(201), lastText: "New topic" }),
+  chatRow({ id: -1000000000202, displayName: "MelloGram News", kind: "channel", supergroup: true, creator: true, inputPeer: peerChannel(202), lastText: "Release notes", username: "mellonews" }),
+  chatRow({ id: -1000000000203, displayName: "Weekend Hikers", kind: "group", supergroup: true, adminRights: { banUsers: true, inviteUsers: true, deleteMessages: true }, inputPeer: peerChannel(203), muted: true, unreadCount: 14, lastText: "Saturday?" }),
+  chatRow({ id: -301, displayName: "Family", kind: "group", creator: true, inputPeer: { _: "inputPeerChat", chatId: 301 }, lastText: "Dinner at 7" }),
+  chatRow({ id: 103, displayName: "Old Newsletter", kind: "user", inputPeer: peerUser(103), archived: true, lastText: "Archived chat" }),
+  chatRow({ id: 100, displayName: "Saved Messages", kind: "user", self: true, inputPeer: { _: "inputPeerSelf" }, lastText: "Notes" }),
+];
+const byPeer = (peer) => CHATS.find((c) => JSON.stringify(c.inputPeer, (_, v) => (typeof v === "bigint" ? String(v) : v)) === JSON.stringify(peer, (_, v) => (typeof v === "bigint" ? String(v) : v))) || CHATS[0];
+
+function message(chat, id, o = {}) {
+  const out = Boolean(o.out);
+  const sender = out ? { id: me.id, displayName: me.displayName } : o.sender || { id: chat.id, displayName: chat.displayName };
+  return {
+    id, chat: { id: chat.id, inputPeer: chat.inputPeer, displayName: chat.displayName, type: chat.kind === "user" ? "user" : "chat" },
+    isOutgoing: out, isService: false, sender, text: o.text ?? "", entities: [], date: new Date((now - (500 - id) * 60) * 1000),
+    replyToMessage: o.replyTo ? { id: o.replyTo } : null, isPinned: Boolean(o.pinned), editDate: null, media: null,
+    reactions: o.reactions ? { reactions: o.reactions } : null,
+    raw: { _: "message", id, views: o.views, replies: o.replies, replyTo: o.quote ? { _: "messageReplyHeader", replyToMsgId: o.replyTo, quote: true, quoteText: o.quote } : null, replyMarkup: o.markup, entities: [] },
+  };
+}
+function historyFor(chat, threadId) {
+  const list = [];
+  if (chat.id === 101) {
+    list.push(message(chat, 10, { text: "Hello! This is the preview of MelloGram Web." }));
+    list.push(message(chat, 11, { out: true, text: "Nice. Long-press or right-click a message for its menu.", reactions: [{ emoji: "👍", count: 2, order: 0 }] }));
+    list.push(message(chat, 12, { text: "See the quote above", replyTo: 10, quote: "This is the preview" }));
+  } else if (chat.id === 102) {
+    list.push(message(chat, 20, { out: true, text: "/start" }));
+    list.push(message(chat, 21, { text: "Pick an option", markup: { _: "replyKeyboardMarkup", resize: true, rows: [{ buttons: [{ _: "keyboardButton", text: "Weather" }, { _: "keyboardButton", text: "News" }] }, { buttons: [{ _: "keyboardButtonRequestPhone", text: "Share phone" }] }] } }));
+  } else if (chat.kind === "channel") {
+    list.push(message(chat, 30, { text: "Release notes: web parity.", views: 1234, replies: { _: "messageReplies", comments: true, replies: 5, channelId: 999 } }));
+  } else {
+    const ann = { id: 104, displayName: "Ann" };
+    list.push(message(chat, 40 + (threadId || 0), { text: threadId ? `Message in topic ${threadId}` : "Saturday?", sender: ann }));
+    list.push(message(chat, 41 + (threadId || 0), { out: true, text: "I'm in." }));
+  }
+  return Object.assign(list.reverse(), { next: undefined });
+}
+
+const handlers = new Set();
+const ev = () => ({ add: (f) => handlers.add(f), remove: (f) => handlers.delete(f) });
+const user = (id, first, extra = {}) => ({ _: "user", id, accessHash: 5n, firstName: first, ...extra });
+const RAW = {
+  "users.getFullUser": (p) => (p.id?._ === "inputUserSelf"
+    ? { fullUser: { about: "Testing the web client" }, users: [user(100, "Preview", { lastName: "User", username: "preview", self: true })] }
+    : { fullUser: { botInfo: { userId: 102, commands: [{ command: "start", description: "Start" }, { command: "help", description: "Help" }] } }, users: [user(102, "Helper Bot", { bot: true, username: "helperbot" })] }),
+  "account.checkUsername": () => true,
+  "account.getAuthorizations": () => ({ authorizations: [
+    { _: "authorization", hash: 1n, current: true, appName: "MelloGram Web", appVersion: "0.2", deviceModel: "Browser", platform: "Web", ip: "192.0.2.1", country: "NL", dateActive: now },
+    { _: "authorization", hash: 2n, appName: "Telegram Desktop", appVersion: "5.0", deviceModel: "PC", platform: "Windows", systemVersion: "11", ip: "192.0.2.9", country: "DE", dateActive: now - 3600 },
+  ] }),
+  "account.getWebAuthorizations": () => ({ authorizations: [{ _: "webAuthorization", hash: 7n, botId: 9, domain: "example.org", browser: "Firefox", platform: "Linux", ip: "192.0.2.2", region: "EU", dateActive: now - 86400 }], users: [user(9, "Login", { username: "loginbot" })] }),
+  "account.getAccountTTL": () => ({ days: 365 }),
+  "messages.getDialogFilters": () => ({ filters: [{ _: "dialogFilterDefault" }, { _: "dialogFilter", id: 2, title: { _: "textWithEntities", text: "Work", entities: [] }, emoticon: "💼", groups: true, pinnedPeers: [], includePeers: [], excludePeers: [] }] }),
+  "messages.getForumTopics": () => ({ topics: [
+    { _: "forumTopic", id: 1, title: "General", iconColor: 0x6FB9F0, pinned: true, unreadCount: 0 },
+    { _: "forumTopic", id: 7, title: "Releases", iconColor: 0xFFD67E, unreadCount: 3, my: true },
+    { _: "forumTopic", id: 9, title: "Archive", iconColor: 0xCB86DB, closed: true, unreadCount: 0 },
+  ] }),
+  "messages.getMessageReactionsList": () => ({ reactions: [{ peerId: { _: "peerUser", userId: 104 }, reaction: { _: "reactionEmoji", emoticon: "👍" }, date: now - 60 }], users: [user(104, "Ann")], chats: [] }),
+  "messages.getMessageReadParticipants": () => [{ userId: 104, date: now - 120 }],
+  "messages.getOutboxReadDate": () => ({ date: now - 300 }),
+  "messages.translateText": () => ({ result: [{ text: "Hallo! Dies ist die Vorschau.", entities: [] }] }),
+  "channels.getParticipants": () => ({ participants: [{ _: "channelParticipantCreator", userId: 100 }, { _: "channelParticipantAdmin", userId: 104, rank: "mod", adminRights: { deleteMessages: true } }, { _: "channelParticipant", userId: 105 }], users: [user(100, "Preview", { self: true }), user(104, "Ann"), user(105, "Bob")], chats: [] }),
+  "channels.getAdminLog": () => ({ events: [{ date: now - 100, userId: 104, action: { _: "channelAdminLogEventActionChangeTitle", prevValue: "Hikers", newValue: "Weekend Hikers" } }], users: [user(104, "Ann")], chats: [] }),
+  "messages.getExportedChatInvites": (p) => ({ invites: p.revoked ? [] : [{ _: "chatInviteExported", link: "https://t.me/+preview", permanent: true, usage: 3 }] }),
+  "messages.getChatInviteImporters": () => ({ importers: [{ userId: 106, date: now - 50, about: "Hi" }], users: [user(106, "Carol", { username: "carol" })] }),
+  "messages.getAllStickers": () => ({ sets: [{ id: 1n, accessHash: 1n, title: "Foxes", count: 24 }, { id: 2n, accessHash: 2n, title: "Cats", count: 12 }] }),
+  "messages.getArchivedStickers": () => ({ sets: [{ set: { id: 3n, accessHash: 3n, title: "Old set", count: 8 } }] }),
+  "messages.searchStickerSets": () => ({ sets: [] }),
+  "messages.getSavedGifs": () => ({ gifs: [] }),
+  "messages.getScheduledHistory": () => ({ messages: [{ _: "message", id: 900, date: now + 3600, message: "Scheduled hello" }] }),
+  "messages.getInlineBotResults": () => ({ queryId: 1n, results: [{ id: "a", type: "article", title: "Result one", description: "From the preview" }] }),
+  "messages.getDiscussionMessage": () => ({ messages: [{ _: "message", id: 55, peerId: { channelId: 999 } }], chats: [{ id: 999, accessHash: 9n }] }),
+  "messages.getHistory": () => ({ messages: [{ _: "message", id: 10 }] }),
+  "account.getPrivacy": () => ({ rules: [{ _: "privacyValueAllowAll" }] }),
+  "contacts.getBlocked": () => ({ blocked: [], users: [] }),
+  "messages.getSponsoredMessages": () => ({ _: "messages.sponsoredMessagesEmpty" }),
+};
+
+const client = new Proxy({
+  onNewMessage: ev(), onEditMessage: ev(), onDeleteMessage: ev(),
+  async call(req) { log("call", req._, req); const h = RAW[req._]; return h ? h(req) : true; },
+  async getHistory(peer) { return historyFor(byPeer(peer)); },
+  async searchMessages({ chatId, threadId, query }) { const chat = byPeer(chatId); return query ? historyFor(chat).filter((m) => m.text.toLowerCase().includes(query.toLowerCase())) : historyFor(chat, threadId); },
+  async getAllStories() { return { peerStories: [{ peer: { id: 101, displayName: "Ada Lovelace", inputPeer: peerUser(101) }, maxReadId: 0, stories: [{ id: 1, date: new Date(), caption: "A preview story", media: null }] }] }; },
+  async getPeerStories() { return { peer: { id: 101, displayName: "Ada Lovelace" }, maxReadId: 0, stories: [] }; },
+  async getUsers(ids) { return ids.map((id) => ({ id, displayName: id === 104 ? "Ann" : `User ${id}` })); },
+  async getContacts() { return []; },
+  async getInstalledStickers() { return []; },
+  async destroy() {},
+  async logOut() {},
+}, {
+  get(target, key) {
+    if (key in target) return target[key];
+    if (typeof key !== "string" || key === "then") return undefined;
+    return async (...args) => { log(key, ...args); return null; };
+  },
+});
+
+const sdk = {
+  listChats: async () => CHATS,
+  telegramError: (e, fallback) => (e?.message ? `${fallback} (${e.message})` : fallback),
+  sessionExpired: () => false,
+  mediaFor: () => null,
+  previewFor: () => null,
+  downloadAvatar: async () => null,
+  downloadPreview: async () => null,
+  downloadPaged: async () => new Blob([]),
+  downloadVideo: async () => new Blob([]),
+  forgetDevice: async () => {},
+  longZero: 0n,
+  randomLong: () => 1n,
+  Document: class { constructor(raw) { this.raw = raw; this.thumbnails = []; } },
+};
+
+document.getElementById("signin").hidden = true;
+openChats(client, sdk, me, (msg) => { log("exit", msg); });
+log("signed-in UI with fixture chats");

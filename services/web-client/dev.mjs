@@ -3,6 +3,8 @@
 // page and /api/status on a machine that cannot install Wrangler.
 //
 //   node dev.mjs [port]        # default 8787
+//   node dev.mjs --preview     # the signed-in UI with a fake Telegram client
+//                              # (scripts/preview/boot.js), for UI checks
 //
 // This is a development convenience, not the deployment path: Wrangler owns
 // bindings, headers and asset routing in production.
@@ -14,7 +16,9 @@ import { fileURLToPath } from "node:url";
 import worker from "./src/worker.js";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
-const port = Number(process.argv[2] || 8787);
+const args = process.argv.slice(2);
+const preview = args.includes("--preview");
+const port = Number(args.find((a) => /^\d+$/.test(a)) || 8787);
 const types = {
   ".html": "text/html; charset=utf-8",
   ".css": "text/css; charset=utf-8",
@@ -27,6 +31,17 @@ const types = {
 
 async function asset(request) {
   const path = new URL(request.url).pathname;
+  if (preview && path === "/") {
+    // Same shell, but booted by the fake client instead of the sign-in page.
+    const html = (await readFile(join(here, "public", "index.html"), "utf8")).replace('src="/app.js"', 'src="/__preview/boot.js"');
+    return new Response(html, { headers: { "Content-Type": types[".html"] } });
+  }
+  if (preview && path.startsWith("/__preview/")) {
+    const file = normalize(join(here, "scripts", "preview", path.slice("/__preview/".length)));
+    if (!file.startsWith(join(here, "scripts", "preview"))) return new Response("not found", { status: 404 });
+    try { return new Response(await readFile(file), { headers: { "Content-Type": types[extname(file)] || "application/octet-stream" } }); }
+    catch { return new Response("not found", { status: 404 }); }
+  }
   const file = normalize(join(here, "public", path === "/" ? "index.html" : path));
   if (!file.startsWith(join(here, "public"))) {
     return new Response("not found", { status: 404 });
