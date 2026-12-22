@@ -5,6 +5,8 @@
   <!-- Merged into the app bundle's Info.plist by Tauri. macOS asks for the
        microphone the first time a voice note is recorded. -->
   <key>NSMicrophoneUsageDescription</key>
-  <string>MelloGram uses the microphone only while you record a voice message.</string>
+  <string>MelloGram uses the microphone while you record a voice message or are in a call.</string>
+  <key>NSCameraUsageDescription</key>
+  <string>MelloGram uses the camera only during video calls and video chats you turn it on in.</string>
 </dict>
 </plist>
