@@ -82,6 +82,8 @@
   }
 
   function ownMenu(e) {
+    // The click would otherwise reach the document and close the menu at once.
+    e.stopPropagation();
     const r = e.currentTarget.getBoundingClientRect();
     UI.contextMenu(r.left, r.bottom, [
       { label: "Post a story…", onClick: () => post() },

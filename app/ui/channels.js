@@ -59,14 +59,21 @@
       if (c.percentage) yMax = 100;
       else if (stackedBars) for (let k = 0; k < n; k++) yMax = Math.max(yMax, vis.reduce((a, { s }) => a + (s.values[k] || 0), 0));
       else for (const { s } of vis) yMax = Math.max(yMax, ...s.values);
-      const scaleOf = (s) => (c.y_scaled && !c.percentage ? Math.max(1, ...s.values) : yMax);
-      const py = (v, max = yMax) => H - B - (v / max) * (H - B - T);
+      // Line charts start at their lowest value, as in Telegram's apps; bars and areas at zero.
+      const lines = !bars && !(c.percentage || (area && vis.length > 1));
+      let yMin = 0;
+      if (lines) yMin = Math.min(...vis.flatMap(({ s }) => s.values));
+      if (lines && yMin === yMax) yMin = 0;
+      const rangeOf = (s) => (c.y_scaled && lines ? [Math.min(...s.values), Math.max(1, ...s.values)] : [yMin, yMax]);
+      const py = (v, [lo, hi] = [yMin, yMax]) => H - B - ((v - lo) / (hi - lo || 1)) * (H - B - T);
+      const round = (v) => (Math.abs(v) >= 100 ? Math.round(v) : v);
       // Grid and labels.
       for (const f of [0, 0.5, 1]) {
-        const y = py(f * yMax);
+        const v = yMin + f * (yMax - yMin);
+        const y = py(v);
         canvas.append(svg("line", { x1: L, x2: W - R, y1: y, y2: y, class: "mg-chart-grid" }));
         const t = svg("text", { x: L - 4, y: y + 4, "text-anchor": "end", class: "mg-chart-axis" });
-        t.textContent = c.percentage ? `${Math.round(f * 100)}%` : num(f * yMax);
+        t.textContent = c.percentage ? `${Math.round(f * 100)}%` : num(round(v));
         canvas.append(t);
       }
       for (const i of [0, Math.floor((n - 1) / 2), n - 1]) {
@@ -100,11 +107,11 @@
         }
       } else {
         for (const { s, i } of vis) {
-          const max = scaleOf(s);
+          const range = rangeOf(s);
           let d = "";
           s.values.forEach((v, k) => {
-            if (s.kind === "step" && k) d += `H${px(k)}V${py(v, max)}`;
-            else d += `${k ? "L" : "M"}${px(k)},${py(v, max)}`;
+            if (s.kind === "step" && k) d += `H${px(k)}V${py(v, range)}`;
+            else d += `${k ? "L" : "M"}${px(k)},${py(v, range)}`;
           });
           canvas.append(svg("path", { d, fill: "none", stroke: colorOf(s, i), "stroke-width": 2, "stroke-linejoin": "round" }));
         }
@@ -319,6 +326,9 @@
   // ---- welcome messages ------------------------------------------------------------------
 
   async function welcomeDialog(chat) {
+    // Like Telegram's apps: only admins (with the "welcome messages" right) manage them.
+    const info = await call("chat_info", { chatId: chat.id }).catch(() => null);
+    if (info && !info.admin && !info.creator) return UI.toast("Only admins can set welcome messages.", "info");
     const list = h("div", { class: "mg-list" }, loading());
     const draw = async () => {
       const msgs = await call("welcome_messages", { chatId: chat.id });
@@ -395,11 +405,12 @@
   function storiesMenu(chat) {
     const S = window.MelloGram.Stories;
     const r = document.getElementById("chat-title")?.getBoundingClientRect() || { left: 40, bottom: 80 };
-    UI.contextMenu(r.left, r.bottom, [
+    // Opened from another menu's click: wait until that click has finished.
+    setTimeout(() => UI.contextMenu(r.left, r.bottom, [
       { label: "View current stories", onClick: () => S.openPeer(chat.id).catch(fail) },
       { label: "Post a story as this chat…", onClick: () => S.post(chat.id) },
       { label: "Story archive and albums…", onClick: () => S.manage(chat.id, `Stories · ${chat.title}`) },
-    ]);
+    ]), 0);
   }
 
   // ---- hooks ---------------------------------------------------------------------------------
