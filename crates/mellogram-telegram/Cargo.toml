@@ -13,6 +13,11 @@ grammers-client = { version = "0.12", features = ["proxy"] }
 grammers-mtproto = "0.12"
 grammers-crypto = "0.12"
 grammers-session = "0.12"
+# Two-step password hashing (same versions grammers-crypto already uses).
+sha2 = "0.11"
+hmac = "0.13"
+pbkdf2 = "0.13"
+num-bigint = "0.5"
 serde.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
