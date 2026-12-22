@@ -31,6 +31,7 @@
     backup: { group: "Data", label: "Backup & Restore", render: renderBackup },
     privacy: { group: "Security", label: "Privacy & Security", render: () => P().privacy() },
     e2e: { group: "Security", label: "End-to-End Overlay", render: () => P().e2e() },
+    secret: { group: "Security", label: "Secret Chats (experimental)", render: () => P().secret() },
     diagnostics: { group: "System", label: "Diagnostics", render: () => P().diagnostics() },
     telegram: { group: "System", label: "Telegram", render: renderTelegram },
     accounts: { group: "System", label: "Accounts", render: () => window.MelloGram.Accounts.page() },
@@ -467,7 +468,7 @@
         h("div", {}, h("label", { text: "Obfuscated MTProto transport" }), h("div", { class: "mg-hint", text: "Makes Telegram traffic look like random bytes, which defeats protocol fingerprinting and DPI blocking. Recommended." })),
         sw(!!n.obfuscated_transport, (v) => { n.obfuscated_transport = v; save(); })),
       h("h3", { text: "Proxy or tunnel" }),
-      h("p", { class: "mg-hint", text: "SOCKS5 only (socks5:// or socks5h://, where socks5h also resolves names through the tunnel). A password in the URL is moved to the sealed secret store, never the settings file." }),
+      h("p", { class: "mg-hint", text: "SOCKS5 only (socks5:// or socks5h://, where socks5h also resolves names through the tunnel). A password in the URL is moved to the sealed secret store, never the settings file. For a list of proxies, HTTP and MTProto proxies, see Settings → Proxy." }),
       h("div", { class: "mg-toolbar" }, ...TUNNELS.map((t) => h("button", { class: "mg-btn", text: t.name, onclick: () => { proxy.value = t.url; how.textContent = t.how; } }))),
       proxy, how,
       n.proxy_has_password ? h("p", { class: "mg-hint", text: "A proxy password is saved (sealed). Type a new user:password@ to replace it, or clear the field to remove it." }) : null,
@@ -488,7 +489,7 @@
       h("h2", { text: "Media & Storage" }),
       h("div", { class: "mg-field" }, h("label", { text: "Download photos, stickers and GIFs automatically up to (MB)" }),
         h("input", { type: "number", min: 0, max: 200, value: m.auto_download_mb, onchange: (e) => { m.auto_download_mb = Math.max(0, Math.min(200, Number(e.target.value) || 0)); save(); } }),
-        h("div", { class: "mg-hint", text: "0 = only download when you click. Videos and files always wait for a click." })),
+        h("div", { class: "mg-hint", text: "0 = only download when you click. Videos and files always wait for a click. Data & Network sets separate limits for Wi-Fi and mobile data once you change them there." })),
       h("div", { class: "mg-field" }, h("label", { text: "Largest file you can download (MB)" }),
         h("input", { type: "number", min: 1, max: 4000, value: m.max_download_mb, onchange: (e) => { m.max_download_mb = Math.max(1, Math.min(4000, Number(e.target.value) || 1)); save(); } })),
       toggle("autoplay_gifs", "Autoplay GIFs", "Silent and looping, like Telegram."),
@@ -604,6 +605,16 @@
     ];
   }
 
-  window.MelloGram.Settings = { open, close, show: (k) => show(k), reloadSettings: async () => { settings = await Bridge.invoke("get_settings"); return settings; } };
+  /** Adds a settings page (after the page `after`, else at the end). Used by
+   *  feature modules (account security, money) that load after this file. */
+  function addPage(key, page, after) {
+    const entries = Object.entries(pages).filter(([k]) => k !== key);
+    const at = after ? entries.findIndex(([k]) => k === after) : -1;
+    entries.splice(at < 0 ? entries.length : at + 1, 0, [key, page]);
+    for (const k of Object.keys(pages)) delete pages[k];
+    for (const [k, v] of entries) pages[k] = v;
+  }
+
+  window.MelloGram.Settings = { open, close, show: (k) => show(k), addPage, reloadSettings: async () => { settings = await Bridge.invoke("get_settings"); return settings; } };
   window.MelloGram.SettingsKit = { sw, call, download, pickFile, CATEGORY_LABELS, PERMISSION_LABELS };
 })();

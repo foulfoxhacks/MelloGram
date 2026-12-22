@@ -121,6 +121,8 @@
 
   /** Opens a Telegram link inside the app. False when it is some other link. */
   async function openLink(url) {
+    if (window.MelloGram.Connectivity?.isProxyLink(url)) { await window.MelloGram.Connectivity.openProxyLink(url); return true; }
+    if (await window.MelloGram.Bots?.openLink(url)) return true; // mini app links (bots.js)
     const t = await call("open_link", { link: url });
     if (t.kind === "other") return false;
     if (t.kind === "invite") { await openInvite(t.hash); return true; }
@@ -150,6 +152,9 @@
   const MARKS = { bold: "**", italic: "__", strike: "~~", spoiler: "||", code: "`" };
   /** Text and entities as the markers the composer understands. */
   function toMarkup(text, entities) {
+    // The lossless version (richtext-core.js) also keeps underline, quotes,
+    // custom emoji and escapes characters that would read as markers.
+    if (window.MelloGram.RichCore) return window.MelloGram.RichCore.toMarkup(text, entities);
     const at = [];
     for (const e of entities || []) {
       const end = e.offset + e.length;
@@ -262,6 +267,8 @@
   // ---- bot buttons and comments under messages --------------------------------------------
 
   async function press(m, b, row, column) {
+    // Mini apps, games, login and buy buttons, ephemeral messages (bots.js).
+    if (await window.MelloGram.Bots?.press(m, b, row, column)) return;
     if (b.kind === "url") {
       if (isTelegramLink(b.value)) { if (await openLink(b.value)) return; }
       if (!/^https?:\/\//i.test(b.value)) return UI.toast("This button opens a link MelloGram doesn't support", "info");
@@ -310,8 +317,10 @@
     const last = App().loadedMessages().filter((m) => !m.outgoing && m.keyboard).pop();
     const rows = last && (dismissed.get(chat.id) || 0) < last.id ? last.keyboard.rows : [];
     keyboard.hidden = !rows.length;
-    keyboard.replaceChildren(...rows.map((row) => h("div", {}, ...row.map((text) => button(text, busy(async () => {
+    keyboard.replaceChildren(...rows.map((row, r) => h("div", {}, ...row.map((text, c) => button(text, busy(async () => {
       if (last.keyboard.single_use) dismissed.set(chat.id, last.id);
+      const app = last.keyboard.web_app_urls?.[r]?.[c];
+      if (app && window.MelloGram.Bots) return window.MelloGram.Bots.openKeyboard(chat, app, text);
       await sendText(chat.id, text);
       paintKeyboard(chat);
     }))))));
@@ -477,6 +486,7 @@
     const close = UI.modal(`Edit ${channel ? "channel" : "group"}`, [
       h("div", { class: "mg-toolbar" },
         button("Change photo", busy(async () => { const path = await pickPhoto({ square: true }); if (path) { await call("set_chat_photo", { chatId: chat.id, path }); done(); } })),
+        window.MelloGram.MediaParity?.videoPhotoButton({ chatId: chat.id, done }) || "",
         info.photo ? button("Remove photo", busy(async () => { await call("set_chat_photo", { chatId: chat.id, path: null }); done(); })) : ""),
       h("label", {}, "Name", title), h("label", {}, "Description", about),
       h("div", { class: "mg-toolbar" }, button("Save", busy(async () => {
@@ -614,6 +624,7 @@
       h("p", { class: "mg-hint", text: "Changes here go to your Telegram account and show in every Telegram app." }),
       h("div", { class: "mg-toolbar" }, photo,
         button("Change photo", busy(async () => { const path = await pickPhoto({ square: true }); if (path) { await call("set_profile_photo", { path }); UI.toast("Photo updated", "success"); reload(); } })),
+        window.MelloGram.MediaParity?.videoPhotoButton({ done: reload }) || "",
         p.photo ? button("Remove photo", busy(async () => { if (await UI.confirm("Remove your profile photo?", "Your previous photo, if you have one, becomes current.", "Remove")) { await call("delete_profile_photo"); reload(); } })) : ""),
       h("label", {}, "First name", first), h("label", {}, "Last name", last), h("label", {}, "Bio", about),
       h("div", { class: "mg-toolbar" }, button("Save profile", busy(async () => { await call("edit_profile", { profile: { first_name: first.value, last_name: last.value, about: about.value } }); UI.toast("Profile saved", "success"); }), "mg-primary")),

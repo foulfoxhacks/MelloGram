@@ -8,9 +8,20 @@
 
 pub mod parity;
 pub mod stories;
+pub mod channels;
 pub mod features;
 pub mod actions;
 pub mod admin;
+pub mod media_parity;
+pub mod calls;
+pub mod secret;
+pub mod account_security;
+pub mod money;
+pub mod richtext;
+pub mod communities;
+pub mod bots;
+pub mod proxy;
+pub mod dictation;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
@@ -184,6 +195,9 @@ pub struct TelegramConfig {
     pub obfuscated: bool,
     /// Optional SOCKS5 proxy URL (already validated).
     pub proxy_url: Option<String>,
+    /// `proxy_url` is MelloGram's local proxy relay ([`proxy::relay`]): use
+    /// the plain intermediate transport, the relay obfuscates per upstream.
+    pub via_relay: bool,
     /// Shown in Telegram's active-sessions list, e.g. "0.1.0".
     pub app_version: String,
     /// `future_auth_token`s from earlier sign-ins / sign-outs on this device.
@@ -210,7 +224,8 @@ fn remember_token(tokens: &mut Vec<Vec<u8>>, token: Vec<u8>) {
 /// no hardware identifiers.
 fn connection_params(config: &TelegramConfig) -> grammers_client::sender::ConnectionParams {
     let os = match std::env::consts::OS { "windows" => "Windows", "macos" => "macOS", "linux" => "Linux", "android" => "Android", "ios" => "iOS", other => other };
-    let obfuscated = config.obfuscated;
+    let obfuscated = config.obfuscated && !config.via_relay;
+    let via_relay = config.via_relay;
     grammers_client::sender::ConnectionParams {
         device_model: format!("MelloGram on {os}"),
         system_version: format!("{os} {}", std::env::consts::ARCH),
@@ -219,7 +234,9 @@ fn connection_params(config: &TelegramConfig) -> grammers_client::sender::Connec
         lang_code: "en".into(),
         proxy_url: config.proxy_url.clone(),
         transport: Box::new(move || -> Box<dyn grammers_mtproto::transport::Transport + Send> {
-            if obfuscated {
+            if via_relay {
+                Box::new(grammers_mtproto::transport::Intermediate::new())
+            } else if obfuscated {
                 Box::new(grammers_mtproto::transport::Obfuscated::new(grammers_mtproto::transport::Intermediate::new()))
             } else {
                 Box::new(grammers_mtproto::transport::Full::new())
@@ -437,6 +454,12 @@ pub struct ChatSummary {
     /// `None` when the chat has no photo; changes when the photo changes, so
     /// it doubles as a cache key.
     pub photo: Option<String>,
+    /// The community this chat is linked to (its chat id), if any.
+    #[serde(default)]
+    pub community_id: Option<i64>,
+    /// For a community row: its chats are folded into it in the chat list.
+    #[serde(default)]
+    pub collapsed: bool,
 }
 
 /// A user's online status as precisely as their privacy settings allow.
@@ -567,7 +590,13 @@ pub enum TgEvent {
     Draft { chat_id: i64, text: Option<String> },
     /// New reaction counts. `partial`: which ones are yours is not included.
     Reactions { chat_id: i64, id: i32, reactions: Vec<mellogram_core::model::ReactionCount>, partial: bool },
+    /// Ephemeral bot messages, mini app results, menu changes (see `bots`).
+    Bot { event: bots::BotEvent },
     Disconnected { reason: String },
+    /// A voice/video call or group call event (see [`calls::CallEvent`]).
+    Call { call: calls::CallEvent },
+    /// A Telegram secret-chat update, still encrypted (see `secret`).
+    Secret(secret::SecretUpdate),
 }
 
 /// False when the session itself is gone (signed out elsewhere, banned) or the
@@ -770,6 +799,8 @@ pub struct Telegram {
     /// Stickers and GIFs offered in the picker, by document id, so one can be
     /// sent or previewed without fetching the set again (bounded).
     pub(crate) docs: std::sync::Mutex<std::collections::HashMap<i64, tl::types::Document>>,
+    /// One-to-one and group call state (see [`calls`]).
+    pub(crate) calls: calls::CallManager,
 }
 
 impl Telegram {
@@ -795,6 +826,7 @@ impl Telegram {
             photo_dcs: std::sync::Mutex::new(std::collections::HashMap::new()),
             logout_tokens: std::sync::Mutex::new(config.logout_tokens),
             docs: std::sync::Mutex::new(std::collections::HashMap::new()),
+            calls: calls::CallManager::default(),
         }))
     }
 
@@ -1311,6 +1343,11 @@ impl Telegram {
                         d.unread_mentions_count,
                     )
                 }
+                tl::enums::Dialog::Community(d) => {
+                    let tl::enums::PeerNotifySettings::Settings(n) = &d.notify_settings;
+                    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|t| t.as_secs() as i64).unwrap_or(0);
+                    (0, d.pinned, 0, n.mute_until.is_some_and(|u| i64::from(u) > now), false, None, 0)
+                }
                 _ => (0, false, 0, false, false, None, 0),
             };
             let last_out = dialog.last_message.as_ref().is_some_and(|m| m.outgoing());
@@ -1340,6 +1377,16 @@ impl Telegram {
                     self.photo_dcs.lock().unwrap().insert(id, dc);
                     id.to_string()
                 }),
+                community_id: match peer {
+                    Peer::Channel(c) => c.raw.linked_community_id.map(|id| -1_000_000_000_000 - id),
+                    Peer::Group(g) => communities::linked_community_of_chat(&g.raw),
+                    Peer::User(u) => match &u.raw {
+                        tl::enums::User::User(u) => u.linked_community_id.map(|id| -1_000_000_000_000 - id),
+                        _ => None,
+                    },
+                    Peer::Community(_) => None,
+                },
+                collapsed: matches!(peer, Peer::Community(c) if c.raw.collapsed_in_dialogs),
             });
         }
         Ok(out)
@@ -1692,6 +1739,7 @@ impl Telegram {
         if self.self_id.load(std::sync::atomic::Ordering::Relaxed) == 0 {
             let _ = self.me().await;
         }
+        self.start_calls(tx.clone());
         let me = Arc::clone(self);
         tokio::spawn(async move {
             let mut failures = 0u32;
@@ -1708,9 +1756,14 @@ impl Telegram {
                         }
                         TgEvent::NewMessage(convert(&m))
                     }
+                    Ok(Update::Raw(raw)) if calls::is_call_update(&raw.raw) => {
+                        me.queue_call_update(raw.raw);
+                        continue;
+                    }
                     Ok(Update::Raw(raw)) => {
+                        crate::dictation::observe_raw(&raw.raw);
                         let self_id = me.self_id.load(std::sync::atomic::Ordering::Relaxed);
-                        match membership_from_raw(&raw.raw, self_id).or_else(|| sync_from_raw(&raw.raw)) {
+                        match membership_from_raw(&raw.raw, self_id).or_else(|| sync_from_raw(&raw.raw)).or_else(|| secret::event_from_raw(&raw.raw)).or_else(|| bots::event_from_raw(&raw.raw).map(|event| TgEvent::Bot { event })) {
                             Some(ev) => ev,
                             None => continue,
                         }
@@ -1794,6 +1847,11 @@ pub fn convert(m: &grammers_client::message::Message) -> IncomingMessage {
     };
     parity::decorate(m, &mut out);
     actions::decorate(m, &mut out);
+    media_parity::decorate(m, &mut out);
+    channels::decorate(m, &mut out);
+    richtext::decorate(m, &mut out);
+    communities::decorate(m, &mut out);
+    bots::decorate(m, &mut out);
     out
 }
 

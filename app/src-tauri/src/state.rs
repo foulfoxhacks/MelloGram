@@ -79,6 +79,10 @@ pub enum UiEvent {
     Draft { chat_id: i64, text: Option<String> },
     /// New reaction counts; `partial` ones do not say which are yours.
     Reactions { chat_id: i64, id: i32, reactions: Vec<mellogram_core::model::ReactionCount>, partial: bool },
+    /// A call event (see `mellogram_telegram::calls::CallEvent`).
+    Call { call: mellogram_telegram::calls::CallEvent },
+    /// Ephemeral bot messages, mini app results, menu changes.
+    Bot { event: mellogram_telegram::bots::BotEvent },
     /// Nothing for the UI (internal bookkeeping only).
     Quiet,
 }
@@ -367,7 +371,9 @@ impl AppState {
     /// `login_state`'s fast path hand out a client that never delivers updates.
     async fn connect_locked(self: &Arc<Self>, api_id: i32, api_hash: String) -> Result<(), String> {
         let net = self.store.lock().unwrap().settings.network.clone();
-        let proxy_url = crate::network::proxy_for_connect(self, net.proxy_url).filter(|u| mellogram_core::settings::validate_proxy_url(u).is_ok());
+        // Every proxy (and the older single SOCKS5 setting) goes through the
+        // local relay, which grammers reaches as a SOCKS5 proxy.
+        let (proxy_url, via_relay) = crate::proxy::route_for_connect(self).await;
         let session_path = self.session_path();
         if let Some(parent) = session_path.parent() {
             std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
@@ -378,6 +384,7 @@ impl AppState {
             session_path,
             obfuscated: net.obfuscated_transport,
             proxy_url,
+            via_relay,
             app_version: env!("CARGO_PKG_VERSION").into(),
             logout_tokens: self.load_logout_tokens(),
         })
@@ -410,6 +417,7 @@ impl AppState {
         }
         // Last step: only a client whose update loop is already running is
         // published, so every caller that sees it can rely on it.
+        crate::proxy::learn_dcs(Arc::clone(&tg));
         *published = Some(tg);
         self.connection_stale.store(false, Ordering::Relaxed);
         Ok(())
@@ -564,6 +572,7 @@ impl AppState {
                     }
                     TgEvent::Edited(m) => state.traffic.record("in", "telegram", "updates.editMessage", m.text.len() as u64, "edit"),
                     TgEvent::Disconnected { .. } => Counters::bump(&state.counters.disconnects),
+                    TgEvent::Secret(u) => crate::secret_chats::on_update(&state.app, u.clone()),
                     _ => {}
                 }
                 let changed = matches!(event, TgEvent::ChatChanged { .. });
@@ -643,6 +652,13 @@ impl AppState {
             TgEvent::ReadByYou { chat_id, unread } => UiEvent::ReadByYou { chat_id, unread },
             TgEvent::Draft { chat_id, text } => UiEvent::Draft { chat_id, text },
             TgEvent::Reactions { chat_id, id, reactions, partial } => UiEvent::Reactions { chat_id, id, reactions, partial },
+            TgEvent::Call { call } => {
+                crate::calls::on_event(self, &call);
+                UiEvent::Call { call }
+            }
+            // Handled by `secret_chats`, which emits its own events.
+            TgEvent::Secret(_) => UiEvent::Quiet,
+            TgEvent::Bot { event } => UiEvent::Bot { event },
         }
     }
 

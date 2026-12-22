@@ -1,0 +1,12 @@
+# Findings reviewed and accepted. Each line is one gitleaks fingerprint (commit:file:rule:line).
+# All are the fake MTProto proxy secret 00112233445566778899aabbccddeeff (some with a dd/ee prefix)
+# used in proxy-link tests and the UI preview fixtures. They are not real credentials.
+71974ee02b5fe1d6c42b640043e2cd504be05554:scripts/ui-preview.mjs:generic-api-key:169
+c8f844b8255404846c211299aba4e8bff2a8db45:app/src-tauri/src/proxy.rs:generic-api-key:683
+bf80b34d768e801668b1dbdc7e499aa03282c59b:crates/mellogram-telegram/src/proxy/mod.rs:generic-api-key:409
+bf80b34d768e801668b1dbdc7e499aa03282c59b:crates/mellogram-telegram/src/proxy/mod.rs:generic-api-key:410
+bf80b34d768e801668b1dbdc7e499aa03282c59b:crates/mellogram-telegram/src/proxy/mod.rs:generic-api-key:411
+bf80b34d768e801668b1dbdc7e499aa03282c59b:crates/mellogram-telegram/src/proxy/mod.rs:generic-api-key:420
+bf80b34d768e801668b1dbdc7e499aa03282c59b:crates/mellogram-telegram/src/proxy/mod.rs:generic-api-key:422
+bf80b34d768e801668b1dbdc7e499aa03282c59b:crates/mellogram-telegram/src/proxy/mod.rs:generic-api-key:454
+bf80b34d768e801668b1dbdc7e499aa03282c59b:crates/mellogram-telegram/src/proxy/mod.rs:generic-api-key:455

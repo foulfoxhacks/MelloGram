@@ -33,6 +33,30 @@ export const MAX_SECONDS = 600;
 /** Concurrent relay connections inside one Worker isolate. */
 export const MAX_CONNECTIONS = 4;
 
+// Media connections (`/relay/media/<dc>`) carry file pages: the browser's
+// upload.getFile / saveBigFilePart traffic. They go to the same fixed data
+// centres with the same origin check, rate limit and time limit, but with a
+// larger byte budget and their own small concurrency cap, so a big download
+// cannot starve the chat connection and the chat connection keeps its tight
+// budget. The page pages its downloads, so hitting the budget costs one page.
+/** Default media budget per connection and direction, in MiB. */
+export const MEDIA_MIB_DEFAULT = 128;
+/** The range a deployment may set with RELAY_MEDIA_MIB. */
+export const MEDIA_MIB_MIN = 8;
+export const MEDIA_MIB_MAX = 512;
+/** Concurrent media connections inside one Worker isolate. */
+export const MAX_MEDIA_CONNECTIONS = 4;
+
+/** The relay kinds: path segment -> limits. Nothing else is routable. */
+export function relayLimits(kind, env = {}) {
+  if (kind === "dc") return { kind, maxBytes: MAX_BYTES, maxConnections: MAX_CONNECTIONS };
+  if (kind !== "media") return null;
+  const raw = String(env.RELAY_MEDIA_MIB ?? "").trim();
+  const asked = /^\d{1,6}$/.test(raw) ? Number(raw) : MEDIA_MIB_DEFAULT;
+  const mib = Math.min(MEDIA_MIB_MAX, Math.max(MEDIA_MIB_MIN, asked));
+  return { kind, maxBytes: mib * 1024 * 1024, maxConnections: MAX_MEDIA_CONNECTIONS };
+}
+
 const originOf = (value) => {
   try {
     return value ? new URL(value).origin : null;
@@ -62,15 +86,19 @@ export function relayRejection(request, env) {
 }
 
 /** The WebSocket URL a page should open for a data centre. */
-export function relayUrl(apiOrigin, dc) {
+export function relayUrl(apiOrigin, dc, kind = "dc") {
+  if (kind !== "dc" && kind !== "media") throw new Error("unknown relay kind");
   const url = new URL(apiOrigin);
   url.protocol = url.protocol === "http:" ? "ws:" : "wss:";
-  url.pathname = `/relay/dc/${dc}`;
+  url.pathname = `/relay/${kind}/${dc}`;
   url.search = "";
   return url.toString();
 }
 
-let open = 0;
+const open = { dc: 0, media: 0 };
+
+/** Open connections per kind in this isolate (for tests and diagnostics). */
+export const openConnections = () => ({ ...open });
 
 /**
  * A WebSocket message as bytes. `new Uint8Array(event.data)` is not enough:
@@ -92,11 +120,13 @@ function plain(message, status, headers = {}) {
 }
 
 /**
- * Handles `/relay/dc/<n>`. Returns a 101 upgrade whose WebSocket pipes to
- * Telegram, or a plain-text refusal. `dc` is the path segment already parsed
- * by the caller.
+ * Handles `/relay/dc/<n>` and `/relay/media/<n>`. Returns a 101 upgrade whose
+ * WebSocket pipes to Telegram, or a plain-text refusal. `dc` is the path
+ * segment already parsed by the caller; `kind` is "dc" or "media".
  */
-export async function relayFetch(request, env, dc) {
+export async function relayFetch(request, env, dc, kind = "dc") {
+  const limits = relayLimits(kind, env);
+  if (!limits) return plain("no such relay", 404);
   const target = relayTarget(dc);
   if (!target) return plain("no such data centre", 404);
 
@@ -117,11 +147,11 @@ export async function relayFetch(request, env, dc) {
     }
   }
 
-  if (open >= MAX_CONNECTIONS) return plain("the relay is busy, try again in a moment", 503);
+  if (open[kind] >= limits.maxConnections) return plain("the relay is busy, try again in a moment", 503);
 
   // Reserve before loading the Worker-only module so simultaneous requests
   // cannot all pass the limit while the import is pending.
-  open++;
+  open[kind]++;
   let sockets;
   let client;
   let server;
@@ -131,7 +161,7 @@ export async function relayFetch(request, env, dc) {
     server.binaryType = "arraybuffer";
     server.accept();
   } catch {
-    open--;
+    open[kind]--;
     return plain("this deployment cannot open TCP sockets", 501);
   }
 
@@ -145,7 +175,7 @@ export async function relayFetch(request, env, dc) {
   const finish = (code, reason) => {
     if (done) return;
     done = true;
-    open--;
+    open[kind]--;
     if (timer) clearTimeout(timer);
     try {
       server.close(code, reason);
@@ -182,7 +212,7 @@ export async function relayFetch(request, env, dc) {
       return;
     }
     sent += chunk.byteLength;
-    if (sent > MAX_BYTES) {
+    if (sent > limits.maxBytes) {
       finish(1009, "relay byte limit reached");
       return;
     }
@@ -200,7 +230,7 @@ export async function relayFetch(request, env, dc) {
         if (finished) break;
         if (done) break;
         received += value.byteLength;
-        if (received > MAX_BYTES) {
+        if (received > limits.maxBytes) {
           finish(1009, "relay byte limit reached");
           break;
         }

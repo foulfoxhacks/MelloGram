@@ -10,6 +10,7 @@
 #![forbid(unsafe_code)]
 
 pub mod format;
+pub mod rich;
 pub mod appearance;
 pub mod background;
 pub mod manager;

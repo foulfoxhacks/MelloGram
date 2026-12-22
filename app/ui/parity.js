@@ -24,7 +24,8 @@
       case "strike": return h("s", {}, child);
       case "code": return h("code", {}, child);
       case "pre": return h("pre", { class: "mg-pre", "data-lang": extra || "" }, highlightCode(child, extra));
-      case "blockquote": return h("blockquote", { class: "mg-quote" }, child);
+      case "blockquote": return h("blockquote", { class: extra === "collapsed" ? "mg-quote mg-quote-collapsed" : "mg-quote" }, child);
+      case "custom-emoji": return h("span", { class: "mg-custom-emoji", "data-emoji-id": extra || "", title: "Custom emoji" }, child);
       case "spoiler": return h("span", { class: "mg-spoiler", title: "Spoiler — click to reveal (Ctrl+click reveals all)", onclick: (e) => {
         e.stopPropagation();
         if (e.ctrlKey || e.metaKey) for (const s of document.querySelectorAll("#messages .mg-spoiler")) s.classList.add("mg-revealed");
@@ -68,12 +69,22 @@
     for (let i = 0; i < points.length - 1; i++) {
       const [a, b] = [points[i], points[i + 1]];
       if (a === b) continue;
-      const segText = text.slice(a, b);
+      let segText = text.slice(a, b);
+      // The line break after a quote or code block is the block's own edge.
+      const before = frag.lastChild;
+      if (before?.dataset?.ent != null && segText.startsWith("\n") && !ents.some((e) => e.offset <= a && e.end >= b)) segText = segText.slice(1);
+      if (!segText) continue;
       let node = document.createTextNode(segText);
       // Outermost entity first (longest / earliest), so nesting reads naturally.
       const active = ents.filter((e) => e.offset <= a && e.end >= b).sort((x, y) => (y.end - y.offset) - (x.end - x.offset));
-      for (const e of active.reverse()) node = wrap(e.kind, e.extra, node, text.slice(e.offset, e.end));
-      frag.append(node);
+      for (const e of active.reverse()) {
+        node = wrap(e.kind, e.extra, node, text.slice(e.offset, e.end));
+        if ((e.kind === "blockquote" || e.kind === "pre") && node.nodeType === 1) node.dataset.ent = ents.indexOf(e);
+      }
+      // A quote or code block cut into pieces by formatting inside it is one block.
+      const prev = frag.lastChild;
+      if (prev?.dataset?.ent != null && prev.dataset.ent === node.dataset?.ent) prev.append(...node.childNodes);
+      else frag.append(node);
     }
     return frag;
   }

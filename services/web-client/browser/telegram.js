@@ -1,38 +1,81 @@
 import { connectWs } from "@fuman/net";
 import { Document, FileLocation, IdbStorage, IntermediatePacketCodec, Long, TelegramClient, networkMiddlewares, tl } from "@mtcute/web";
 import qrcode from "qrcode-generator";
+import { MAX_IN_MEMORY, MAX_PREVIEW, PAGE_SIZE, fetchPages, memorySink } from "../public/media-paging.js";
 
 // Picker GIFs arrive as raw TL documents; the page wraps them to send by file id.
 export { Document };
 /** The empty hash for calls that can answer "not modified". */
 export const longZero = Long.ZERO;
+/** A 64-bit id from its decimal string (custom emoji ids in formatting). */
+export const longFrom = (s) => Long.fromString(String(s));
+/** A random 64-bit id for raw calls that need one (random_id). */
+export function randomLong() {
+  const [lo, hi] = crypto.getRandomValues(new Int32Array(2));
+  return Long.fromBits(lo, hi);
+}
 
-const MAX_MEDIA = 4 * 1024 * 1024;
-// One IndexedDB database per browser profile. It holds the authorization key
-// and the peer cache; "Forget this browser" deletes it.
+// Inline previews are capped; full files are paged (see downloadPaged).
+const MAX_MEDIA = MAX_PREVIEW;
+// One IndexedDB database per account in this browser profile (the first one
+// keeps the historic name). It holds the authorization key and the peer
+// cache; "Forget this browser" deletes it.
 export const SESSION_DB = "mellogram-web";
+const SESSION_DB_NAME = /^mellogram-web(?:-[a-z0-9]{4,16})?$/;
 
-export function relaySocketUrl(page, id) {
+export function relaySocketUrl(page, id, kind = "dc") {
   if (!Number.isInteger(id) || id < 1 || id > 5) throw new Error("Unsupported Telegram data centre");
-  const url = new URL(`/relay/dc/${id}`, page);
+  if (kind !== "dc" && kind !== "media") throw new Error("Unsupported relay");
+  const url = new URL(`/relay/${kind}/${id}`, page);
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
   return url.href;
 }
 
-export function createTelegram(config, page = location.href) {
+/**
+ * Which relay a new connection to a data centre uses. mtcute does not tell
+ * the transport which pool a socket is for, so: media-only addresses, and any
+ * further socket while a chat socket to that data centre is already open, are
+ * file traffic (download and upload pools) and use the media relay.
+ */
+export function pickRelayKind(dc, live) {
+  if (dc?.mediaOnly) return "media";
+  return (live.get(dc?.id) || 0) > 0 ? "media" : "dc";
+}
+
+export function createTelegram(config, page = location.href, db = SESSION_DB) {
+  if (!SESSION_DB_NAME.test(db)) throw new Error("Unsupported session storage");
+  const live = new Map(); // dc id -> open chat sockets
   const client = new TelegramClient({
     apiId: config.apiId,
     apiHash: config.apiHash,
-    storage: new IdbStorage(SESSION_DB),
+    storage: new IdbStorage(db),
     logLevel: 0,
     // Wait out Telegram's flood limits (up to a minute, three times) instead of
     // failing the request; the default gives up after 10 seconds.
     network: { middlewares: networkMiddlewares.basic({ floodWaiter: { maxWait: 60_000, maxRetries: 3 } }) },
     transport: {
-      connect: (dc, signal) => connectWs({
-        url: relaySocketUrl(page, dc.id),
-        implementation: WebSocket,
-      }, signal),
+      connect: async (dc, signal) => {
+        const kind = pickRelayKind(dc, live);
+        // Reserve the chat slot before awaiting, so two sockets opened at once
+        // cannot both take the chat relay.
+        let released = kind !== "dc";
+        if (kind === "dc") live.set(dc.id, (live.get(dc.id) || 0) + 1);
+        const release = () => { if (!released) { released = true; live.set(dc.id, Math.max(0, (live.get(dc.id) || 1) - 1)); } };
+        let conn;
+        try {
+          conn = await connectWs({ url: relaySocketUrl(page, dc.id, kind), implementation: WebSocket }, signal);
+        } catch (error) {
+          release();
+          throw error;
+        }
+        if (kind === "dc") {
+          // Freed when the socket closes, from either side.
+          conn.socket?.addEventListener?.("close", release, { once: true });
+          const close = conn.close.bind(conn);
+          conn.close = (...args) => { release(); return close(...args); };
+        }
+        return conn;
+      },
       packetCodec: () => new IntermediatePacketCodec(),
     },
   });
@@ -87,6 +130,8 @@ export function sessionExpired(error) {
 // Removes this browser's session database. Call it after the client has been
 // destroyed; a deletion blocked by an open connection completes once it closes.
 export function forgetDevice(name = SESSION_DB) {
+  // Only this client's own session databases can be deleted from here.
+  if (!SESSION_DB_NAME.test(String(name))) return Promise.reject(new Error("Unsupported session storage"));
   if (typeof indexedDB === "undefined") return Promise.resolve();
   return new Promise((resolve) => {
     const request = indexedDB.deleteDatabase(name);
@@ -119,10 +164,10 @@ export function telegramError(error, fallback) {
 
 export async function listChats(client) {
   const chats = [];
-  for await (const dialog of client.iterDialogs({ limit: 100 })) {
+  // Archived chats are listed too; the page shows them in their own view.
+  for await (const dialog of client.iterDialogs({ limit: 200, archived: "keep" })) {
     const peer = dialog.peer;
-    // Forums need their topics, which this client does not show yet.
-    if (peer.type !== "user" && (!["group", "supergroup", "channel"].includes(peer.chatType) || peer.raw?.forum)) continue;
+    if (peer.type !== "user" && !["group", "supergroup", "channel", "gigagroup", "monoforum"].includes(peer.chatType)) continue;
     const channel = peer.chatType === "channel";
     const draft = dialog.raw?.draft;
     const last = dialog.lastMessage ?? null;
@@ -134,6 +179,20 @@ export async function listChats(client) {
       // The extra fields mirror the desktop chat list: kind, pin, preview, time
       // and the header subtitle. All are optional so older peers still list.
       kind: peer.type === "user" ? "user" : channel ? "channel" : "group",
+      // Supergroups and channels are Telegram "channels" (admin tools, topics).
+      supergroup: peer.type !== "user" && peer.raw?._ === "channel",
+      forum: Boolean(peer.raw?.forum),
+      communityId: peer.raw?.linkedCommunityId != null ? String(peer.raw.linkedCommunityId) : null,
+      creator: Boolean(peer.raw?.creator),
+      adminRights: peer.raw?.adminRights ?? null,
+      defaultBannedRights: peer.raw?.defaultBannedRights ?? null,
+      slowmode: Boolean(peer.raw?.slowmodeEnabled),
+      muted: Boolean(dialog.isMuted),
+      archived: Boolean(dialog.isArchived),
+      markedUnread: Boolean(dialog.isManuallyUnread),
+      contact: peer.type === "user" && Boolean(peer.isContact),
+      self: peer.type === "user" && Boolean(peer.isSelf),
+      protected: Boolean(peer.raw?.noforwards),
       // Only the owner and admins allowed to post can write in a channel.
       canPost: !channel || Boolean(peer.raw?.creator || peer.raw?.adminRights?.postMessages),
       draft: draft?._ === "draftMessage" ? draft.message : "",
@@ -237,17 +296,67 @@ export async function downloadPreview(client, message, part, signal) {
   return size ? new Blob(chunks, { type }) : null;
 }
 
-export async function downloadMedia(client, media, signal) {
-  if (media.fileSize > MAX_MEDIA) throw new Error("File exceeds the browser download limit");
-  const chunks = [];
-  let size = 0;
-  for await (const chunk of client.downloadAsIterable(media, { abortSignal: signal, limit: MAX_MEDIA + 1 })) {
-    signal.throwIfAborted();
-    size += chunk.byteLength;
-    if (size > MAX_MEDIA) throw new Error("File exceeds the browser download limit");
-    chunks.push(chunk);
+/** The raw input location and data centre of an mtcute file location. */
+function rawLocation(media) {
+  const location = typeof media.location === "function" ? media.location() : media.location;
+  return { location, dcId: media.dcId };
+}
+
+/**
+ * Downloads a file of any size as 1 MiB pages (upload.getFile with explicit
+ * offset and limit), retrying a page whose connection dropped, and writes the
+ * pages in order to `sink` ({ write, close, abort }). Returns `sink.close()`.
+ */
+export async function downloadPaged(client, media, { signal, onProgress, sink } = {}) {
+  const size = media.fileSize;
+  if (!Number.isSafeInteger(size) || size <= 0) throw new Error("Unknown file size");
+  const { location } = rawLocation(media);
+  if (ArrayBuffer.isView(location)) {
+    await sink.write(location);
+    onProgress?.(location.byteLength, location.byteLength);
+    return sink.close();
   }
-  if (!size || (media.fileSize != null && size !== media.fileSize)) throw new Error("Incomplete download");
-  // Download as opaque bytes so a sender-defined MIME type cannot execute.
-  return new Blob(chunks, { type: "application/octet-stream" });
+  if (!location || location._?.startsWith("inputWebFileLocation")) throw new Error("This file cannot be downloaded here");
+  let dcId = media.dcId;
+  const fetchPage = async (offset, limit, pageSignal) => {
+    for (let hop = 0; hop < 3; hop++) {
+      try {
+        const result = await client.call({ _: "upload.getFile", location, offset, limit, precise: false, cdnSupported: false },
+          { dcId, kind: "download", abortSignal: pageSignal, floodSleepThreshold: 60 });
+        if (result._ !== "upload.file") throw new Error("Unsupported file redirect");
+        return result.bytes.byteLength > Math.min(limit, size - offset) ? result.bytes.subarray(0, size - offset) : result.bytes;
+      } catch (error) {
+        const moved = tl.RpcError.is(error) ? Number(error.newDc ?? /^FILE_MIGRATE_(\d)$/.exec(error.text)?.[1]) : NaN;
+        if (moved >= 1 && moved <= 5) { dcId = moved; continue; }
+        throw error;
+      }
+    }
+    throw new Error("Too many data centre redirects");
+  };
+  try {
+    await fetchPages({ size, page: PAGE_SIZE, fetchPage, write: (bytes) => sink.write(bytes), onProgress, signal });
+    return await sink.close();
+  } catch (error) {
+    await sink.abort?.().catch?.(() => {});
+    throw error;
+  }
+}
+
+/**
+ * Downloads an attachment into memory (up to MAX_IN_MEMORY). Always an
+ * opaque Blob so a sender-defined MIME type cannot execute.
+ */
+export async function downloadMedia(client, media, signal, onProgress) {
+  if (!(media.fileSize > 0)) throw new Error("Incomplete download");
+  if (media.fileSize > MAX_IN_MEMORY) throw new Error("File exceeds the browser download limit");
+  const blob = await downloadPaged(client, media, { signal, onProgress, sink: memorySink("application/octet-stream") });
+  if (blob.size !== media.fileSize) throw new Error("Incomplete download");
+  return blob;
+}
+
+/** Plays a video larger than the preview limit: paged into memory with progress. */
+export async function downloadVideo(client, media, signal, onProgress) {
+  const type = media.mimeType === "video/webm" ? "video/webm" : "video/mp4";
+  if (media.fileSize > MAX_IN_MEMORY) throw new Error("Too large to play in the browser");
+  return downloadPaged(client, media, { signal, onProgress, sink: memorySink(type) });
 }

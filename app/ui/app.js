@@ -34,6 +34,7 @@
     refreshChats,
     rerenderMessages: () => renderMessages(false),
     currentChat: () => state.current,
+    replyTarget: () => state.replyTo,
     loadedMessages: () => (state.current ? [...(state.messages.get(state.current.id)?.values() || [])].sort((a, b) => a.id - b.id) : []),
     jumpTo: (id) => jumpTo(id),
     reply: (m) => setReply(m),
@@ -209,7 +210,12 @@
     "need-password": {
       busy: "Signing in…",
       help: (s) => `This account has two-step verification.${s.hint ? ` Hint: ${s.hint}` : ""}`,
-      fields: () => [field("Password", h("input", { type: "password", name: "password", required: true }))],
+      fields: (s) => [field("Password", h("input", { type: "password", name: "password", required: true })),
+        // Recovery email or 7-day reset (account_security.js).
+        window.MelloGram.AccountSecurity ? h("button", { type: "button", class: "mg-btn mg-btn-small mg-login-forgot", text: "Forgot password?", onclick: async () => {
+          const next = await window.MelloGram.AccountSecurity.loginForgot(s);
+          if (next) showLogin(next);
+        } }) : null],
       submit: (f) => withDeadline(Bridge.invoke("submit_password", { password: f.password.value }), UNREACHABLE),
     },
   };
@@ -328,7 +334,7 @@
     loginStep = { key, s: s || {} };
     const step = loginSteps[key];
     $("login-help").textContent = typeof step.help === "function" ? step.help(s) : step.help;
-    $("login-fields").replaceChildren(...step.fields(s || {}));
+    $("login-fields").replaceChildren(...step.fields(s || {}).filter(Boolean));
     const picking = key === "need-phone" || key === "need-qr";
     $("login-methods").hidden = !picking;
     for (const b of document.querySelectorAll("#login-methods [data-method]")) {
@@ -1041,6 +1047,7 @@
   $("reply-cancel").addEventListener("click", () => { state.replyTo = null; $("reply-bar").hidden = true; });
 
   function editMessage(m) {
+    if (m.rich && window.MelloGram.RichText) return window.MelloGram.RichText.editRich(m);
     const ta = h("textarea", { rows: 4 });
     // Show formatting as the markers the composer understands, so saving keeps it.
     ta.value = window.MelloGram.Actions?.toMarkup(m.text, m.entities) ?? m.text;
@@ -1051,6 +1058,7 @@
         catch (e) { UI.toast(String(e), "error"); }
       },
     }))]);
+    window.MelloGram.RichText?.attach(ta, { forward: false });
     ta.focus();
   }
 

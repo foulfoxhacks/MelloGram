@@ -1,0 +1,124 @@
+/* Rich text: WYSIWYG message field, formatting bar, rich messages and their editor. */
+
+/* The textarea keeps the markers; the editor next to it is what you see. */
+textarea.mg-rich-source { display: none !important; }
+
+.mg-rich-editor {
+  flex: 1; min-width: 0; min-height: 1.4em; max-height: 40vh; overflow-y: auto;
+  white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word;
+  outline: none; cursor: text; text-align: start; position: relative;
+  padding: 8px 10px; border: 1px solid var(--mg-border); border-radius: var(--mg-radius);
+  background: var(--mg-surface); color: var(--mg-text); font: inherit; line-height: 1.4;
+}
+.mg-rich-editor:focus-visible { box-shadow: 0 0 0 2px color-mix(in srgb, var(--mg-accent) 40%, transparent); }
+.mg-rich-editor.mg-empty::before { content: attr(data-placeholder); color: var(--mg-muted, #888); pointer-events: none; position: absolute; }
+.mg-rich-editor.mg-rich-single { max-height: 6em; }
+.mg-rich-editor strong { font-weight: 700; }
+.mg-rich-editor code { font-family: var(--mg-mono, ui-monospace, Consolas, monospace); background: color-mix(in srgb, var(--mg-accent) 12%, transparent); border-radius: 4px; padding: 0 3px; }
+.mg-rich-editor pre { font-family: var(--mg-mono, ui-monospace, Consolas, monospace); margin: 4px 0; padding: 6px 8px; border-radius: 6px; background: color-mix(in srgb, var(--mg-bg) 70%, transparent); white-space: pre-wrap; }
+.mg-rich-editor pre[data-lang]:not([data-lang=""])::before { content: attr(data-lang); display: block; font-size: .75em; opacity: .7; }
+.mg-rich-editor blockquote { margin: 4px 0; padding: 2px 10px; border-left: 3px solid var(--mg-accent); background: color-mix(in srgb, var(--mg-accent) 8%, transparent); border-radius: 0 6px 6px 0; }
+.mg-rich-editor blockquote[data-collapsed]::after { content: "⌄ expandable"; display: block; font-size: .72em; opacity: .65; }
+.mg-rich-editor .mg-rt-spoiler { background: repeating-linear-gradient(45deg, color-mix(in srgb, var(--mg-text) 18%, transparent) 0 3px, transparent 3px 6px); border-radius: 3px; }
+.mg-rich-editor a[data-k=link] { color: var(--mg-accent); text-decoration: underline; }
+.mg-rt-emoji, .mg-custom-emoji { display: inline-block; border-bottom: 1px dotted var(--mg-accent); }
+
+/* Floating formatting bar (shown over a selection). */
+.mg-rt-bar {
+  position: fixed; z-index: 70; display: flex; gap: 2px; padding: 4px;
+  background: var(--mg-surface); border: 1px solid var(--mg-border); border-radius: 10px;
+  box-shadow: 0 6px 24px rgba(0,0,0,.3);
+}
+.mg-rt-bar[hidden] { display: none; }
+.mg-rt-btn { min-width: 30px; height: 30px; padding: 0 6px; border: 0; border-radius: 6px; background: transparent; color: var(--mg-text); cursor: pointer; font: inherit; }
+.mg-rt-btn:hover, .mg-rt-btn:focus-visible { background: color-mix(in srgb, var(--mg-accent) 18%, transparent); }
+.mg-rt-bold { font-weight: 800; }
+.mg-rt-italic { font-style: italic; font-family: serif; }
+.mg-rt-underline { text-decoration: underline; }
+.mg-rt-strike { text-decoration: line-through; }
+.mg-rt-code, .mg-rt-pre { font-family: var(--mg-mono, ui-monospace, Consolas, monospace); font-size: .85em; }
+
+/* Expandable quotes in messages (as in Telegram: a few lines until tapped). */
+.mg-text .mg-quote-collapsed { position: relative; max-height: 4.3em; overflow: hidden; cursor: pointer; }
+.mg-text .mg-quote-collapsed::after { content: "⌄"; position: absolute; right: 6px; bottom: 0; font-size: .9em; opacity: .75; }
+.mg-text .mg-quote-collapsed.mg-quote-open { max-height: none; }
+.mg-text .mg-quote-collapsed.mg-quote-open::after { content: "⌃"; }
+
+/* Rich messages. */
+.mg-rich { display: flex; flex-direction: column; gap: 6px; min-width: min(280px, 100%); }
+.mg-rich.mg-rtl { direction: rtl; }
+.mg-rich-p { margin: 0; white-space: pre-wrap; }
+.mg-rich-h { margin: 4px 0 0; line-height: 1.25; }
+h1.mg-rich-h { font-size: 1.45em; } h2.mg-rich-h { font-size: 1.25em; } h3.mg-rich-h { font-size: 1.1em; } h4.mg-rich-h, h5.mg-rich-h, h6.mg-rich-h { font-size: 1em; }
+.mg-rich-list { margin: 0; padding-inline-start: 1.4em; }
+.mg-rich-list li { margin: 2px 0; }
+.mg-rich-checklist { list-style: none; padding-inline-start: .3em; }
+.mg-rich-check { margin-inline-end: 6px; }
+.mg-rich-check.mg-checked + * , .mg-rich-task:has(.mg-checked) { opacity: .85; }
+.mg-rich-table-wrap { overflow-x: auto; max-width: 100%; }
+.mg-rich-table { border-collapse: collapse; font-size: .95em; }
+.mg-rich-table caption { text-align: start; font-weight: 600; padding-bottom: 4px; }
+.mg-rich-table th, .mg-rich-table td { padding: 4px 8px; text-align: start; vertical-align: top; }
+.mg-rich-table th { font-weight: 700; }
+.mg-rich-table.mg-bordered th, .mg-rich-table.mg-bordered td { border: 1px solid color-mix(in srgb, var(--mg-text) 22%, transparent); }
+.mg-rich-table.mg-striped tr:nth-child(even) td { background: color-mix(in srgb, var(--mg-text) 6%, transparent); }
+.mg-align-center { text-align: center !important; justify-content: center; }
+.mg-align-right { text-align: end !important; justify-content: flex-end; }
+.mg-align-left { justify-content: flex-start; }
+.mg-rich-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+.mg-rich-buttons:not(.mg-align-left):not(.mg-align-center):not(.mg-align-right) .mg-rich-button { flex: 1 1 0; }
+.mg-rich-button { min-height: 34px; }
+.mg-rich-button.mg-style-primary { background: var(--mg-accent); color: #fff; }
+.mg-rich-button.mg-style-success { background: var(--mg-success, #2e9e5b); color: #fff; }
+.mg-rich-button.mg-style-danger { background: var(--mg-danger, #d9534f); color: #fff; }
+.mg-rich-button.mg-style-link { background: transparent; color: var(--mg-accent); text-decoration: underline; }
+.mg-rich-file { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 8px; background: color-mix(in srgb, var(--mg-text) 6%, transparent); }
+.mg-rich-file-icon { font-size: 1.6em; }
+.mg-rich-file-meta { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.mg-rich-file-meta b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mg-rich-caption { font-size: .9em; opacity: .85; }
+.mg-rich-placeholder { padding: 18px; text-align: center; border-radius: 8px; background: color-mix(in srgb, var(--mg-text) 8%, transparent); }
+.mg-rich-photo { margin: 0; }
+.mg-rich-hr { border: 0; border-top: 1px solid color-mix(in srgb, var(--mg-text) 25%, transparent); margin: 4px 0; width: 100%; }
+.mg-rich-details summary { cursor: pointer; font-weight: 600; }
+.mg-rich-math { font-family: var(--mg-mono, ui-monospace, Consolas, monospace); }
+
+/* Rich message editor. */
+.mg-rich-modal { width: min(760px, 96vw); max-height: 92vh; overflow-y: auto; }
+.mg-rich-blocks { display: flex; flex-direction: column; gap: 10px; }
+.mg-rich-blocks[hidden], .mg-rich-adder[hidden], .mg-rich-preview[hidden] { display: none; }
+.mg-rich-block { border: 1px solid var(--mg-border); border-radius: var(--mg-radius); padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.mg-rich-block-head { display: flex; align-items: center; gap: 2px; }
+.mg-rich-block-type { flex: 1; font-size: .8em; text-transform: uppercase; letter-spacing: .04em; opacity: .7; }
+.mg-rich-block .mg-rich-editor { flex: none; width: 100%; box-sizing: border-box; }
+.mg-rich-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.mg-rich-row > .mg-rich-editor { flex: 1; width: auto; }
+.mg-rich-items { display: flex; flex-direction: column; gap: 4px; margin: 6px 0; }
+.mg-rich-item { display: flex; align-items: center; gap: 4px; padding-inline-start: calc(var(--level, 0) * 22px); }
+.mg-rich-item > .mg-rich-editor { flex: 1; width: auto; }
+.mg-rich-bullet { min-width: 1.6em; text-align: end; opacity: .8; }
+.mg-rich-grid { display: grid; grid-template-columns: repeat(var(--cols, 2), minmax(110px, 1fr)); gap: 4px; overflow-x: auto; }
+.mg-rich-cell { display: flex; gap: 2px; align-items: flex-start; }
+.mg-rich-cell.mg-header .mg-rich-editor { font-weight: 700; }
+.mg-rich-cell > .mg-rich-editor { flex: 1; width: auto; padding: 4px 6px; }
+.mg-rich-align { width: 3em; }
+.mg-rich-code { width: 100%; box-sizing: border-box; font-family: var(--mg-mono, ui-monospace, Consolas, monospace); }
+.mg-rich-field { display: inline-flex; align-items: center; gap: 6px; }
+.mg-rich-btn-row input { flex: 1 1 120px; min-width: 0; }
+.mg-rich-adder { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.mg-rich-actions { align-items: center; }
+.mg-rich-actions .mg-spacer { flex: 1; }
+.mg-rich-preview .mg-message { max-width: 100%; }
+.mg-btn-small { padding: 3px 8px; font-size: .85em; }
+
+/* Phones and narrow windows. */
+@media (max-width: 640px) {
+  .mg-rich-modal { width: 100vw; max-height: 100dvh; border-radius: 0; padding: 12px; }
+  .mg-rich-grid { grid-template-columns: repeat(var(--cols, 2), minmax(96px, 1fr)); }
+  .mg-rich-item { padding-inline-start: calc(var(--level, 0) * 14px); }
+  .mg-rt-btn { min-width: 34px; height: 36px; }
+}
+body.mg-phone .mg-rich-editor, body.mg-mobile .mg-rich-editor { font-size: 16px; }
+body.mg-touch .mg-rt-bar { gap: 4px; }
+.mg-rich-row > input, .mg-rich-row > select, .mg-rich-cell > select, .mg-rich-field > input, .mg-rich-field > select { width: auto; margin: 0; }
+.mg-rich-btn-row > input { flex: 1 1 140px; }
