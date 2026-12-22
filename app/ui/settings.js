@@ -31,6 +31,7 @@
     backup: { group: "Data", label: "Backup & Restore", render: renderBackup },
     privacy: { group: "Security", label: "Privacy & Security", render: () => P().privacy() },
     e2e: { group: "Security", label: "End-to-End Overlay", render: () => P().e2e() },
+    secret: { group: "Security", label: "Secret Chats (experimental)", render: () => P().secret() },
     diagnostics: { group: "System", label: "Diagnostics", render: () => P().diagnostics() },
     telegram: { group: "System", label: "Telegram", render: renderTelegram },
     accounts: { group: "System", label: "Accounts", render: () => window.MelloGram.Accounts.page() },
