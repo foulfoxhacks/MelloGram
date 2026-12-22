@@ -34,8 +34,8 @@ pub fn entities_from_tl(list: &[tl::enums::MessageEntity]) -> Vec<TextEntity> {
             E::BotCommand(x) => (EntityKind::BotCommand, x.offset, x.length, None),
             E::Email(x) => (EntityKind::Email, x.offset, x.length, None),
             E::Phone(x) => (EntityKind::Phone, x.offset, x.length, None),
-            E::Blockquote(x) => (EntityKind::Blockquote, x.offset, x.length, None),
-            E::CustomEmoji(x) => (EntityKind::CustomEmoji, x.offset, x.length, None),
+            E::Blockquote(x) => (EntityKind::Blockquote, x.offset, x.length, x.collapsed.then(|| "collapsed".to_owned())),
+            E::CustomEmoji(x) => (EntityKind::CustomEmoji, x.offset, x.length, Some(x.document_id.to_string())),
             _ => continue,
         };
         if offset < 0 || length <= 0 {
@@ -60,6 +60,8 @@ pub fn entities_to_tl(list: &[TextEntity]) -> Vec<tl::enums::MessageEntity> {
                 EntityKind::Code => E::Code(tl::types::MessageEntityCode { offset, length }),
                 EntityKind::Pre => E::Pre(tl::types::MessageEntityPre { offset, length, language: e.extra.clone().unwrap_or_default() }),
                 EntityKind::TextUrl => E::TextUrl(tl::types::MessageEntityTextUrl { offset, length, url: e.extra.clone()? }),
+                EntityKind::Blockquote => E::Blockquote(tl::types::MessageEntityBlockquote { collapsed: e.extra.as_deref() == Some("collapsed"), offset, length }),
+                EntityKind::CustomEmoji => E::CustomEmoji(tl::types::MessageEntityCustomEmoji { offset, length, document_id: e.extra.as_deref()?.parse().ok()? }),
                 _ => return None,
             })
         })

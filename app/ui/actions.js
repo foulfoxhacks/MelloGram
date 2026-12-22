@@ -150,6 +150,9 @@
   const MARKS = { bold: "**", italic: "__", strike: "~~", spoiler: "||", code: "`" };
   /** Text and entities as the markers the composer understands. */
   function toMarkup(text, entities) {
+    // The lossless version (richtext-core.js) also keeps underline, quotes,
+    // custom emoji and escapes characters that would read as markers.
+    if (window.MelloGram.RichCore) return window.MelloGram.RichCore.toMarkup(text, entities);
     const at = [];
     for (const e of entities || []) {
       const end = e.offset + e.length;

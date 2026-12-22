@@ -122,6 +122,13 @@ pub struct IncomingMessage {
     /// Bot keyboard offered instead of typing.
     #[serde(default)]
     pub keyboard: Option<ReplyKeyboard>,
+    /// Block-structured body (headings, lists, tables, buttons, files) of a
+    /// rich message; `text` then holds its plain-text fallback.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rich: Option<crate::rich::RichDoc>,
+    /// What a service message says ("Ada linked this chat to a community").
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub service: Option<String>,
 }
 
 /// One inline button. Callback data stays in the backend: the UI presses a
