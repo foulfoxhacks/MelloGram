@@ -19,6 +19,7 @@ import { installBots } from "./web-bots.js";
 import { installStories } from "./web-stories.js";
 import { installStickers } from "./web-stickers.js";
 import { installLinks } from "./web-links.js";
+import { installMedia } from "./web-media.js";
 
 // web-account first: it provides ctx.addSetting for the modules after it.
-export const MODULES = [installAccount, installChatList, installMessages, installAdmin, installThreads, installBots, installStories, installStickers, installLinks];
+export const MODULES = [installAccount, installChatList, installMessages, installAdmin, installThreads, installBots, installStories, installStickers, installLinks, installMedia];

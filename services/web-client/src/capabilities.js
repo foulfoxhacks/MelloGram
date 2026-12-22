@@ -115,6 +115,13 @@ export function capabilities(beta = false) {
       detail: beta ? "Record in the browser; the shared Rust remuxer (WebAssembly) turns the recording into a Telegram voice note with its waveform, without re-encoding." : "Available with the messaging beta.",
     },
     {
+      id: "media",
+      label: "Video, round videos, music, self-destructing media",
+      ready: false,
+      beta,
+      detail: beta ? "Videos sent as playable video (duration, size and thumbnail read in the browser), round video messages from the camera, music with title and performer and a playlist player, self-destructing and view-once photos and videos (send and view), and video profile photos." : "Available with the messaging beta.",
+    },
+    {
       id: "extras",
       label: "Stickers, polls, search, groups, privacy",
       ready: false,

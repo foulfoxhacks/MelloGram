@@ -575,8 +575,16 @@ export function openChats(client, sdk, user, onExit, { db } = {}) {
     const group = selected()?.kind === "group";
     let lastDay = "";
     const rows = history.slice().reverse().flatMap((message) => {
-      // Ephemeral content and service events need dedicated presentation.
-      if (message.isService || message.ttlPeriod || message.raw.media?.ttlSeconds) return [];
+      // Service events need dedicated presentation (a module may draw them).
+      // Self-destructing media is drawn by web-media.js (renderMedia).
+      if (message.isService) {
+        const line = modules.reduce((found, m) => found || m.service?.(message) || null, null);
+        if (!line) return [];
+        const li = document.createElement("li");
+        li.className = "tg-service";
+        li.append(line);
+        return [li];
+      }
       const out = [];
       const day = dayLabel(message.date);
       if (day && day !== lastDay) {
@@ -630,7 +638,7 @@ export function openChats(client, sdk, user, onExit, { db } = {}) {
         bubble.append(body);
       }
 
-      const special = features?.renderMedia(message);
+      const special = features?.renderMedia(message) || modules.reduce((found, m) => found || m.renderMedia?.(message) || null, null);
       const media = special ? null : sdk.mediaFor(message);
       const preview = special || typeof sdk.previewFor !== "function" ? null : sdk.previewFor(message);
       if (preview) {

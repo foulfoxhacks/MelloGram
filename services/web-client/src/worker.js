@@ -41,7 +41,9 @@ export function withSecurityHeaders(response, env = {}) {
   headers.set("X-Content-Type-Options", "nosniff");
   headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
   headers.set("X-Frame-Options", "DENY");
-  headers.set("Permissions-Policy", "camera=(), microphone=(self), geolocation=()");
+  // Camera and microphone for this page only (round video messages, calls);
+  // never for frames such as mini apps. Screen sharing in calls.
+  headers.set("Permissions-Policy", "camera=(self), microphone=(self), display-capture=(self), geolocation=()");
   headers.set("Cross-Origin-Opener-Policy", "same-origin");
   headers.set("Content-Security-Policy", csp(originOf(env.API_BASE_URL || DEFAULT_API)));
   headers.set("Strict-Transport-Security", "max-age=63072000");

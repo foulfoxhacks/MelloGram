@@ -34,9 +34,9 @@ function message(chat, id, o = {}) {
   return {
     id, chat: { id: chat.id, inputPeer: chat.inputPeer, displayName: chat.displayName, type: chat.kind === "user" ? "user" : "chat" },
     isOutgoing: out, isService: false, sender, text: o.text ?? "", entities: [], date: new Date((now - (500 - id) * 60) * 1000),
-    replyToMessage: o.replyTo ? { id: o.replyTo } : null, isPinned: Boolean(o.pinned), editDate: null, media: null,
+    replyToMessage: o.replyTo ? { id: o.replyTo } : null, isPinned: Boolean(o.pinned), editDate: null, media: o.media || null, isService: Boolean(o.service), action: o.action || null,
     reactions: o.reactions ? { reactions: o.reactions } : null,
-    raw: { _: "message", id, views: o.views, replies: o.replies, replyTo: o.quote ? { _: "messageReplyHeader", replyToMsgId: o.replyTo, quote: true, quoteText: o.quote } : null, replyMarkup: o.markup, entities: [] },
+    raw: { _: o.service ? "messageService" : "message", id, views: o.views, replies: o.replies, replyTo: o.quote ? { _: "messageReplyHeader", replyToMsgId: o.replyTo, quote: true, quoteText: o.quote } : null, replyMarkup: o.markup, entities: [], media: o.rawMedia, mediaUnread: o.mediaUnread ?? true, action: o.rawAction, richMessage: o.rich },
   };
 }
 function historyFor(chat, threadId) {
@@ -45,6 +45,12 @@ function historyFor(chat, threadId) {
     list.push(message(chat, 10, { text: "Hello! This is the preview of MelloGram Web." }));
     list.push(message(chat, 11, { out: true, text: "Nice. Long-press or right-click a message for its menu.", reactions: [{ emoji: "👍", count: 2, order: 0 }] }));
     list.push(message(chat, 12, { text: "See the quote above", replyTo: 10, quote: "This is the preview" }));
+    // Media pass 2: music (a playlist), a self-destructing photo, one you sent.
+    const track = (title, performer) => ({ type: "audio", title, performer, duration: 2, fileSize: 32044, mimeType: "audio/wav", fileName: `${title}.wav` });
+    list.push(message(chat, 13, { media: track("Morning", "The Previews") }));
+    list.push(message(chat, 14, { media: track("Evening", "The Previews") }));
+    list.push(message(chat, 15, { media: { type: "photo" }, rawMedia: { _: "messageMediaPhoto", ttlSeconds: 5, photo: { _: "photo" } } }));
+    list.push(message(chat, 16, { out: true, media: { type: "video" }, rawMedia: { _: "messageMediaDocument", ttlSeconds: 0x7fffffff, round: true, document: { _: "document" } } }));
   } else if (chat.id === 102) {
     list.push(message(chat, 20, { out: true, text: "/start" }));
     list.push(message(chat, 21, { text: "Pick an option", markup: { _: "replyKeyboardMarkup", resize: true, rows: [{ buttons: [{ _: "keyboardButton", text: "Weather" }, { _: "keyboardButton", text: "News" }] }, { buttons: [{ _: "keyboardButtonRequestPhone", text: "Share phone" }] }] } }));
@@ -56,6 +62,23 @@ function historyFor(chat, threadId) {
     list.push(message(chat, 41 + (threadId || 0), { out: true, text: "I'm in." }));
   }
   return Object.assign(list.reverse(), { next: undefined });
+}
+
+/** A 2 s 440 Hz WAV, so the music player has something to play. */
+function toneWav(seconds = 2, rate = 8000) {
+  const n = seconds * rate;
+  const buf = new DataView(new ArrayBuffer(44 + n * 2));
+  const str = (o, t) => [...t].forEach((c, i) => buf.setUint8(o + i, c.charCodeAt(0)));
+  str(0, "RIFF"); buf.setUint32(4, 36 + n * 2, true); str(8, "WAVEfmt "); buf.setUint32(16, 16, true); buf.setUint16(20, 1, true); buf.setUint16(22, 1, true);
+  buf.setUint32(24, rate, true); buf.setUint32(28, rate * 2, true); buf.setUint16(32, 2, true); buf.setUint16(34, 16, true); str(36, "data"); buf.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) buf.setInt16(44 + i * 2, Math.sin((i / rate) * 2 * Math.PI * 440) * 8000, true);
+  return new Blob([buf.buffer], { type: "application/octet-stream" });
+}
+async function picture(text = "Preview") {
+  const c = new OffscreenCanvas(320, 200);
+  const g = c.getContext("2d");
+  g.fillStyle = "#6d4aff"; g.fillRect(0, 0, 320, 200); g.fillStyle = "#fff"; g.font = "28px sans-serif"; g.fillText(text, 90, 110);
+  return new Uint8Array(await (await c.convertToBlob({ type: "image/png" })).arrayBuffer());
 }
 
 const handlers = new Set();
@@ -109,6 +132,8 @@ const client = new Proxy({
   async getUsers(ids) { return ids.map((id) => ({ id, displayName: id === 104 ? "Ann" : `User ${id}` })); },
   async getContacts() { return []; },
   async getInstalledStickers() { return []; },
+  async downloadAsBuffer() { return picture("Self-destructing"); },
+  async getProfilePhotos() { return []; },
   async destroy() {},
   async logOut() {},
 }, {
@@ -129,6 +154,7 @@ const sdk = {
   downloadPreview: async () => null,
   downloadPaged: async () => new Blob([]),
   downloadVideo: async () => new Blob([]),
+  downloadMedia: async () => toneWav(),
   forgetDevice: async () => {},
   longZero: 0n,
   randomLong: () => 1n,

@@ -93,7 +93,10 @@ test("withSecurityHeaders keeps the body and adds the policy", async () => {
   const response = withSecurityHeaders(new Response("ok", { status: 201 }));
   assert.equal(response.status, 201);
   assert.equal(await response.text(), "ok");
-  assert.equal(response.headers.get("permissions-policy").includes("camera=()"), true);
+  // Camera and microphone are this page's own (round videos, calls), never a frame's.
+  const policy = response.headers.get("permissions-policy");
+  assert.ok(policy.includes("camera=(self)") && policy.includes("microphone=(self)") && policy.includes("geolocation=()"));
+  assert.ok(!/camera=\(\*|https?:/.test(policy));
 });
 
 const apiEnv = () => env({ API_BASE_URL: "https://wc-api.example.com" });
