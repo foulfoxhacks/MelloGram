@@ -45,15 +45,19 @@ export function dhParams(g, pBytes, version, safe = true) {
   const p = bigFromBytes(pBytes);
   if (bitLength(p) !== 2048) throw new DhError("BadPrime");
   if (!(g >= 2 && g <= 7)) throw new DhError("BadGenerator");
-  if (safe) {
-    const hex = p.toString(16);
-    if (!checkedPrimes.has(hex)) {
-      if (!probablyPrime(p) || !probablyPrime((p - 1n) / 2n)) throw new DhError("BadPrime");
-      checkedPrimes.add(hex);
-    }
-    if (!generatorFits(p, g)) throw new DhError("BadPrime");
-  }
+  if (safe && !safePrime(p, g)) throw new DhError("BadPrime");
   return { g, p, version };
+}
+
+/** p is a safe prime ((p-1)/2 prime too) and g generates the right subgroup.
+ *  Miller-Rabin results are cached per prime; the published prime is known. */
+export function safePrime(p, g) {
+  const hex = p.toString(16);
+  if (!checkedPrimes.has(hex)) {
+    if (!probablyPrime(p) || !probablyPrime((p - 1n) / 2n)) return false;
+    checkedPrimes.add(hex);
+  }
+  return generatorFits(p, g);
 }
 
 const MARGIN = 1n << BigInt(2048 - 64);

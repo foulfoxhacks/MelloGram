@@ -5,6 +5,8 @@
 import { openChats } from "/chats.js";
 import { TELEGRAM_PRIME, dhParams, keyFingerprint, newSecret, sharedKey } from "/call-crypto.js";
 import { fromHex } from "/crypto-sync.js";
+import { SecretChat } from "/secret-core.js";
+import { textMessage } from "/secret-tl.js";
 
 const log = (...a) => console.info("[preview]", ...a);
 const now = Math.floor(Date.now() / 1000);
@@ -104,6 +106,21 @@ const ev = () => ({ add: (f) => handlers.add(f), remove: (f) => handlers.delete(
 const rawHandlers = new Set();
 const rawUpdates = { add: (f) => rawHandlers.add(f), remove: (f) => rawHandlers.delete(f) };
 const emitRaw = (u) => setTimeout(() => { for (const f of rawHandlers) f(u, { users: new Map() }); }, 0);
+const fakeSecret = { peer: null, qts: 0 };
+function secretArrived(req, service) {
+  const peer = fakeSecret.peer;
+  if (!peer) return { _: "messages.sentEncryptedMessage", date: now };
+  const r = peer.receive(req.data, now);
+  const emit = (o) => emitRaw({ _: "updateNewEncryptedMessage", message: { _: o.service ? "encryptedMessageService" : "encryptedMessage", randomId: o.randomId, chatId: 900, date: Math.floor(Date.now() / 1000), bytes: o.data, file: { _: "encryptedFileEmpty" } }, qts: ++fakeSecret.qts });
+  for (const o of r.replies) emit(o);
+  for (const e of r.events) {
+    if (e.type !== "message") continue;
+    log("secret chat message decrypted by the other side:", e.message.message);
+    setTimeout(() => emitRaw({ _: "updateEncryptedChatTyping", chatId: 900 }), 300);
+    setTimeout(() => emit(peer.encrypt(textMessage(BigInt(Date.now()), `Got it: "${e.message.message}" 🔒`, { entities: [{ type: "bold", offset: 0, length: 7 }] }))), 1500);
+  }
+  return { _: "messages.sentEncryptedMessage", date: now };
+}
 const fakeCall = { params: dhParams(3, fromHex(TELEGRAM_PRIME), 1, false) };
 // The browser pane has no microphone: a silent one stands in so the call UI can be checked.
 if (navigator.mediaDevices) navigator.mediaDevices.getUserMedia = async () => { const a = new AudioContext(); return a.createMediaStreamDestination().stream; };
@@ -161,6 +178,24 @@ const RAW = {
     return { phoneCall: { _: "phoneCall", id: 7001n, accessHash: 7002n, p2pAllowed: false, gAOrB: req.gA, keyFingerprint: req.keyFingerprint, protocol: req.protocol, connections: [{ _: "phoneConnectionWebrtc", turn: true, ip: "127.0.0.1", ipv6: "", port: 3478, username: "u", password: "p" }], startDate: now } };
   },
   "phone.discardCall": () => ({ updates: [] }),
+  // Secret chats: Ada's side is a real SecretChat, so the whole protocol runs.
+  "messages.requestEncryption": (req) => {
+    const peer = SecretChat.incoming(900, 901n, 100, req.gA, { g: 3, p: fromHex(TELEGRAM_PRIME), version: 1 }, now);
+    fakeSecret.peer = peer;
+    setTimeout(() => {
+      const { gB, fingerprint, notes } = peer.accept(new Uint8Array(256).fill(3), now);
+      emitRaw({ _: "updateEncryption", chat: { _: "encryptedChat", id: 900, accessHash: 901n, date: now, adminId: 100, participantId: 101, gAOrB: gB, keyFingerprint: fingerprint }, date: now });
+      for (const n of notes) setTimeout(() => emitRaw({ _: "updateNewEncryptedMessage", message: { _: "encryptedMessageService", randomId: n.randomId, chatId: 900, date: now, bytes: n.data }, qts: ++fakeSecret.qts }), 200);
+    }, 800);
+    return { _: "encryptedChatWaiting", id: 900, accessHash: 901n, date: now, adminId: 100, participantId: 101 };
+  },
+  "messages.sendEncrypted": (req) => secretArrived(req, false),
+  "messages.sendEncryptedService": (req) => secretArrived(req, true),
+  "messages.acceptEncryption": () => ({ _: "encryptedChat" }),
+  "messages.discardEncryption": () => true,
+  "messages.readEncryptedHistory": () => true,
+  "messages.setEncryptedTyping": () => true,
+  "messages.receivedQueue": () => [],
   // Telegram Communities (rich text pass).
   "communities.getJoinedCommunities": () => ({ chats: [{ _: "community", id: 501, accessHash: 5n, title: "Outdoor Club", creator: true }] }),
   "channels.getFullChannel": (req) => (req.channel?.channelId === 501 ? {

@@ -115,6 +115,13 @@ export function capabilities(beta = false) {
       detail: beta ? "1:1 voice and video calls use the browser's WebRTC with the desktop app's key exchange: both sides see four emoji, and signalling is encrypted end to end. Media goes through Telegram's TURN relays unless the call allows direct connections. Voice chats in groups can be joined (audio only). Calls to apps that don't speak the WebRTC call protocol may not connect." : "Available with the messaging beta.",
     },
     {
+      id: "secretChats",
+      label: "Secret chats (experimental)",
+      ready: false,
+      beta,
+      detail: beta ? "Off by default, behind the desktop app's warning. Telegram's end-to-end one-to-one chats, ported from the desktop app: key checks, MTProto 2.0, sequence numbers, layers, re-keying, timers, typing, read receipts and the key picture. Keys stay sealed in this browser and locked until unlocked. Attachments are listed but not downloaded or sent." : "Available with the messaging beta.",
+    },
+    {
       id: "channels",
       label: "Statistics, boosts, giveaways, welcome messages, news feed",
       ready: false,

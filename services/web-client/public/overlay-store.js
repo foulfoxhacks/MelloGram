@@ -26,11 +26,11 @@ const adState = (name, messageId) => `mellogram.overlay.state.v1|${name}|${messa
 const enc = new TextEncoder();
 
 /** IndexedDB as a tiny key/value backend. Rejects when storage is blocked. */
-export function indexedDbBackend(idb = globalThis.indexedDB) {
+export function indexedDbBackend(idb = globalThis.indexedDB, name = DB_NAME) {
   if (!idb) return null;
   let dbPromise;
   const db = () => (dbPromise ||= new Promise((resolve, reject) => {
-    const req = idb.open(DB_NAME, 1);
+    const req = idb.open(name, 1);
     req.onupgradeneeded = () => req.result.createObjectStore(STORE);
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error || new Error("IndexedDB is blocked"));
