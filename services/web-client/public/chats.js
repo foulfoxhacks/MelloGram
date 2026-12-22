@@ -1,6 +1,7 @@
 import { parseFormatting, toMarkup, renderEntities, reactionList, QUICK_REACTIONS, showMenu, showDialog } from "./message-tools.js";
 import { installFeatures } from "./web-features.js";
 import { installActions } from "./web-actions.js";
+import { installMoney } from "./web-money.js";
 import { avatarColor, chatPreview, chatSubtitle, chatTime, dayLabel, initials, messageTime, unreadBadge } from "./chat-format.js";
 
 const byId = (id) => document.getElementById(id);
@@ -814,6 +815,7 @@ export function openChats(client, sdk, user, onExit) {
   function close(message) {
     features.dispose();
     actions.dispose();
+    money.dispose();
     lifetime.abort();
     view?.abort();
     clearTimeout(refreshTimer);
@@ -897,6 +899,8 @@ export function openChats(client, sdk, user, onExit) {
   const features = installFeatures({ join: () => actions.join(), client, sdk, signal, selected, openPeer, refreshSoon, status, me: user });
 
   const actions = installActions({ client, sdk, signal, selected, refreshSoon, reloadChats: loadChats, deselect: () => choose(), status, parseFormatting });
+
+  const money = installMoney({ client, sdk, status });
 
   choose();
   void loadChats();
