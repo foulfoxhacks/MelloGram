@@ -23,13 +23,24 @@ function mock() {
     chat(11, "Ada", "user", { draft: "half a thought", last_out: true }),
     chat(12, "Test Bot", "user", { bot: true, username: "sample_bot" }),
     chat(-1000000000021, "Workshop", "supergroup", { unread: 3, mentions: 1 }),
-    chat(-1000000000022, "News", "channel", { username: "samplenews" }),
+    chat(-1000000000022, "News", "channel", { username: "samplenews", community_id: -1000000000050 }),
+    chat(-1000000000050, "Makers", "community", { collapsed: false, last_message: "2 chats" }),
   ];
+  chats[2].community_id = -1000000000050;
   const msg = (chat_id, id, text, o) => ({ chat_id, id, text, date: now - 1000 + id, outgoing: false, sender_id: 11, sender_name: "Ada", display_name: "Ada", entities: [], badges: [], classes: [], reactions: [], buttons: [], media: null, has_media: false, views: null, forwards: null, comments: null, keyboard: null, quote: null, forwarded_from: null, protected: false, ...o });
   const history = {
     11: [...Array.from({ length: 200 }, (_, i) => msg(11, 801 + i, `Old message ${801 + i}`)), msg(11, 1001, "Hi"), msg(11, 1002, "Read by Ada", { outgoing: true }), msg(11, 1003, "Not read yet", { outgoing: true, entities: [{ kind: "bold", offset: 0, length: 3 }] }), msg(11, 1004, "See https://t.me/samplenews/5", { forwarded_from: "Grace", reply_to: 900, quote: "the quoted part" })],
     12: [msg(12, 1, "Choose", { buttons: [[{ text: "Press", kind: "callback" }, { text: "Site", kind: "url", value: "https://example.com" }], [{ text: "Pay", kind: "unsupported" }]], keyboard: { rows: [["Yes", "No"]], single_use: true } })],
-    "-1000000000021": [msg(-1000000000021, 5, "Hello @you")],
+    "-1000000000021": [msg(-1000000000021, 4, "", { service: "Ada added this chat to a community", classes: ["mg-service", "mg-tgc-1000000000050"] }), msg(-1000000000021, 5, "Hello @you"),
+      msg(-1000000000021, 6, "Long story\nline two\nline three\nline four\ndone", { entities: [{ kind: "blockquote", offset: 0, length: 40, extra: "collapsed" }, { kind: "bold", offset: 41, length: 4 }, { kind: "underline", offset: 0, length: 4 }] }),
+      msg(-1000000000021, 7, "Release notes", { rich: { rtl: false, blocks: [
+        { type: "heading", level: 2, text: { text: "Release notes", entities: [] } },
+        { type: "paragraph", text: { text: "What changed this week:", entities: [{ kind: "italic", offset: 0, length: 12 }] } },
+        { type: "list", ordered: false, start: null, items: [{ text: { text: "Faster sync", entities: [] }, checkbox: true, checked: true, blocks: [] }, { text: { text: "Rich messages", entities: [] }, checkbox: true, checked: false, blocks: [] }] },
+        { type: "table", title: null, bordered: true, striped: true, rows: [[{ text: { text: "Build", entities: [] }, header: true, align: "", colspan: 1, rowspan: 1 }, { text: { text: "Size", entities: [] }, header: true, align: "right", colspan: 1, rowspan: 1 }], [{ text: { text: "desktop", entities: [] }, header: false, align: "", colspan: 1, rowspan: 1 }, { text: { text: "12 MB", entities: [] }, header: false, align: "right", colspan: 1, rowspan: 1 }]] },
+        { type: "buttons", align: null, buttons: [{ text: "Changelog", kind: "url", value: "https://example.com", style: null }, { text: "Version", kind: "copy", value: "1.2.3", style: null }] },
+        { type: "file", document_id: "77", name: "notes.pdf", size: 20480, mime: "application/pdf", caption: null, upload: null },
+      ] } })],
     "-1000000000022": [msg(-1000000000022, 5, "A post", { views: 15300, comments: 4 })],
   };
   const info = (c) => ({ ...c, about: "About text", members: 12, admin: c.id < 0, creator: c.id < 0, left: !!c.left, forum: c.id === -1000000000021, join_requests: 2, contact: false, extra_usernames: [], can_view_members: true, pinned_message_id: 5 });
@@ -57,6 +68,14 @@ function mock() {
     inline_query: () => ({ query_id: "1", results: [{ id: "a", kind: "gif", title: "Cat", description: "A cat" }] }), ui_plugins: () => [], list_plugins: () => [], list_commands: () => [], list_accounts: () => [], list_workspaces: () => [], list_themes: () => [],
     e2e_chat_state: () => null, e2e_group_state: () => null,
     get_media_settings: () => ({ settings: {} }), get_wallpapers: () => ({}), get_appearance: () => ({}), shared_media: () => [], app_info: () => ({ version: "preview", os: "browser" }), save_folder: () => 3, order_folders: () => [],
+    send_rich_message: ({ chatId, doc }) => msg(chatId, Math.floor(Math.random() * 1e6) + 1000, "rich", { outgoing: true, rich: doc }),
+    save_rich_file: ({ name }) => ({ path: `Downloads/MelloGram/${name || "file"}`, risky: false }), press_rich_button: () => "Pressed", to_markup: ({ text }) => text,
+    list_communities: () => [{ id: -1000000000050, title: "Makers", photo: null, creator: true, admin: true, left: false, collapsed: false }],
+    community_info: ({ communityId }) => ({ id: communityId, title: "Makers", photo: null, creator: true, admin: true, left: false, collapsed: false, about: "Groups and channels for makers", admins: 2, banned: 0, pending_requests: 1, mute_until: null,
+      linked: [{ chat_id: -1000000000021, title: "Workshop", kind: "supergroup", username: null, photo: null, visible: true, can_view_history: true, joined: true }, { chat_id: -1000000000022, title: "News", kind: "channel", username: "samplenews", photo: null, visible: false, can_view_history: true, joined: true }, { chat_id: -1000000000023, title: "Help desk", kind: "supergroup", username: "help", photo: null, visible: true, can_view_history: false, joined: false }] }),
+    community_link_requests: () => ({ total: 1, next_offset: null, requests: [{ chat_id: -1000000000024, title: "Robotics", kind: "supergroup", requested_by: person(31, "Lin"), date: now - 300, visible: true }] }),
+    community_member_chats: () => ({ created: [], joined: [{ chat_id: -1000000000021, title: "Workshop", kind: "supergroup", username: null, photo: null, visible: true, can_view_history: true, joined: true }] }),
+    community_link: () => true, mute_community: () => null, collapse_community: () => null, join_community: () => null, community_ban: () => null, create_community: () => -1000000000050,
     sticker_set_of: () => ({ short_name: "s", title: "Set", installed: false }), get_message: () => null, create_invite: () => ({ link: "https://t.me/+new" }), add_members: () => 1,
   };
   const quiet = /^(mark_read|typing|save_draft|set_|edit_|delete_|send_|leave_|clear_|read_|react_|pin_|unpin_|start_|sponsored_event|order_|terminate_|answer_|revoke_|create_|end_|add_contact|mark_unread|install_|join_chat|discard_)/;

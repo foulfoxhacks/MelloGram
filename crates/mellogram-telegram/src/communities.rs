@@ -189,7 +189,7 @@ pub(crate) fn decorate(m: &grammers_client::message::Message, out: &mut Incoming
         out.classes.push("mg-service".into());
         if let Some(id) = community {
             // The UI swaps "a community" for its name when it knows it.
-            out.classes.push(format!("mg-community-{}", id.unsigned_abs()));
+            out.classes.push(format!("mg-tgc-{}", id.unsigned_abs()));
         }
     }
 }

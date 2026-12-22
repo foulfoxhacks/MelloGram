@@ -1,0 +1,41 @@
+/* Telegram Communities (not the Discord-style "Community layout", see community.js). */
+
+.mg-tgc-row .mg-tgc-icon { color: var(--mg-accent); }
+.mg-tgc-fold { flex: none; width: 28px; height: 28px; align-self: center; font-size: 1.1em; }
+.mg-chat-item.mg-tgc-child { padding-inline-start: 28px; position: relative; }
+.mg-chat-item.mg-tgc-child::before { content: ""; position: absolute; inset-inline-start: 18px; top: 0; bottom: 0; border-inline-start: 2px solid color-mix(in srgb, var(--mg-accent) 35%, transparent); }
+.mg-chat-item.mg-tgc-child .mg-avatar { width: 36px; height: 36px; }
+
+.mg-tgc-modal { width: min(560px, 94vw); max-height: 90vh; overflow-y: auto; }
+.mg-tgc-page { display: flex; flex-direction: column; gap: 8px; }
+.mg-tgc-head { display: flex; align-items: center; gap: 12px; }
+.mg-tgc-head .mg-avatar { width: 56px; height: 56px; font-size: 1.4em; }
+.mg-tgc-title h3 { margin: 0; }
+.mg-tgc-about { margin: 0; white-space: pre-wrap; }
+.mg-tgc-actions { flex-wrap: wrap; }
+.mg-tgc-page h4 { margin: 8px 0 0; }
+.mg-tgc-chats { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.mg-tgc-chat { display: flex; align-items: center; gap: 10px; padding: 6px 4px; border-radius: 8px; }
+.mg-tgc-chat:hover { background: color-mix(in srgb, var(--mg-text) 6%, transparent); }
+.mg-tgc-chat .mg-avatar { width: 38px; height: 38px; flex: none; }
+.mg-tgc-chat-open { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; text-align: start; background: none; border: 0; color: inherit; font: inherit; cursor: pointer; padding: 0; }
+div.mg-tgc-chat-open { cursor: default; }
+.mg-tgc-chat-open b, .mg-tgc-chat-open small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mg-tgc-chat.mg-tgc-hidden { opacity: .7; }
+.mg-tgc-admin { border-top: 1px solid var(--mg-border); padding-top: 6px; }
+.mg-tgc-member h5 { margin: 6px 0 2px; }
+
+/* Service messages ("… added this chat to a community"). */
+.mg-message.mg-service { align-self: center; margin-inline: auto; max-width: 90%; background: none; box-shadow: none; border: 0; padding: 2px 0; }
+.mg-message.mg-service .mg-sender, .mg-message.mg-service .mg-meta { display: none; }
+.mg-message.mg-service .mg-text { text-align: center; }
+.mg-service-text { display: inline-block; padding: 3px 10px; border-radius: 12px; font-size: .88em; background: color-mix(in srgb, var(--mg-bg) 55%, rgba(0,0,0,.35)); color: #fff; text-align: center; }
+.mg-tgc-link { cursor: pointer; }
+.mg-tgc-link:hover, .mg-tgc-link:focus-visible { text-decoration: underline; }
+
+@media (max-width: 640px) {
+  .mg-tgc-modal { width: 100vw; max-height: 100dvh; border-radius: 0; }
+  .mg-tgc-actions .mg-btn { flex: 1 1 auto; }
+  .mg-chat-item.mg-tgc-child { padding-inline-start: 22px; }
+  .mg-chat-item.mg-tgc-child::before { inset-inline-start: 12px; }
+}
