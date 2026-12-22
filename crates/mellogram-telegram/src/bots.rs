@@ -276,7 +276,7 @@ pub fn convert_ephemeral(m: &tl::types::EphemeralMessage) -> IncomingMessage {
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum BotEvent {
     /// A bot sent (or edited) a message only you can see.
-    Ephemeral { message: IncomingMessage },
+    Ephemeral { message: Box<IncomingMessage> },
     EphemeralDeleted { chat_id: i64, ids: Vec<i32> },
     /// The bot answered a mini app query (`answerWebAppQuery`): close it.
     WebViewResultSent { query_id: String },
@@ -291,11 +291,11 @@ pub fn event_from_raw(update: &tl::enums::Update) -> Option<BotEvent> {
     match update {
         U::NewEphemeralMessage(u) => {
             let tl::enums::EphemeralMessage::Message(m) = &u.message;
-            Some(BotEvent::Ephemeral { message: convert_ephemeral(m) })
+            Some(BotEvent::Ephemeral { message: Box::new(convert_ephemeral(m)) })
         }
         U::EditEphemeralMessage(u) => {
             let tl::enums::EphemeralMessage::Message(m) = &u.message;
-            Some(BotEvent::Ephemeral { message: convert_ephemeral(m) })
+            Some(BotEvent::Ephemeral { message: Box::new(convert_ephemeral(m)) })
         }
         U::DeleteEphemeralMessages(u) => Some(BotEvent::EphemeralDeleted { chat_id: peer_chat_id(&u.peer), ids: u.ids.clone() }),
         U::WebViewResultSent(u) => Some(BotEvent::WebViewResultSent { query_id: u.query_id.to_string() }),
@@ -383,6 +383,7 @@ pub struct HighScoreRow {
 /// What a login button asks for.
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "status", rename_all = "kebab-case")]
+#[allow(clippy::large_enum_variant)] // short-lived, returned once per button press
 pub enum UrlAuth {
     /// Show a consent dialog, then call `accept_url_auth`.
     Request {
@@ -594,6 +595,7 @@ impl Telegram {
     }
 
     /// `messages.requestAppWebView`: open a named Mini App.
+    #[allow(clippy::too_many_arguments)]
     pub async fn request_app_web_view(&self, chat_id: i64, bot_id: i64, short_name: &str, start_param: Option<&str>, write_allowed: bool, theme_json: Option<&str>, platform: &str) -> Result<WebApp> {
         if !valid_app_name(short_name) {
             return Err(bad("that is not a Mini App name"));
@@ -755,7 +757,7 @@ impl Telegram {
     /// Adds a bot to (or removes it from) the attachment menu.
     pub async fn toggle_attach_menu(&self, bot_id: i64, enabled: bool, write_allowed: bool) -> Result<()> {
         let bot = self.input_user(bot_id).await?;
-        self.client.invoke(&tl::functions::messages::ToggleBotInAttachMenu { write_allowed, bot, enabled: enabled.into() }).await?;
+        self.client.invoke(&tl::functions::messages::ToggleBotInAttachMenu { write_allowed, bot, enabled }).await?;
         Ok(())
     }
 

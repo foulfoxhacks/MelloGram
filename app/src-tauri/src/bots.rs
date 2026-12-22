@@ -279,10 +279,8 @@ fn open_window(app: &AppHandle, id: u32, token: &str, url: &str, title: &str, th
                 }
             }
         }
-        tauri::WindowEvent::Destroyed => {
-            if SESSIONS.lock().unwrap().remove(&id).is_some() {
-                let _ = app.emit_to("main", "mg://miniapp", MiniAppEvent { id, event: "closed".into(), data: serde_json::Value::Null });
-            }
+        tauri::WindowEvent::Destroyed if SESSIONS.lock().unwrap().remove(&id).is_some() => {
+            let _ = app.emit_to("main", "mg://miniapp", MiniAppEvent { id, event: "closed".into(), data: serde_json::Value::Null });
         }
         _ => {}
     });
