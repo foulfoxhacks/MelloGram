@@ -5,6 +5,7 @@
 
 mod actions;
 mod activity;
+mod bots;
 mod background;
 mod secrets;
 mod secret_chats;
@@ -83,6 +84,9 @@ pub fn run() {
             let app = ctx.app_handle().clone();
             tauri::async_runtime::spawn_blocking(move || responder.respond(media_vault::respond(&app, &request)));
         })
+        .register_asynchronous_uri_scheme_protocol(bots::BRIDGE_SCHEME, |ctx, request, responder| {
+            responder.respond(bots::bridge_respond(ctx.app_handle(), &request));
+        })
         .setup(|app| {
             create_main_window(app)?;
             let dir = app.path().app_config_dir()?;
@@ -105,7 +109,7 @@ pub fn run() {
             });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![
+        .invoke_handler(bots::main_window_only(tauri::generate_handler![
             richtext::send_rich_message,
             richtext::edit_rich_message,
             richtext::save_rich_file,
@@ -510,8 +514,35 @@ pub fn run() {
             accounts::add_account,
             accounts::switch_account,
             accounts::remove_account,
-        ])
+            bots::open_mini_app,
+            bots::mini_app_deliver,
+            bots::mini_app_close,
+            bots::mini_app_fullscreen,
+            bots::mini_app_focus,
+            bots::mini_app_confirm_close,
+            bots::mini_app_prolong,
+            bots::mini_app_send_data,
+            bots::mini_app_custom_method,
+            bots::mini_app_can_write,
+            bots::mini_app_allow_write,
+            bots::mini_app_share_phone,
+            bots::bot_apps,
+            bots::attach_menu_bots,
+            bots::toggle_attach_menu,
+            bots::bot_app_info,
+            bots::resolve_app_link,
+            bots::game_high_scores,
+            bots::request_url_auth,
+            bots::accept_url_auth,
+            bots::decline_url_auth,
+            bots::press_ephemeral_button,
+            bots::bot_welcome_messages,
+        ]))
         .on_window_event(|window, event| {
+            // Mini app windows handle their own events (see `bots`).
+            if window.label() != "main" {
+                return;
+            }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 if background::intercept_close(window) {
                     api.prevent_close();

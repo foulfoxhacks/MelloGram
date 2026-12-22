@@ -121,6 +121,7 @@
 
   /** Opens a Telegram link inside the app. False when it is some other link. */
   async function openLink(url) {
+    if (await window.MelloGram.Bots?.openLink(url)) return true; // mini app links (bots.js)
     const t = await call("open_link", { link: url });
     if (t.kind === "other") return false;
     if (t.kind === "invite") { await openInvite(t.hash); return true; }
@@ -265,6 +266,8 @@
   // ---- bot buttons and comments under messages --------------------------------------------
 
   async function press(m, b, row, column) {
+    // Mini apps, games, login and buy buttons, ephemeral messages (bots.js).
+    if (await window.MelloGram.Bots?.press(m, b, row, column)) return;
     if (b.kind === "url") {
       if (isTelegramLink(b.value)) { if (await openLink(b.value)) return; }
       if (!/^https?:\/\//i.test(b.value)) return UI.toast("This button opens a link MelloGram doesn't support", "info");
@@ -313,8 +316,10 @@
     const last = App().loadedMessages().filter((m) => !m.outgoing && m.keyboard).pop();
     const rows = last && (dismissed.get(chat.id) || 0) < last.id ? last.keyboard.rows : [];
     keyboard.hidden = !rows.length;
-    keyboard.replaceChildren(...rows.map((row) => h("div", {}, ...row.map((text) => button(text, busy(async () => {
+    keyboard.replaceChildren(...rows.map((row, r) => h("div", {}, ...row.map((text, c) => button(text, busy(async () => {
       if (last.keyboard.single_use) dismissed.set(chat.id, last.id);
+      const app = last.keyboard.web_app_urls?.[r]?.[c];
+      if (app && window.MelloGram.Bots) return window.MelloGram.Bots.openKeyboard(chat, app, text);
       await sendText(chat.id, text);
       paintKeyboard(chat);
     }))))));

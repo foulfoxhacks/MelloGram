@@ -171,14 +171,15 @@ pub(crate) fn decorate(m: &grammers_client::message::Message, out: &mut Incoming
                 .iter()
                 .map(|tl::enums::KeyboardButtonRow::Row(r)| r.buttons.iter().map(|tl::enums::KeyboardButton::Button(b)| b.text.clone()).collect())
                 .collect();
-            out.keyboard = Some(ReplyKeyboard { rows, single_use: k.single_use, placeholder: k.placeholder.clone() });
+            let web_app_urls = crate::bots::keyboard_web_app_urls(k);
+            out.keyboard = Some(ReplyKeyboard { rows, single_use: k.single_use, placeholder: k.placeholder.clone(), web_app_urls });
         }
         Some(tl::enums::ReplyMarkup::ReplyKeyboardHide(_)) => out.keyboard = Some(ReplyKeyboard::default()),
         _ => {}
     }
 }
 
-fn inline_buttons(k: &tl::types::ReplyInlineMarkup) -> Vec<Vec<MessageButton>> {
+pub(crate) fn inline_buttons(k: &tl::types::ReplyInlineMarkup) -> Vec<Vec<MessageButton>> {
     use tl::enums::InlineButtonType as T;
     k.rows
         .iter()
@@ -189,7 +190,12 @@ fn inline_buttons(k: &tl::types::ReplyInlineMarkup) -> Vec<Vec<MessageButton>> {
                     let (kind, value) = match &b.r#type {
                         T::Callback(c) if !c.requires_password => ("callback", None),
                         T::Url(u) => ("url", Some(u.url.clone())),
-                        T::UrlAuth(u) => ("url", Some(u.url.clone())),
+                        // Login and mini app buttons are resolved by the
+                        // backend from the message itself (see `bots`).
+                        T::UrlAuth(u) => ("url-auth", Some(u.url.clone())),
+                        T::WebView(u) => ("web-app", Some(u.url.clone())),
+                        T::Game => ("game", None),
+                        T::Buy => ("buy", None),
                         T::Copy(c) => ("copy", Some(c.copy_text.clone())),
                         T::SwitchInline(s) => ("switch-inline", Some(s.query.clone())),
                         T::UserProfile(u) => ("user", Some(u.user_id.to_string())),
@@ -451,7 +457,7 @@ pub(crate) fn reply_target(id: i32) -> tl::enums::InputReplyTo {
 impl Telegram {
     // ---- peers ----
 
-    async fn input_user(&self, chat_id: i64) -> Result<tl::enums::InputUser> {
+    pub(crate) async fn input_user(&self, chat_id: i64) -> Result<tl::enums::InputUser> {
         match tl::enums::InputPeer::from(self.peer_ref(chat_id).await?) {
             tl::enums::InputPeer::User(u) => Ok(tl::enums::InputUser::User(tl::types::InputUser { user_id: u.user_id, access_hash: u.access_hash })),
             tl::enums::InputPeer::PeerSelf => Ok(tl::enums::InputUser::UserSelf),
@@ -1358,7 +1364,7 @@ mod tests {
         ];
         let rows = vec![tl::types::KeyboardInlineButtonRow { buttons }.into()];
         let b = inline_buttons(&tl::types::ReplyInlineMarkup { force_reply: false, rows });
-        assert_eq!(b[0].iter().map(|b| b.kind.as_str()).collect::<Vec<_>>(), ["callback", "unsupported", "url"]);
+        assert_eq!(b[0].iter().map(|b| b.kind.as_str()).collect::<Vec<_>>(), ["callback", "buy", "url"]);
         assert!(b[0][0].value.is_none());
     }
 }
