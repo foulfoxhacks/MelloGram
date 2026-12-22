@@ -13,15 +13,21 @@ grammers-client = { version = "0.12", features = ["proxy"] }
 grammers-mtproto = "0.12"
 grammers-crypto = "0.12"
 grammers-session = "0.12"
+# Two-step password hashing (same versions grammers-crypto already uses).
+sha2 = "0.11"
+hmac = "0.13"
+pbkdf2 = "0.13"
+num-bigint = "0.5"
 serde.workspace = true
+serde_json.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 tokio = { workspace = true, features = ["fs"] }
-# MTProto proxy transport (obfuscated2, fake-TLS), local relay, WEB proxy codec.
+# Calls: DH key exchange, key fingerprints and the signaling encryption.
+sha1 = "0.11"
 aes = "0.9"
 ctr = "0.10"
-sha2 = "0.11"
-hmac = "0.13"
+# MTProto proxy transport (obfuscated2, fake-TLS), local relay, WEB proxy codec.
 base64 = "0.23"
 tokio-socks = "0.5"
 url.workspace = true

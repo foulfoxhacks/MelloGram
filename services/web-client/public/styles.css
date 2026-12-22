@@ -355,3 +355,13 @@ input:focus, textarea:focus { border-color: var(--mello-purple); }
 .tg-sponsored[hidden] { display: none; }
 .tg-sponsored p { margin: 0; }
 .tg-sponsored small { opacity: .7; }
+
+/* Security, Stars and gifts (web-money.js) */
+.mw-money-form { display: flex; flex-direction: column; gap: 10px; min-width: min(360px, 80vw); }
+.mw-money-field { display: flex; flex-direction: column; gap: 4px; }
+.mw-money-field input[type="checkbox"] { align-self: flex-start; }
+.mw-money-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.mw-money-error:empty { display: none; }
+.mw-btn.mw-danger { color: #e5534b; }
+.mw-money-balance { font-size: 1.8em; font-weight: 600; margin: 4px 0; }
+.mw-money-row { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid rgba(127,127,127,.15); flex-wrap: wrap; }

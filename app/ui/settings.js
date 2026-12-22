@@ -31,6 +31,7 @@
     backup: { group: "Data", label: "Backup & Restore", render: renderBackup },
     privacy: { group: "Security", label: "Privacy & Security", render: () => P().privacy() },
     e2e: { group: "Security", label: "End-to-End Overlay", render: () => P().e2e() },
+    secret: { group: "Security", label: "Secret Chats (experimental)", render: () => P().secret() },
     diagnostics: { group: "System", label: "Diagnostics", render: () => P().diagnostics() },
     telegram: { group: "System", label: "Telegram", render: renderTelegram },
     accounts: { group: "System", label: "Accounts", render: () => window.MelloGram.Accounts.page() },
@@ -604,6 +605,16 @@
     ];
   }
 
-  window.MelloGram.Settings = { open, close, show: (k) => show(k), reloadSettings: async () => { settings = await Bridge.invoke("get_settings"); return settings; } };
+  /** Adds a settings page (after the page `after`, else at the end). Used by
+   *  feature modules (account security, money) that load after this file. */
+  function addPage(key, page, after) {
+    const entries = Object.entries(pages).filter(([k]) => k !== key);
+    const at = after ? entries.findIndex(([k]) => k === after) : -1;
+    entries.splice(at < 0 ? entries.length : at + 1, 0, [key, page]);
+    for (const k of Object.keys(pages)) delete pages[k];
+    for (const [k, v] of entries) pages[k] = v;
+  }
+
+  window.MelloGram.Settings = { open, close, show: (k) => show(k), addPage, reloadSettings: async () => { settings = await Bridge.invoke("get_settings"); return settings; } };
   window.MelloGram.SettingsKit = { sw, call, download, pickFile, CATEGORY_LABELS, PERMISSION_LABELS };
 })();

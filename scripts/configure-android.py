@@ -37,6 +37,11 @@ PERMISSIONS = [
     # Voice notes: asked for at runtime the first time you record.
     "android.permission.RECORD_AUDIO",
     "android.permission.MODIFY_AUDIO_SETTINGS",
+    # Round video messages, video calls and video chats: asked for at runtime when the camera is
+    # first turned on in a call (the WebView forwards the request).
+    "android.permission.CAMERA",
+    # Headsets during calls on Android 12+.
+    "android.permission.BLUETOOTH_CONNECT",
 ]
 # Merged in by tauri-plugin-notification for re-scheduling notifications after
 # a reboot. MelloGram never schedules notifications, so drop it.
@@ -81,6 +86,10 @@ def patch_manifest(text: str) -> str:
         lines.append('    <uses-feature android:name="android.hardware.location" android:required="false" />')
         lines.append('    <uses-feature android:name="android.hardware.location.gps" android:required="false" />')
         lines.append('    <uses-feature android:name="android.hardware.location.network" android:required="false" />')
+    if 'android.hardware.camera"' not in text:
+        # Calls work without a camera; keep the app installable everywhere.
+        lines.append('    <uses-feature android:name="android.hardware.camera" android:required="false" />')
+        lines.append('    <uses-feature android:name="android.hardware.camera.front" android:required="false" />')
     if lines:
         text = re.sub(r"(<manifest\b[^>]*>\n?)", lambda m: m.group(1) + "\n".join(lines) + "\n", text, count=1)
 

@@ -79,6 +79,8 @@ pub enum UiEvent {
     Draft { chat_id: i64, text: Option<String> },
     /// New reaction counts; `partial` ones do not say which are yours.
     Reactions { chat_id: i64, id: i32, reactions: Vec<mellogram_core::model::ReactionCount>, partial: bool },
+    /// A call event (see `mellogram_telegram::calls::CallEvent`).
+    Call { call: mellogram_telegram::calls::CallEvent },
     /// Nothing for the UI (internal bookkeeping only).
     Quiet,
 }
@@ -568,6 +570,7 @@ impl AppState {
                     }
                     TgEvent::Edited(m) => state.traffic.record("in", "telegram", "updates.editMessage", m.text.len() as u64, "edit"),
                     TgEvent::Disconnected { .. } => Counters::bump(&state.counters.disconnects),
+                    TgEvent::Secret(u) => crate::secret_chats::on_update(&state.app, u.clone()),
                     _ => {}
                 }
                 let changed = matches!(event, TgEvent::ChatChanged { .. });
@@ -647,6 +650,12 @@ impl AppState {
             TgEvent::ReadByYou { chat_id, unread } => UiEvent::ReadByYou { chat_id, unread },
             TgEvent::Draft { chat_id, text } => UiEvent::Draft { chat_id, text },
             TgEvent::Reactions { chat_id, id, reactions, partial } => UiEvent::Reactions { chat_id, id, reactions, partial },
+            TgEvent::Call { call } => {
+                crate::calls::on_event(self, &call);
+                UiEvent::Call { call }
+            }
+            // Handled by `secret_chats`, which emits its own events.
+            TgEvent::Secret(_) => UiEvent::Quiet,
         }
     }
 

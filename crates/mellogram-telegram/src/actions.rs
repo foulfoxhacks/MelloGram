@@ -459,6 +459,11 @@ impl Telegram {
         }
     }
 
+    /// A user's `InputUser` (for crate modules outside this one).
+    pub(crate) async fn input_user_pub(&self, user_id: i64) -> Result<tl::enums::InputUser> {
+        self.input_user(user_id).await
+    }
+
     async fn input_channel(&self, chat_id: i64) -> Result<tl::enums::InputChannel> {
         match tl::enums::InputPeer::from(self.peer_ref(chat_id).await?) {
             tl::enums::InputPeer::Channel(c) => Ok(tl::enums::InputChannel::Channel(tl::types::InputChannel { channel_id: c.channel_id, access_hash: c.access_hash })),

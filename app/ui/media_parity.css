@@ -1,0 +1,50 @@
+/* Media parity: send dialogs, video editor, round videos, music player,
+   self-destructing media and video profile photos (media_parity.js). */
+
+.mgm-preview { max-width: 100%; max-height: 46vh; border-radius: 10px; background: #000; align-self: center; }
+.mgm-caption { width: 100%; resize: vertical; }
+.mgm-status:empty { display: none; }
+.mgm-inline { display: inline-flex; align-items: center; gap: 6px; }
+.mgm-editor { border: 1px solid var(--mg-border, rgba(127,127,127,.3)); border-radius: 10px; padding: 6px 10px; }
+.mgm-editor summary { cursor: pointer; padding: 4px 0; }
+.mgm-range { display: grid; grid-template-columns: 6.5em 1fr 4.5em; align-items: center; gap: 8px; margin: 4px 0; }
+.mgm-range input { width: 100%; }
+.mgm-range-val { font-variant-numeric: tabular-nums; text-align: right; opacity: .8; }
+
+.mgm-music { display: flex; gap: 10px; align-items: center; }
+.mgm-music-icon { font-size: 28px; }
+.mgm-music-card .mg-audio-meta b { display: block; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Round video recorder */
+.mgm-round { width: min(300px, 70vw); aspect-ratio: 1; border-radius: 50%; overflow: hidden; align-self: center; background: #000; box-shadow: 0 0 0 3px var(--mg-surface, #2a2937); }
+.mgm-round.mgm-recording { box-shadow: 0 0 0 3px #e5484d; }
+.mgm-round-live { width: 100%; height: 100%; object-fit: cover; }
+.mgm-round > video:not([src]) { transform: scaleX(-1); } /* mirror the live camera only */
+.mgm-round-time { align-self: center; font-variant-numeric: tabular-nums; }
+
+/* Music player */
+.mgm-player { position: fixed; left: 50%; top: 64px; transform: translateX(-50%); z-index: 60; display: flex; align-items: center; gap: 4px;
+  max-width: min(560px, 96vw); padding: 4px 8px; border-radius: 14px; background: var(--mg-bg-2, #1e1d29); box-shadow: 0 4px 18px rgba(0,0,0,.35); }
+.mgm-player[hidden] { display: none; }
+.mgm-player-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 6px; }
+.mgm-player-seek { width: 120px; flex: 0 1 120px; }
+
+/* Self-destructing media */
+.mgm-ttl { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; width: 220px; min-height: 140px; padding: 12px;
+  border-radius: 12px; background: linear-gradient(135deg, rgba(120,110,200,.35), rgba(60,55,90,.55)); text-align: center; }
+.mgm-ttl.mg-clickable { cursor: pointer; }
+.mgm-ttl.mg-loading { opacity: .6; }
+.mgm-ttl-icon { font-size: 30px; }
+.mgm-ttl-viewer img, .mgm-ttl-viewer video { user-select: none; -webkit-user-drag: none; }
+.mgm-ttl-left { position: fixed; top: 16px; left: 50%; transform: translateX(-50%); color: #fff; background: rgba(0,0,0,.5); padding: 4px 12px; border-radius: 12px; }
+
+/* Video profile photos */
+.mgm-profile-ring { width: min(260px, 66vw); aspect-ratio: 1; border-radius: 50%; overflow: hidden; align-self: center; background: #000; }
+.mgm-profile-preview { width: 100%; height: 100%; object-fit: cover; }
+.mgm-avatar-video { z-index: 1; }
+
+/* Phone and narrow layouts */
+body.mg-mobile .mgm-range, body.mg-phone .mgm-range { grid-template-columns: 5em 1fr 3.8em; }
+body.mg-mobile .mgm-player, body.mg-phone .mgm-player { top: auto; bottom: calc(76px + env(safe-area-inset-bottom, 0px)); width: 96vw; }
+body.mg-mobile .mgm-player-seek, body.mg-phone .mgm-player-seek { display: none; }
+body.mg-mobile .mgm-ttl, body.mg-phone .mgm-ttl { width: 180px; }

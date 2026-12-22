@@ -7,19 +7,26 @@ mod actions;
 mod activity;
 mod background;
 mod secrets;
+mod secret_chats;
 mod traffic;
 mod uploads;
 mod commands;
 mod e2e;
 mod media;
 mod media_vault;
+mod media_parity;
 mod unlock;
 mod net;
 mod network;
 mod parity;
+mod account_security;
+mod money;
 mod extras;
 mod features;
 mod admin;
+mod calls;
+mod channels;
+mod stories;
 mod accounts;
 mod mellorpc;
 mod state;
@@ -34,7 +41,7 @@ use tauri::Manager;
 
 /// Builds the desktop main window from its config entry (`"create": false`)
 /// so it can carry a permission handler: the microphone is allowed for voice
-/// notes (WebKitGTK otherwise refuses it silently, and WebView2/WKWebView
+/// notes and the camera for round video messages (WebKitGTK otherwise refuses it silently, and WebView2/WKWebView
 /// would ask on every recording); everything else keeps the platform default.
 /// Android creates its window from `tauri.android.conf.json` and asks for the
 /// runtime permission itself.
@@ -45,7 +52,9 @@ fn create_main_window(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>
         let config = app.config().app.windows.iter().find(|w| w.label == "main").cloned().ok_or("the main window is missing from tauri.conf.json")?;
         tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?
             .on_permission_request(|_, kind| match kind {
-                PermissionKind::Microphone => PermissionResponse::Allow,
+                // Microphone: voice notes and calls. Camera and screen capture:
+                // video calls and screen sharing, only ever started by the user.
+                PermissionKind::Microphone | PermissionKind::Camera | PermissionKind::DisplayCapture => PermissionResponse::Allow,
                 _ => PermissionResponse::Default,
             })
             .build()?;
@@ -82,6 +91,7 @@ pub fn run() {
             restore::attach(app.handle(), dir.clone());
             let state = Arc::new(state::AppState::open(app.handle().clone(), dir)?);
             app.manage(Arc::clone(&state));
+            app.manage(secret_chats::SecretChats::new(app.handle().clone())?);
             uploads::clean_stale(app.handle());
             media_vault::purge_plaintext(app.handle());
             // Clear any presence left by an interrupted previous session.
@@ -107,6 +117,24 @@ pub fn run() {
             wallpapers::import_wallpaper_image,
             wallpapers::delete_wallpaper_image,
             commands::app_info,
+            secret_chats::secret_status,
+            secret_chats::secret_set_enabled,
+            secret_chats::secret_wipe,
+            secret_chats::secret_start,
+            secret_chats::secret_accept,
+            secret_chats::secret_close,
+            secret_chats::secret_history,
+            secret_chats::secret_send_text,
+            secret_chats::secret_send_file,
+            secret_chats::secret_send_sticker,
+            secret_chats::secret_open_media,
+            secret_chats::secret_set_ttl,
+            secret_chats::secret_delete,
+            secret_chats::secret_clear,
+            secret_chats::secret_typing,
+            secret_chats::secret_mark_read,
+            secret_chats::secret_key,
+            secret_chats::secret_rekey,
             e2e::e2e_status,
             e2e::e2e_identity,
             e2e::e2e_reset_identity,
@@ -144,6 +172,94 @@ pub fn run() {
             commands::check_for_update,
             network::get_network_settings,
             network::set_network_settings,
+            calls::call_capabilities,
+            calls::call_config,
+            calls::call_request,
+            calls::call_accept,
+            calls::call_discard,
+            calls::call_signal,
+            calls::call_rate,
+            calls::call_save_debug,
+            calls::call_active,
+            calls::call_history,
+            calls::call_history_delete,
+            calls::group_call_for_chat,
+            calls::group_call_create,
+            calls::group_call_get,
+            calls::group_call_join,
+            calls::group_call_leave,
+            calls::group_call_end,
+            calls::group_call_participants,
+            calls::group_call_edit_participant,
+            calls::group_call_record,
+            calls::group_call_set_title,
+            calls::group_call_settings,
+            calls::group_call_invite_link,
+            calls::group_call_invite,
+            calls::group_call_start_scheduled,
+            calls::group_call_subscribe,
+            calls::group_call_present,
+            calls::group_call_stop_presenting,
+            calls::group_call_check,
+            calls::group_call_rtmp,
+            calls::group_call_join_as,
+            calls::call_sdp_munge,
+            calls::call_sdp_local,
+            calls::call_sdp_answer,
+            calls::call_video_constraints,
+            account_security::password_strength,
+            account_security::two_step_status,
+            account_security::check_two_step_password,
+            account_security::set_two_step_password,
+            account_security::set_two_step_hint,
+            account_security::remove_two_step_password,
+            account_security::set_recovery_email,
+            account_security::confirm_recovery_email,
+            account_security::resend_recovery_email,
+            account_security::cancel_recovery_email,
+            account_security::request_password_recovery,
+            account_security::check_recovery_code,
+            account_security::recover_two_step_password,
+            account_security::reset_two_step_password,
+            account_security::decline_password_reset,
+            account_security::login_request_recovery,
+            account_security::login_recover,
+            account_security::login_reset_password,
+            account_security::send_change_phone_code,
+            account_security::change_phone,
+            account_security::send_login_email_code,
+            account_security::verify_login_email,
+            account_security::list_passkeys,
+            account_security::delete_passkey,
+            money::stars_overview,
+            money::stars_transactions,
+            money::stars_subscriptions,
+            money::set_stars_subscription,
+            money::renew_stars_subscription,
+            money::stars_topup_options,
+            money::send_paid_reaction,
+            money::invoice_form,
+            money::pay_stars_invoice,
+            money::validate_payment_info,
+            money::pay_with_provider,
+            money::payment_receipt,
+            money::saved_payment_info,
+            money::clear_saved_payment_info,
+            money::revenue_stats,
+            money::revenue_withdrawal_url,
+            money::revenue_ads_url,
+            money::star_gifts,
+            money::can_send_gift,
+            money::saved_gifts,
+            money::set_gift_shown,
+            money::convert_gift,
+            money::unique_gift,
+            money::premium_promo,
+            money::premium_gift_options,
+            money::check_gift_code,
+            money::apply_gift_code,
+            money::wallet_state,
+            money::wallet_transactions,
             parity::react_message,
             parity::forward_messages,
             parity::pin_message,
@@ -160,6 +276,12 @@ pub fn run() {
             uploads::finish_upload,
             uploads::cancel_upload,
             uploads::discard_staged,
+            media_parity::send_rich_media,
+            media_parity::open_ttl_media,
+            media_parity::purge_message_media,
+            media_parity::set_profile_video,
+            media_parity::set_chat_video,
+            media_parity::chat_photo_video,
             media::save_media,
             media::send_location,
             media::get_media_settings,
@@ -333,6 +455,41 @@ pub fn run() {
             actions::set_chat_photo,
             actions::post_story,
             actions::story_file,
+            stories::send_story,
+            stories::edit_story,
+            stories::delete_stories,
+            stories::story_archive,
+            stories::pinned_stories,
+            stories::set_stories_pinned,
+            stories::pin_stories_to_top,
+            stories::story_albums,
+            stories::album_stories,
+            stories::create_story_album,
+            stories::update_story_album,
+            stories::delete_story_album,
+            stories::story_viewers,
+            stories::reply_story,
+            stories::peer_stories,
+            stories::story_targets,
+            stories::story_link,
+            stories::stealth_status,
+            stories::activate_stealth,
+            channels::chat_stats,
+            channels::load_stats_graph,
+            channels::message_stats,
+            channels::story_stats,
+            channels::boost_status,
+            channels::my_boosts,
+            channels::apply_boost,
+            channels::list_boosters,
+            channels::boost_link_chat,
+            channels::giveaway_info,
+            channels::welcome_messages,
+            channels::add_welcome_message,
+            channels::edit_welcome_message,
+            channels::delete_welcome_message,
+            channels::channel_recommendations,
+            channels::news_feed,
             accounts::list_accounts,
             accounts::add_account,
             accounts::switch_account,

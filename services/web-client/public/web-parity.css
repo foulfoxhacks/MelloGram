@@ -1,0 +1,131 @@
+/* Styles for the parity modules (web-*.js): folders, threads, selection,
+   bots, stories, settings panels. Mobile rules are at the end. */
+
+/* ---- replies, quotes, jumps ---- */
+.tg-reply-bar { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-left: 3px solid var(--mello-purple); font-size: .85em; color: var(--mello-text-2); }
+.tg-reply-bar[hidden] { display: none; }
+.tg-reply-bar span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tg-reply-preview { display: block; width: 100%; margin: 2px 0 4px; padding: 4px 8px; border: 0; border-left: 3px solid rgba(255, 255, 255, .6); border-radius: 6px; background: rgba(0, 0, 0, .15); color: inherit; font: inherit; font-size: .85em; text-align: left; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tg-reply-preview.is-quote { white-space: normal; display: grid; gap: 2px; }
+.tg-reply-preview.is-quote small { font-weight: 600; opacity: .85; }
+.tg-reply-preview.is-quote span { font-style: italic; display: -webkit-box; -webkit-line-clamp: 4; line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.tg-reply-preview.is-quote span::before { content: "“"; }
+.tg-reply-preview.is-quote span::after { content: "”"; }
+.tg-msg.is-flash .tg-bubble { outline: 2px solid var(--mello-purple); outline-offset: 2px; }
+.tg-latest[hidden] { display: none; }
+.tg-comments { display: block; width: 100%; margin-top: 6px; padding: 6px 4px 2px; border: 0; border-top: 1px solid rgba(255, 255, 255, .2); background: none; color: inherit; font: inherit; font-size: .85em; text-align: left; cursor: pointer; }
+.tg-comments:hover { text-decoration: underline; }
+.tg-translation { margin-top: 4px; padding-top: 4px; border-top: 1px dashed rgba(255, 255, 255, .25); }
+.tg-translation p { margin: 2px 0 0; white-space: pre-wrap; }
+.mw-app.in-thread .mw-back { display: grid; }
+
+/* ---- multi-select ---- */
+.tg-select-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 10px 22px 16px; padding: 8px 12px; border-radius: 14px; background: var(--mello-composer-bg); border: 1px solid var(--mello-border); }
+.tg-select-bar[hidden] { display: none; }
+.tg-select-bar span { flex: 1; font-weight: 600; }
+.mw-composer.is-selecting { display: none; }
+.mw-messages.is-selecting .tg-msg { cursor: pointer; }
+.mw-messages.is-selecting .tg-msg::before { content: ""; flex: none; width: 18px; height: 18px; align-self: center; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .7); }
+.mw-messages.is-selecting .tg-msg.is-picked::before { background: var(--mello-purple); border-color: var(--mello-purple); box-shadow: inset 0 0 0 3px var(--mello-bg-panel); }
+.tg-msg.is-picked .tg-bubble { filter: brightness(1.12); }
+
+/* ---- chat list: folders, muted, archive ---- */
+.mw-folder-tabs { display: contents; }
+.mw-tab-badge { margin-left: 6px; padding: 0 6px; border-radius: 9px; background: rgba(255, 255, 255, .2); font-size: .75em; }
+.mw-filters button[hidden] { display: none; }
+.tg-chat-name.is-muted::after { content: " 🔕"; font-size: .75em; opacity: .7; }
+.tg-chat-name.is-forum::before { content: "# "; opacity: .6; }
+.tg-unread.is-muted { background: var(--mello-surface-2); color: var(--mello-text-2); }
+
+/* ---- dialogs and settings panels ---- */
+.mw-field { display: grid; gap: 4px; font-size: .85em; color: var(--mello-text-2); }
+.mw-field input, .mw-field textarea, .mw-field select { color: var(--mello-text); font-size: 1rem; }
+.tg-dialog-body input:not([type=checkbox]):not([type=file]), .tg-dialog-body select { width: 100%; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--mello-border); background: var(--mello-surface); color: var(--mello-text); font: inherit; }
+.tg-dialog-body .mw-row > input, .tg-dialog-body .mw-row > select { flex: 1 1 140px; width: auto; }
+.tg-dialog-body .mw-short { flex: 0 0 110px !important; }
+.tg-dialog-body h4 { margin: 8px 0 0; font-size: .85rem; color: var(--mello-text-2); text-transform: uppercase; letter-spacing: .02em; }
+.tg-dialog-body details summary { cursor: pointer; padding: 6px 0; }
+.mw-session { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--mello-border); }
+.mw-session > div { display: grid; gap: 2px; min-width: 0; }
+.mw-session small { overflow-wrap: anywhere; }
+.mw-warn { color: var(--mello-danger); }
+.mw-manage-pane { display: grid; gap: 8px; min-height: 120px; }
+.mw-members { display: flex; flex-direction: column; gap: 2px; max-height: 52vh; overflow-y: auto; }
+.mw-log-row { display: grid; gap: 2px; padding: 6px 0; border-bottom: 1px solid var(--mello-border); }
+.mw-gif-cell { display: grid; gap: 4px; justify-items: center; }
+.mw-gif-cell .mw-btn { padding: 2px 8px; font-size: .8em; }
+.tg-dialog:has(.mw-manage-pane) { width: min(620px, 100%); }
+
+/* ---- forum topics ---- */
+.mw-topics { flex: 1; overflow-y: auto; padding: 12px 22px; }
+.mw-topics[hidden] { display: none; }
+.mw-topics-head { justify-content: space-between; align-items: center; margin-bottom: 8px; color: #fff; }
+.mw-topic-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.mw-topic { background: rgba(19, 18, 28, .45); color: #fff; }
+.mw-topic-icon { flex: none; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; color: #13121c; }
+.mw-swatch { width: 28px; height: 28px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; }
+.mw-swatch[aria-pressed="true"] { border-color: #fff; }
+
+/* ---- bots: keyboards, inline results ---- */
+.tg-reply-keyboard { display: grid; gap: 4px; margin: 0 22px; padding: 6px; border-radius: 12px; background: rgba(19, 18, 28, .55); max-height: 40vh; overflow-y: auto; }
+.tg-reply-keyboard[hidden] { display: none; }
+.tg-kb-row { display: flex; gap: 4px; }
+.tg-kb-row .mw-btn { flex: 1 1 0; min-width: 0; padding: 10px 6px; overflow-wrap: anywhere; }
+.tg-reply-keyboard.is-compact .tg-kb-row .mw-btn { padding: 6px; }
+.tg-kb-close { justify-self: end; font-size: .8em; padding: 4px 10px; }
+.tg-inline-results { position: absolute; bottom: calc(100% + 8px); left: 8px; right: 8px; z-index: 20; max-height: min(360px, 50vh); overflow-y: auto; display: grid; gap: 2px; padding: 6px; border-radius: 14px; background: var(--mello-surface, #241f36); box-shadow: 0 12px 40px rgba(0, 0, 0, .4); }
+.tg-inline-results[hidden] { display: none; }
+.tg-inline-row { display: grid; gap: 2px; padding: 8px 10px; border: 0; border-radius: 10px; background: none; color: var(--mello-text); font: inherit; text-align: left; cursor: pointer; }
+.tg-inline-row:hover, .tg-inline-row:focus-visible { background: var(--mello-surface-2); }
+
+/* ---- stories ---- */
+.mw-stories { display: flex; gap: 10px; padding: 0 14px 10px; overflow-x: auto; scrollbar-width: none; }
+.mw-stories[hidden] { display: none; }
+.mw-stories::-webkit-scrollbar { display: none; }
+.mw-story-chip { flex: none; display: grid; justify-items: center; gap: 4px; width: 58px; padding: 0; border: 0; background: none; color: var(--mello-text-2); font: inherit; cursor: pointer; }
+.mw-story-chip small { font-size: .7em; max-width: 58px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mw-story-ring { width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; color: #fff; box-shadow: 0 0 0 2px var(--mello-bg-list), 0 0 0 4px var(--mello-surface-2); }
+.mw-story-chip.is-unseen .mw-story-ring { box-shadow: 0 0 0 2px var(--mello-bg-list), 0 0 0 4px var(--mello-purple); }
+.mw-story-viewer { position: fixed; inset: 0; z-index: 70; display: grid; grid-template-rows: auto auto 1fr auto; background: rgba(5, 5, 12, .95); color: #fff; }
+.mw-story-bars { display: flex; gap: 4px; padding: 10px 14px 0; }
+.mw-story-bars i { flex: 1; height: 3px; border-radius: 2px; background: rgba(255, 255, 255, .25); }
+.mw-story-bars i.is-done, .mw-story-bars i.is-now { background: #fff; }
+.mw-story-head { display: flex; justify-content: space-between; align-items: center; padding: 8px 14px; }
+.mw-story-head small { opacity: .7; }
+.mw-story-head .tg-dialog-x { color: #fff; font-size: 1.3rem; }
+.mw-story-stage { display: grid; place-items: center; min-height: 0; padding: 0 8px; }
+.mw-story-stage img, .mw-story-stage video { max-width: min(100%, 520px); max-height: 100%; border-radius: 12px; object-fit: contain; }
+.mw-story-caption { padding: 10px 16px calc(14px + env(safe-area-inset-bottom)); text-align: center; white-space: pre-wrap; }
+.mw-story-caption:empty { display: none; }
+.mw-story-nav { position: absolute; top: 50%; transform: translateY(-50%); width: 44px; height: 64px; border: 0; border-radius: 12px; background: rgba(255, 255, 255, .08); color: #fff; font-size: 2rem; cursor: pointer; }
+.mw-story-nav.is-prev { left: 10px; }
+.mw-story-nav.is-next { right: 10px; }
+
+/* ---- narrow screens ---- */
+@media (max-width: 760px) {
+  /* Folder tabs scroll sideways instead of widening the whole page. */
+  .mw-app { grid-template-columns: minmax(0, 1fr); }
+  .mw-sidebar, .mw-conversation { min-width: 0; }
+  .mw-filters { overflow-x: auto; scrollbar-width: none; }
+  .mw-filters::-webkit-scrollbar { display: none; }
+  /* Dialogs become bottom sheets, menus stay on screen. */
+  .tg-dialog-back { place-items: end stretch; padding: 0; }
+  .tg-dialog { width: 100%; max-height: 88vh; border-radius: 18px 18px 0 0; padding-bottom: calc(16px + env(safe-area-inset-bottom)); }
+  .tg-menu { max-width: calc(100vw - 16px); max-height: 70vh; overflow-y: auto; }
+  .tg-menu button { padding: 12px 14px; }
+  .tg-select-bar { margin: 8px 10px calc(10px + env(safe-area-inset-bottom)); }
+  .tg-select-bar .mw-btn { padding: 8px 10px; }
+  .tg-reply-keyboard { margin: 0 10px; }
+  .mw-topics { padding: 10px; }
+  .mw-conv-actions { gap: 2px; }
+  .mw-conv-actions .mw-btn { padding: 6px 8px; }
+  .mw-conv-actions #reload-messages { display: none; }
+  .mw-story-nav { width: 36px; height: 52px; }
+  .mw-session { flex-wrap: wrap; }
+  .tg-kb-row .mw-btn { padding: 12px 4px; }
+  /* The rail holds settings and the account switcher on phones too. */
+  .mw-rail .mw-rail-avatar { display: grid; width: 36px; height: 36px; }
+}
+@media (hover: none) {
+  .tg-inline-row, .tg-menu button { min-height: 44px; }
+}
