@@ -344,6 +344,14 @@ pub fn pick_video_size(sizes: &[tl::enums::VideoSize]) -> Option<(String, i32)> 
         .map(|(t, s, _)| (t, s))
 }
 
+fn chat_full_photo(full: tl::enums::ChatFull) -> Option<tl::enums::Photo> {
+    match full {
+        tl::enums::ChatFull::Full(c) => c.chat_photo,
+        tl::enums::ChatFull::ChannelFull(c) => Some(c.chat_photo),
+        tl::enums::ChatFull::CommunityFull(c) => Some(c.chat_photo),
+    }
+}
+
 impl Telegram {
     async fn media_input_channel(&self, chat_id: i64) -> Result<tl::enums::InputChannel> {
         match tl::enums::InputPeer::from(self.peer_ref(chat_id).await?) {
@@ -469,18 +477,12 @@ impl Telegram {
             }
             tl::enums::InputPeer::Chat(c) => {
                 let tl::enums::messages::ChatFull::Full(full) = self.client.invoke(&tl::functions::messages::GetFullChat { chat_id: c.chat_id }).await?;
-                match full.full_chat {
-                    tl::enums::ChatFull::Full(c) => c.chat_photo,
-                    tl::enums::ChatFull::ChannelFull(c) => Some(c.chat_photo),
-                }
+                chat_full_photo(full.full_chat)
             }
             tl::enums::InputPeer::Channel(c) => {
                 let channel = tl::enums::InputChannel::Channel(tl::types::InputChannel { channel_id: c.channel_id, access_hash: c.access_hash });
                 let tl::enums::messages::ChatFull::Full(full) = self.client.invoke(&tl::functions::channels::GetFullChannel { channel }).await?;
-                match full.full_chat {
-                    tl::enums::ChatFull::Full(c) => c.chat_photo,
-                    tl::enums::ChatFull::ChannelFull(c) => Some(c.chat_photo),
-                }
+                chat_full_photo(full.full_chat)
             }
             _ => None,
         };
