@@ -233,15 +233,47 @@ fn apply(state: &AppState) -> bool {
     cfg.is_some()
 }
 
-/// The proxy calls should use, with its credentials (for the calls module).
-#[allow(dead_code)]
+/// The proxy calls should use, with its credentials (for the calls module):
+/// the selected proxy, or the older single SOCKS5 setting, while "Use proxy
+/// for calls" is on.
 pub fn calls_proxy(state: &AppState) -> Option<ProxySpec> {
     let c = load(&state.dir);
-    if !(c.enabled && c.use_for_calls) {
+    if !c.use_for_calls {
         return None;
     }
-    let id = c.selected.clone()?;
-    c.proxies.iter().find(|p| p.id == id).map(|p| full_spec(state, p))
+    let legacy = || {
+        let stored = state.store.lock().unwrap().settings.network.proxy_url.clone();
+        legacy_spec(state, stored)
+    };
+    calls_route(&c, legacy).map(|p| match p {
+        CallsRoute::Saved(p) => full_spec(state, p),
+        CallsRoute::Legacy(spec) => spec,
+    })
+}
+
+enum CallsRoute<'a> {
+    Saved(&'a StoredProxy),
+    Legacy(ProxySpec),
+}
+
+/// Which proxy calls follow: none unless "Use proxy for calls" is on and a
+/// proxy actually carries the connection.
+fn calls_route(c: &Connectivity, legacy: impl FnOnce() -> Option<ProxySpec>) -> Option<CallsRoute<'_>> {
+    if !c.use_for_calls {
+        return None;
+    }
+    if c.enabled {
+        let selected = c.selected.as_deref().and_then(|id| c.proxies.iter().find(|p| p.id == id)).or(c.proxies.first());
+        if let Some(p) = selected {
+            return Some(CallsRoute::Saved(p));
+        }
+    }
+    legacy().map(CallsRoute::Legacy)
+}
+
+/// For `call_capabilities`: calls go through TURN relays only.
+pub fn calls_use_proxy(state: &AppState) -> bool {
+    calls_proxy(state).is_some()
 }
 
 // ---- views --------------------------------------------------------------------------
@@ -664,6 +696,18 @@ mod tests {
         c.enabled = false;
         let legacy = ProxySpec::Socks5 { host: "127.0.0.1".into(), port: 9050, username: None, password: None };
         assert_eq!(relay_config(&c, full, false, Some(legacy)).unwrap().upstreams[0].id, "legacy");
+    }
+
+    #[test]
+    fn calls_follow_the_proxy_only_when_asked() {
+        let legacy = || Some(ProxySpec::Socks5 { host: "127.0.0.1".into(), port: 9050, username: None, password: None });
+        let mut c = Connectivity { proxies: vec![sp("a", "a.example"), sp("b", "b.example")], selected: Some("b".into()), enabled: true, ..Default::default() };
+        assert!(calls_route(&c, legacy).is_none(), "off by default, as in Telegram");
+        c.use_for_calls = true;
+        assert!(matches!(calls_route(&c, legacy), Some(CallsRoute::Saved(p)) if p.id == "b"));
+        c.enabled = false;
+        assert!(matches!(calls_route(&c, legacy), Some(CallsRoute::Legacy(_))), "older single proxy setting");
+        assert!(calls_route(&c, || None).is_none(), "direct connection: calls direct too");
     }
 
     #[test]

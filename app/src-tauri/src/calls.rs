@@ -29,8 +29,10 @@ pub fn on_event(state: &AppState, ev: &CallEvent) {
 #[derive(Serialize)]
 pub struct Capabilities {
     platform: &'static str,
-    /// Calls go through TURN relays only: a proxy is configured, and the
-    /// official apps then hide your IP from the other side the same way.
+    /// Calls go through TURN relays only: "Use proxy for calls" is on and a
+    /// proxy is in use (Settings > Proxy). WebRTC cannot be carried through a
+    /// SOCKS5/MTProto proxy, so this is the closest equivalent: the other side
+    /// never learns your address and no direct peer-to-peer path is tried.
     relay_only: bool,
     library_versions: Vec<&'static str>,
 }
@@ -38,9 +40,7 @@ pub struct Capabilities {
 /// What the UI needs to know before starting WebRTC.
 #[tauri::command]
 pub fn call_capabilities(state: S<'_>) -> Capabilities {
-    let proxy = state.store.lock().unwrap().settings.network.proxy_url.is_some();
-    // TODO(proxy agent): honour a dedicated `proxy.use_for_calls` setting once
-    // it exists; until then any configured proxy means relay-only calls.
+    let proxy = crate::proxy::calls_use_proxy(&state);
     Capabilities {
         platform: if cfg!(target_os = "android") {
             "android"
