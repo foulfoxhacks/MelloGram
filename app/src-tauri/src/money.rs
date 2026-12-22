@@ -257,7 +257,7 @@ pub async fn pay_with_provider(
         let _ = payment_window(&app, url, "Payment check", true).await?;
         return Ok(json!({ "result": "verified-or-closed" }));
     }
-    Ok(serde_json::to_value(r).map_err(err)?)
+    serde_json::to_value(r).map_err(err)
 }
 
 #[tauri::command]
