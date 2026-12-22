@@ -3022,6 +3022,7 @@ dependencies = [
  "mellogram-core",
  "mellogram-e2e",
  "mellogram-plugins",
+ "mellogram-secret",
  "mellogram-telegram",
  "mellogram-voice",
  "melloid-core",
