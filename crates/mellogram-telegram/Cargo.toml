@@ -17,3 +17,11 @@ serde.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 tokio = { workspace = true, features = ["fs"] }
+# MTProto proxy transport (obfuscated2, fake-TLS), local relay, WEB proxy codec.
+aes = "0.9"
+ctr = "0.10"
+sha2 = "0.11"
+hmac = "0.13"
+base64 = "0.23"
+tokio-socks = "0.5"
+url.workspace = true
