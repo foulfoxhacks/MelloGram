@@ -8,6 +8,7 @@
 
 pub mod parity;
 pub mod stories;
+pub mod channels;
 pub mod features;
 pub mod actions;
 pub mod admin;
