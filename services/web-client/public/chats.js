@@ -1,4 +1,6 @@
-import { parseFormatting, toMarkup, renderEntities, reactionList, QUICK_REACTIONS, showMenu, showDialog } from "./message-tools.js";
+import { renderEntities, reactionList, QUICK_REACTIONS, showMenu, showDialog } from "./message-tools.js";
+// The shared formatting model (also the desktop composer's): ++underline++, quotes, custom emoji.
+import { parseFormatting, toMarkup } from "./rich-format.js";
 import { installFeatures } from "./web-features.js";
 import { installActions } from "./web-actions.js";
 import { installMoney } from "./web-money.js";
@@ -300,9 +302,12 @@ export function openChats(client, sdk, user, onExit, { db } = {}) {
       attachPhoto(avatar, chat);
       button.append(avatar, meta);
       item.append(button);
+      item.dataset.id = String(chat.id);
       return item;
     });
     chatsEl.replaceChildren(...rows);
+    // Modules may group rows (Telegram Communities) after they are drawn.
+    for (const m of modules) { try { m.chatList?.(chatsEl, shown, { query, folder: Boolean(listFilter) }); } catch { /* the plain list stays */ } }
   }
 
   // ---- message actions (desktop parity) ---------------------------------------------
@@ -575,8 +580,16 @@ export function openChats(client, sdk, user, onExit, { db } = {}) {
     const group = selected()?.kind === "group";
     let lastDay = "";
     const rows = history.slice().reverse().flatMap((message) => {
-      // Ephemeral content and service events need dedicated presentation.
-      if (message.isService || message.ttlPeriod || message.raw.media?.ttlSeconds) return [];
+      // Service events need dedicated presentation (a module may draw them).
+      // Self-destructing media is drawn by web-media.js (renderMedia).
+      if (message.isService) {
+        const line = modules.reduce((found, m) => found || m.service?.(message) || null, null);
+        if (!line) return [];
+        const li = document.createElement("li");
+        li.className = "tg-service";
+        li.append(line);
+        return [li];
+      }
       const out = [];
       const day = dayLabel(message.date);
       if (day && day !== lastDay) {
@@ -630,7 +643,7 @@ export function openChats(client, sdk, user, onExit, { db } = {}) {
         bubble.append(body);
       }
 
-      const special = features?.renderMedia(message);
+      const special = features?.renderMedia(message) || modules.reduce((found, m) => found || m.renderMedia?.(message) || null, null);
       const media = special ? null : sdk.mediaFor(message);
       const preview = special || typeof sdk.previewFor !== "function" ? null : sdk.previewFor(message);
       if (preview) {
@@ -1191,6 +1204,7 @@ export function openChats(client, sdk, user, onExit, { db } = {}) {
   }, { signal });
 
   const money = installMoney({ client, sdk, status });
+  ctx.payInvoice = (link) => money.payInvoice(link);
 
   choose();
   void loadChats();

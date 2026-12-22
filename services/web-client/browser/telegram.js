@@ -7,6 +7,8 @@ import { MAX_IN_MEMORY, MAX_PREVIEW, PAGE_SIZE, fetchPages, memorySink } from ".
 export { Document };
 /** The empty hash for calls that can answer "not modified". */
 export const longZero = Long.ZERO;
+/** A 64-bit id from its decimal string (custom emoji ids in formatting). */
+export const longFrom = (s) => Long.fromString(String(s));
 /** A random 64-bit id for raw calls that need one (random_id). */
 export function randomLong() {
   const [lo, hi] = crypto.getRandomValues(new Int32Array(2));
@@ -180,6 +182,7 @@ export async function listChats(client) {
       // Supergroups and channels are Telegram "channels" (admin tools, topics).
       supergroup: peer.type !== "user" && peer.raw?._ === "channel",
       forum: Boolean(peer.raw?.forum),
+      communityId: peer.raw?.linkedCommunityId != null ? String(peer.raw.linkedCommunityId) : null,
       creator: Boolean(peer.raw?.creator),
       adminRights: peer.raw?.adminRights ?? null,
       defaultBannedRights: peer.raw?.defaultBannedRights ?? null,

@@ -243,7 +243,7 @@ export function installMoney({ client, sdk, status }) {
         const peerName = (p) => (p?._ === "starsTransactionPeer" ? names.get(num(p.peer.userId ?? p.peer.channelId ?? p.peer.chatId)) : { starsTransactionPeerFragment: "Fragment", starsTransactionPeerAppStore: "App Store", starsTransactionPeerPlayMarket: "Google Play", starsTransactionPeerPremiumBot: "Premium Bot", starsTransactionPeerAds: "Telegram Ads", starsTransactionPeerAPI: "Bot API" }[p?._]) || "Telegram";
         body.replaceChildren(
           el("p", { class: "mw-money-balance", text: starsText(st.balance) }),
-          el("p", { class: "mw-muted", text: "Buying Stars needs the payment provider's page; use the MelloGram app or an official app. Stars invoices can be paid here." }),
+          el("p", { class: "mw-muted", text: "Buy Stars from Settings → ⭐ Buy Stars… (on the payment provider's page). Stars invoices can be paid here." }),
           el("h4", { text: "Transactions" }),
           ...(st.history?.length ? st.history.map((t) => el("div", { class: "mw-money-row" },
             el("span", { text: `${t.title || peerName(t.peer)} · ${new Date(t.date * 1000).toLocaleDateString()}${t.refund ? " · refund" : ""}` }),
@@ -277,6 +277,7 @@ export function installMoney({ client, sdk, status }) {
       if (formTotal(again) !== total) return say("The price changed; nothing was paid.");
       await client.call({ _: "payments.sendStarsForm", formId: again.formId, invoice });
       say(`Paid ${starsText(total)}.`);
+      return true;
     } catch (e) { say(tgErr(e, "Not paid.")); }
   }
 

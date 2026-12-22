@@ -16,8 +16,10 @@ import { telegramConfig } from "./telegram-config.js";
 
 const DEFAULT_API = "https://wc-api.mellogram.foulfoxhacks.dev";
 
-const csp = (apiOrigin) => [
+const csp = (apiOrigin, localDev = false) => [
   "default-src 'self'",
+  // Mini apps and games: sandboxed frames, HTTPS only (plus local test apps in development).
+  `frame-src https:${localDev ? " http://localhost:* http://127.0.0.1:*" : ""}`,
   "img-src 'self' data: blob:",
   "media-src 'self' blob:",
   "style-src 'self'",
@@ -35,15 +37,18 @@ const originOf = (value) => {
   try { return value ? new URL(value).origin : null; } catch { return null; }
 };
 const isLocal = (url) => ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+const isLocalBase = (value) => { try { return Boolean(value) && isLocal(new URL(value)); } catch { return false; } };
 
 export function withSecurityHeaders(response, env = {}) {
   const headers = new Headers(response.headers);
   headers.set("X-Content-Type-Options", "nosniff");
   headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
   headers.set("X-Frame-Options", "DENY");
-  headers.set("Permissions-Policy", "camera=(), microphone=(self), geolocation=()");
+  // Camera and microphone for this page only (round video messages, calls);
+  // never for frames such as mini apps. Screen sharing in calls.
+  headers.set("Permissions-Policy", "camera=(self), microphone=(self), display-capture=(self), geolocation=()");
   headers.set("Cross-Origin-Opener-Policy", "same-origin");
-  headers.set("Content-Security-Policy", csp(originOf(env.API_BASE_URL || DEFAULT_API)));
+  headers.set("Content-Security-Policy", csp(originOf(env.API_BASE_URL || DEFAULT_API), isLocalBase(env.PUBLIC_BASE_URL)));
   headers.set("Strict-Transport-Security", "max-age=63072000");
   headers.set("Cross-Origin-Resource-Policy", "same-site");
   return new Response(response.body, {

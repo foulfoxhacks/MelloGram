@@ -110,7 +110,9 @@ test("scheduled times fill a local datetime input", () => {
 });
 
 test("every feature module is registered", () => {
-  assert.equal(MODULES.length, 9);
+  const names = MODULES.map((m) => m.name);
+  for (const name of ["installAccount", "installChatList", "installMessages", "installAdmin", "installThreads", "installBots", "installStories", "installStickers", "installLinks", "installMedia", "installStoryPost", "installChannels", "installRichText", "installCommunities", "installCalls", "installSecret", "installMiniApps", "installMoneyExtra"]) assert.ok(names.includes(name), name);
+  assert.equal(new Set(names).size, names.length, "no module is installed twice");
   for (const install of MODULES) assert.equal(typeof install, "function");
   assert.equal(MODULES[0].name, "installAccount", "the account module provides addSetting to the rest");
 });

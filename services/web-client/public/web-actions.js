@@ -46,7 +46,10 @@ export function buttonAction(button) {
   const type = button?.type?._ ?? button?._ ?? "";
   const b = button?.type?._ ? { ...button.type, text: button.text } : button;
   if (/callback$/i.test(type)) return b.requiresPassword ? { kind: "unsupported" } : { kind: "callback", data: b.data };
-  if (/url(auth)?$/i.test(type) && /^https?:\/\//i.test(b.url || "")) return { kind: "url", url: b.url };
+  if (/webView$/i.test(type)) return /^https:\/\//i.test(b.url || "") ? { kind: "webView", url: b.url, simple: /simple/i.test(type) } : { kind: "unsupported" };
+  if (/game$/i.test(type)) return { kind: "game" };
+  if (/urlAuth$/i.test(type) && /^https?:\/\//i.test(b.url || "")) return { kind: "urlAuth", url: b.url, buttonId: b.buttonId };
+  if (/url$/i.test(type) && /^https?:\/\//i.test(b.url || "")) return { kind: "url", url: b.url };
   if (/copy$/i.test(type)) return { kind: "copy", text: b.copyText };
   return { kind: "unsupported" };
 }
@@ -57,6 +60,9 @@ export function scheduleInput(unix) {
   const pad = (n) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
+
+/** Modules that open mini apps, games and login buttons: (message, action) => handled. */
+export const buttonHandlers = new Set();
 
 export function inlineRows(message) {
   const markup = message.raw?.replyMarkup;
@@ -234,6 +240,7 @@ export function installActions({ client, sdk, signal, selected, refreshSoon, rel
       // The label can say anything, so show where it really goes.
       return showDialog("Open this link?", (body, close) => body.append(el("p", { text: action.url }), el("a", { class: "mw-btn mw-primary", href: action.url, target: "_blank", rel: "noopener noreferrer", text: "Open", onclick: close }), button("Cancel", close)));
     }
+    for (const handle of buttonHandlers) if (await handle(message, action)) return;
     if (action.kind !== "callback") return say("This button only works in Telegram's own apps.");
     const a = await client.getCallbackAnswer({ chatId: message.chat.inputPeer, message: message.id, data: action.data });
     if (a?.message) say(a.message);
@@ -245,7 +252,7 @@ export function installActions({ client, sdk, signal, selected, refreshSoon, rel
     if (!rows.length) return null;
     return el("div", { class: "tg-bot-buttons" }, rows.map((row) => el("div", {}, row.map((b) => {
       const action = buttonAction(b);
-      return button(`${b.text}${action.kind === "url" ? " ↗" : ""}`, async (e) => {
+      return button(`${b.text}${action.kind === "url" || action.kind === "urlAuth" ? " ↗" : action.kind === "webView" || action.kind === "game" ? " ⧉" : ""}`, async (e) => {
         const target = e.currentTarget;
         target.disabled = true;
         try { await press(message, action); } catch (x) { fail(x, "The bot did not answer."); }

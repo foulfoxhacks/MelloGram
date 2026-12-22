@@ -34,7 +34,7 @@ export function keyboardAction(button) {
     case "keyboardButtonRequestPhone": return { kind: "unsupported", why: "Sharing your phone number is only offered in Telegram's own apps." };
     case "keyboardButtonRequestGeoLocation": return { kind: "unsupported", why: "Sharing your location is not available on the web." };
     case "keyboardButtonRequestPoll": return { kind: "poll" };
-    case "keyboardButtonWebView": case "keyboardButtonSimpleWebView": return { kind: "unsupported", why: "Mini apps are not available on the web yet." };
+    case "keyboardButtonWebView": case "keyboardButtonSimpleWebView": return /^https:\/\//i.test(button.url || "") ? { kind: "webView", url: button.url } : { kind: "unsupported", why: "This mini app has no safe address." };
     case "keyboardButtonRequestPeer": case "inputKeyboardButtonRequestPeer": return { kind: "unsupported", why: "Sharing a chat with a bot is not available on the web yet." };
     default: return { kind: "text" };
   }
