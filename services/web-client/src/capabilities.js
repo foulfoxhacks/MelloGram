@@ -129,6 +129,13 @@ export function capabilities(beta = false) {
       detail: beta ? "Mini apps open from buttons, a bot's menu button and its main app, and games from game buttons, in a sandboxed HTTPS frame that may talk to the client only through checked messages from its own origin. Links, popups, Stars invoices and message permission go through MelloGram's own dialogs; phone number and clipboard requests are refused. Login buttons ask before signing in to a site." : "Available with the messaging beta.",
     },
     {
+      id: "moneyExtra",
+      label: "Buying Stars, revenue, login email and passkeys",
+      ready: false,
+      beta,
+      detail: beta ? "Stars are bought on the payment provider's own HTTPS page in a sandboxed frame; only its token is passed on (anything shaped like a card number is refused) and the price is checked again before paying. Stars revenue of channels and bots you manage, login email change by code, and passkeys can be listed and removed. Withdrawals and adding passkeys stay in the apps." : "Available with the messaging beta.",
+    },
+    {
       id: "channels",
       label: "Statistics, boosts, giveaways, welcome messages, news feed",
       ready: false,

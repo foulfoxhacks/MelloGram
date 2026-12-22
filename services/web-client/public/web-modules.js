@@ -27,6 +27,7 @@ import { installCommunities } from "./web-communities.js";
 import { installCalls } from "./web-calls.js";
 import { installSecret } from "./web-secret.js";
 import { installMiniApps } from "./web-miniapps.js";
+import { installMoneyExtra } from "./web-money-extra.js";
 
 // web-account first: it provides ctx.addSetting for the modules after it.
-export const MODULES = [installAccount, installChatList, installMessages, installAdmin, installThreads, installBots, installStories, installStickers, installLinks, installMedia, installStoryPost, installChannels, installRichText, installCommunities, installCalls, installSecret, installMiniApps];
+export const MODULES = [installAccount, installChatList, installMessages, installAdmin, installThreads, installBots, installStories, installStickers, installLinks, installMedia, installStoryPost, installChannels, installRichText, installCommunities, installCalls, installSecret, installMiniApps, installMoneyExtra];

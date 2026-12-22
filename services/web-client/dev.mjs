@@ -64,7 +64,7 @@ const env = {
 createServer(async (req, res) => {
   const origin = `http://${req.headers.host || `127.0.0.1:${port}`}`;
   // A stand-in mini app for the preview, served as a third-party page would be.
-  if (preview && /^\/__miniapp\/(index\.html|app\.js)$/.test(req.url.split("?")[0])) {
+  if (preview && /^\/__miniapp\/(index\.html|app\.js|pay\.html|pay\.js)$/.test(req.url.split("?")[0])) {
     const name = req.url.split("?")[0].slice("/__miniapp/".length);
     res.writeHead(200, { "Content-Type": types[extname(name)] });
     res.end(await readFile(join(here, "scripts", "preview", "miniapp", name)));
