@@ -172,3 +172,12 @@ test("the Telegram beta needs the hash secret, can be disabled, and validates ov
   assert.equal((await fetch("/api/telegram-config", configured, { method: "POST" })).status, 405);
   assert.equal((await worker.fetch(new Request("https://wc-api.mellogram.foulfoxhacks.dev/api/telegram-config"), env(configured))).status, 404);
 });
+
+test("mini app frames: HTTPS only in production, local test apps only in development", () => {
+  const prod = withSecurityHeaders(shell(), { PUBLIC_BASE_URL: "https://wc.example.com" }).headers.get("content-security-policy");
+  assert.match(prod, /frame-src https:;/);
+  assert.doesNotMatch(prod, /frame-src[^;]*http:/);
+  assert.match(prod, /frame-ancestors 'none'/);
+  const dev = withSecurityHeaders(shell(), { PUBLIC_BASE_URL: "http://127.0.0.1:8787" }).headers.get("content-security-policy");
+  assert.match(dev, /frame-src https: http:\/\/localhost:\* http:\/\/127\.0\.0\.1:\*/);
+});

@@ -249,8 +249,8 @@ export function installSecret(ctx, { store = createOverlayStore({ backend: index
           const status = await store.status();
           body.append(
             el("p", { class: "mw-muted", text: status.available ? "Secret chats are locked on this page. Unlocking opens the keys this browser keeps for them." : status.reason }),
-            status.available ? el("button", { type: "button", class: "mw-btn mw-primary", text: "🔓 Unlock secret chats", onclick: async () => { if (await ensureUnlocked()) paint(); } }) : null,
-            queued.length ? el("p", { class: "mw-muted", text: `${queued.length} update(s) are waiting until you unlock.` }) : null);
+            status.available ? el("button", { type: "button", class: "mw-btn mw-primary", text: "🔓 Unlock secret chats", onclick: async () => { if (await ensureUnlocked()) paint(); } }) : "",
+            queued.length ? el("p", { class: "mw-muted", text: `${queued.length} update(s) are waiting until you unlock.` }) : "");
           return;
         }
         const list = [...chats.values()].sort((a, b) => (b.messages.at(-1)?.date || b.chat.created) - (a.messages.at(-1)?.date || a.chat.created));

@@ -122,6 +122,13 @@ export function capabilities(beta = false) {
       detail: beta ? "Off by default, behind the desktop app's warning. Telegram's end-to-end one-to-one chats, ported from the desktop app: key checks, MTProto 2.0, sequence numbers, layers, re-keying, timers, typing, read receipts and the key picture. Keys stay sealed in this browser and locked until unlocked. Attachments are listed but not downloaded or sent." : "Available with the messaging beta.",
     },
     {
+      id: "miniApps",
+      label: "Mini apps, games and bot logins",
+      ready: false,
+      beta,
+      detail: beta ? "Mini apps open from buttons, a bot's menu button and its main app, and games from game buttons, in a sandboxed HTTPS frame that may talk to the client only through checked messages from its own origin. Links, popups, Stars invoices and message permission go through MelloGram's own dialogs; phone number and clipboard requests are refused. Login buttons ask before signing in to a site." : "Available with the messaging beta.",
+    },
+    {
       id: "channels",
       label: "Statistics, boosts, giveaways, welcome messages, news feed",
       ready: false,

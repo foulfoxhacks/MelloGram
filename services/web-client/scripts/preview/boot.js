@@ -57,7 +57,8 @@ function historyFor(chat, threadId) {
     list.push(message(chat, 16, { out: true, media: { type: "video" }, rawMedia: { _: "messageMediaDocument", ttlSeconds: 0x7fffffff, round: true, document: { _: "document" } } }));
   } else if (chat.id === 102) {
     list.push(message(chat, 20, { out: true, text: "/start" }));
-    list.push(message(chat, 21, { text: "Pick an option", markup: { _: "replyKeyboardMarkup", resize: true, rows: [{ buttons: [{ _: "keyboardButton", text: "Weather" }, { _: "keyboardButton", text: "News" }] }, { buttons: [{ _: "keyboardButtonRequestPhone", text: "Share phone" }] }] } }));
+    list.push(message(chat, 21, { text: "Pick an option", markup: { _: "replyKeyboardMarkup", resize: true, rows: [{ buttons: [{ _: "keyboardButton", text: "Weather" }, { _: "keyboardButton", text: "News" }] }, { buttons: [{ _: "keyboardButtonRequestPhone", text: "Share phone" }, { _: "keyboardButtonSimpleWebView", text: "Order form", url: "https://app.example/order" }] }] } }));
+    list.push(message(chat, 22, { text: "Apps, games and sign-in:", markup: { _: "replyInlineMarkup", rows: [{ buttons: [{ _: "keyboardButtonWebView", text: "Open shop", url: "https://app.example/shop" }, { _: "keyboardButtonGame", text: "Play Snake" }] }, { buttons: [{ _: "keyboardButtonUrlAuth", text: "Log in to the shop", url: "https://shop.example/login", buttonId: 7 }] }] } }));
   } else if (chat.kind === "channel") {
     list.push(message(chat, 30, { text: "Release notes: web parity.", views: 1234, replies: { _: "messageReplies", comments: true, replies: 5, channelId: 999 } }));
     list.push(message(chat, 31, { media: { type: "giveaway" }, rawMedia: { _: "messageMediaGiveaway", channels: [202], quantity: 3, months: 3, untilDate: now + 86400 }, views: 88 }));
@@ -107,6 +108,7 @@ const rawHandlers = new Set();
 const rawUpdates = { add: (f) => rawHandlers.add(f), remove: (f) => rawHandlers.delete(f) };
 const emitRaw = (u) => setTimeout(() => { for (const f of rawHandlers) f(u, { users: new Map() }); }, 0);
 const fakeSecret = { peer: null, qts: 0 };
+const miniAppUrl = () => `http://localhost:${location.port}/__miniapp/index.html#tgWebAppData=${encodeURIComponent("query_id=preview&user=%7B%22id%22%3A100%7D")}`;
 function secretArrived(req, service) {
   const peer = fakeSecret.peer;
   if (!peer) return { _: "messages.sentEncryptedMessage", date: now };
@@ -128,7 +130,7 @@ const user = (id, first, extra = {}) => ({ _: "user", id, accessHash: 5n, firstN
 const RAW = {
   "users.getFullUser": (p) => (p.id?._ === "inputUserSelf"
     ? { fullUser: { about: "Testing the web client" }, users: [user(100, "Preview", { lastName: "User", username: "preview", self: true })] }
-    : { fullUser: { botInfo: { userId: 102, commands: [{ command: "start", description: "Start" }, { command: "help", description: "Help" }] } }, users: [user(102, "Helper Bot", { bot: true, username: "helperbot" })] }),
+    : { fullUser: { botInfo: { userId: 102, menuButton: { _: "botMenuButton", text: "Shop", url: "https://app.example/menu" }, commands: [{ command: "start", description: "Start" }, { command: "help", description: "Help" }] } }, users: [user(102, "Helper Bot", { bot: true, username: "helperbot" })] }),
   "account.checkUsername": () => true,
   "account.getAuthorizations": () => ({ authorizations: [
     { _: "authorization", hash: 1n, current: true, appName: "MelloGram Web", appVersion: "0.2", deviceModel: "Browser", platform: "Web", ip: "192.0.2.1", country: "NL", dateActive: now },
@@ -196,6 +198,19 @@ const RAW = {
   "messages.readEncryptedHistory": () => true,
   "messages.setEncryptedTyping": () => true,
   "messages.receivedQueue": () => [],
+  // Mini apps: a stand-in app on another local origin (dev.mjs serves it).
+  "messages.requestWebView": () => ({ _: "webViewResultUrl", queryId: 55n, url: miniAppUrl() }),
+  "messages.requestSimpleWebView": () => ({ _: "webViewResultUrl", url: miniAppUrl() }),
+  "messages.requestMainWebView": () => ({ _: "webViewResultUrl", queryId: 56n, url: miniAppUrl() }),
+  "messages.prolongWebView": () => true,
+  "messages.sendWebViewData": () => ({ updates: [] }),
+  "messages.getBotCallbackAnswer": (req) => (req.game ? { _: "messages.botCallbackAnswer", cacheTime: 0, url: miniAppUrl() } : { _: "messages.botCallbackAnswer", cacheTime: 0, message: "Done" }),
+  "messages.requestUrlAuth": () => ({ _: "urlAuthResultRequest", requestWriteAccess: true, bot: user(102, "Helper Bot", { bot: true, username: "helperbot" }), domain: "shop.example" }),
+  "messages.acceptUrlAuth": () => ({ _: "urlAuthResultAccepted", url: "https://shop.example/welcome?login=ok" }),
+  "bots.canSendMessage": () => false,
+  "bots.allowSendMessage": () => ({ updates: [] }),
+  "payments.getPaymentForm": () => ({ _: "payments.paymentFormStars", formId: 9n, botId: 102, title: "Preview order", description: "Two coffees", invoice: { _: "invoice", currency: "XTR", prices: [{ _: "labeledPrice", label: "Coffee", amount: 25 }] }, users: [user(102, "Helper Bot", { bot: true, username: "helperbot" })] }),
+  "payments.sendStarsForm": () => ({ _: "payments.paymentResult", updates: { updates: [] } }),
   // Telegram Communities (rich text pass).
   "communities.getJoinedCommunities": () => ({ chats: [{ _: "community", id: 501, accessHash: 5n, title: "Outdoor Club", creator: true }] }),
   "channels.getFullChannel": (req) => (req.channel?.channelId === 501 ? {

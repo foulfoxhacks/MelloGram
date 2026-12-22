@@ -1204,6 +1204,7 @@ export function openChats(client, sdk, user, onExit, { db } = {}) {
   }, { signal });
 
   const money = installMoney({ client, sdk, status });
+  ctx.payInvoice = (link) => money.payInvoice(link);
 
   choose();
   void loadChats();

@@ -78,6 +78,7 @@ export function installBots(ctx) {
       ...kb.rows.map((row) => el("div", { class: "tg-kb-row" }, row.map((b) => el("button", { type: "button", class: "mw-btn", text: b.text, onclick: async () => {
         if (b.action.kind === "unsupported") return ctx.say(b.action.why);
         if (b.action.kind === "poll") return ctx.say("Use the 📊 button to create the poll this bot asks for.");
+        if (b.action.kind === "webView") return ctx.openWebApp ? ctx.openWebApp({ chat, url: b.action.url, buttonText: b.text, keyboard: true }) : ctx.say("Mini apps are not available here.");
         try {
           await ctx.sendText(b.text);
           if (kb.singleUse) { hiddenKeyboard = id; drawKeyboard(history, chat, thread); }

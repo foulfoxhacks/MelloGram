@@ -277,6 +277,7 @@ export function installMoney({ client, sdk, status }) {
       if (formTotal(again) !== total) return say("The price changed; nothing was paid.");
       await client.call({ _: "payments.sendStarsForm", formId: again.formId, invoice });
       say(`Paid ${starsText(total)}.`);
+      return true;
     } catch (e) { say(tgErr(e, "Not paid.")); }
   }
 
