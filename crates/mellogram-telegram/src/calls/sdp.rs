@@ -415,7 +415,6 @@ struct Codec {
     pt: u8,
     name: String,
     clock: u32,
-    channels: u32,
     fmtp: Vec<(String, String)>,
 }
 
@@ -427,8 +426,7 @@ fn codecs_of(s: &Section) -> Vec<Codec> {
         let mut it = rest.split('/');
         let name = it.next().unwrap_or_default().to_owned();
         let clock = it.next().and_then(|c| c.parse().ok()).unwrap_or(0);
-        let channels = it.next().and_then(|c| c.parse().ok()).unwrap_or(0);
-        out.push(Codec { pt, name, clock, channels, fmtp: Vec::new() });
+        out.push(Codec { pt, name, clock, fmtp: Vec::new() });
     }
     for a in s.attrs("fmtp") {
         let Some((pt, params)) = a.split_once(' ') else { continue };
@@ -515,8 +513,6 @@ fn rewrite_section(out: &mut Vec<String>, s: &Section, map: &[(u8, u8)], ext_ids
             if let Some((id, _)) = ext_ids.iter().find(|(_, u)| *u == uri) {
                 out.push(format!("a=extmap:{id}{dir} {uri}"));
             }
-        } else if a == "extmap-allow-mixed" || a.starts_with("rtcp-rsize") {
-            out.push((*l).to_owned());
         } else {
             out.push((*l).to_owned());
         }
