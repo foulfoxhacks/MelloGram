@@ -108,6 +108,13 @@ export function capabilities(beta = false) {
       detail: beta ? "The message field shows formatting as you type (desktop shortcuts, formatting bar, Markdown and formatted paste, underline, quotes and custom emoji); rich messages with headings, lists, tables, quotes, code, collapsible sections and buttons are shown and can be written and edited; communities group their chats in the list and have a community page with admin tools." : "Available with the messaging beta.",
     },
     {
+      id: "calls",
+      label: "Voice and video calls",
+      ready: false,
+      beta,
+      detail: beta ? "1:1 voice and video calls use the browser's WebRTC with the desktop app's key exchange: both sides see four emoji, and signalling is encrypted end to end. Media goes through Telegram's TURN relays unless the call allows direct connections. Voice chats in groups can be joined (audio only). Calls to apps that don't speak the WebRTC call protocol may not connect." : "Available with the messaging beta.",
+    },
+    {
       id: "channels",
       label: "Statistics, boosts, giveaways, welcome messages, news feed",
       ready: false,

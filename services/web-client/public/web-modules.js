@@ -24,6 +24,7 @@ import { installStoryPost } from "./web-story-post.js";
 import { installChannels } from "./web-channels.js";
 import { installRichText } from "./web-richtext.js";
 import { installCommunities } from "./web-communities.js";
+import { installCalls } from "./web-calls.js";
 
 // web-account first: it provides ctx.addSetting for the modules after it.
-export const MODULES = [installAccount, installChatList, installMessages, installAdmin, installThreads, installBots, installStories, installStickers, installLinks, installMedia, installStoryPost, installChannels, installRichText, installCommunities];
+export const MODULES = [installAccount, installChatList, installMessages, installAdmin, installThreads, installBots, installStories, installStickers, installLinks, installMedia, installStoryPost, installChannels, installRichText, installCommunities, installCalls];

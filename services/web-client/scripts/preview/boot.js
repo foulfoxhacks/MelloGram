@@ -3,6 +3,8 @@
 // and clicked through locally. Served only by `node dev.mjs --preview`; it is
 // not part of public/ and never deployed.
 import { openChats } from "/chats.js";
+import { TELEGRAM_PRIME, dhParams, keyFingerprint, newSecret, sharedKey } from "/call-crypto.js";
+import { fromHex } from "/crypto-sync.js";
 
 const log = (...a) => console.info("[preview]", ...a);
 const now = Math.floor(Date.now() / 1000);
@@ -98,6 +100,13 @@ async function picture(text = "Preview") {
 
 const handlers = new Set();
 const ev = () => ({ add: (f) => handlers.add(f), remove: (f) => handlers.delete(f) });
+// Raw updates (calls): the fake "other side" of a call answers through these.
+const rawHandlers = new Set();
+const rawUpdates = { add: (f) => rawHandlers.add(f), remove: (f) => rawHandlers.delete(f) };
+const emitRaw = (u) => setTimeout(() => { for (const f of rawHandlers) f(u, { users: new Map() }); }, 0);
+const fakeCall = { params: dhParams(3, fromHex(TELEGRAM_PRIME), 1, false) };
+// The browser pane has no microphone: a silent one stands in so the call UI can be checked.
+if (navigator.mediaDevices) navigator.mediaDevices.getUserMedia = async () => { const a = new AudioContext(); return a.createMediaStreamDestination().stream; };
 const user = (id, first, extra = {}) => ({ _: "user", id, accessHash: 5n, firstName: first, ...extra });
 const RAW = {
   "users.getFullUser": (p) => (p.id?._ === "inputUserSelf"
@@ -136,6 +145,22 @@ const RAW = {
   "contacts.getBlocked": () => ({ blocked: [], users: [] }),
   "messages.getSponsoredMessages": () => ({ _: "messages.sponsoredMessagesEmpty" }),
   // Stories, statistics, boosts, giveaways, welcome messages (pass 2).
+  // Calls: Ada answers after a second; her side of the key exchange is real.
+  "messages.getDhConfig": () => ({ _: "messages.dhConfig", g: 3, p: fromHex(TELEGRAM_PRIME), version: 1, random: new Uint8Array(256).fill(9) }),
+  "phone.requestCall": (req) => {
+    const call = { id: 7001n, accessHash: 7002n };
+    const { secret, pub } = newSecret(fakeCall.params);
+    Object.assign(fakeCall, { secretB: secret, gB: pub, gAHash: req.gAHash });
+    setTimeout(() => emitRaw({ _: "updatePhoneCall", phoneCall: { _: "phoneCallWaiting", ...call, receiveDate: now } }), 300);
+    setTimeout(() => emitRaw({ _: "updatePhoneCall", phoneCall: { _: "phoneCallAccepted", ...call, gB: pub, protocol: req.protocol } }), 1200);
+    return { phoneCall: { _: "phoneCallWaiting", ...call } };
+  },
+  "phone.confirmCall": (req) => {
+    const key = sharedKey(fakeCall.params, req.gA, fakeCall.secretB);
+    log("call key fingerprints match:", keyFingerprint(key).toString() === String(req.keyFingerprint));
+    return { phoneCall: { _: "phoneCall", id: 7001n, accessHash: 7002n, p2pAllowed: false, gAOrB: req.gA, keyFingerprint: req.keyFingerprint, protocol: req.protocol, connections: [{ _: "phoneConnectionWebrtc", turn: true, ip: "127.0.0.1", ipv6: "", port: 3478, username: "u", password: "p" }], startDate: now } };
+  },
+  "phone.discardCall": () => ({ updates: [] }),
   // Telegram Communities (rich text pass).
   "communities.getJoinedCommunities": () => ({ chats: [{ _: "community", id: 501, accessHash: 5n, title: "Outdoor Club", creator: true }] }),
   "channels.getFullChannel": (req) => (req.channel?.channelId === 501 ? {
@@ -168,7 +193,7 @@ const RAW = {
 };
 
 const client = new Proxy({
-  onNewMessage: ev(), onEditMessage: ev(), onDeleteMessage: ev(),
+  onNewMessage: ev(), onEditMessage: ev(), onDeleteMessage: ev(), onRawUpdate: rawUpdates,
   async call(req) { log("call", req._, req); const h = RAW[req._]; return h ? h(req) : true; },
   async getHistory(peer) { return historyFor(byPeer(peer)); },
   async searchMessages({ chatId, threadId, query }) { const chat = byPeer(chatId); return query ? historyFor(chat).filter((m) => m.text.toLowerCase().includes(query.toLowerCase())) : historyFor(chat, threadId); },
