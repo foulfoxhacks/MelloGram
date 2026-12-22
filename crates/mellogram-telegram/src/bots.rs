@@ -833,36 +833,6 @@ impl Telegram {
         Ok(())
     }
 
-    // ---- widgets ----
-
-    /// A widget asks its bot for data (`messages.getBotWidgetQueryAnswer`).
-    pub async fn widget_query(&self, chat_id: i64, message_id: i32, data: &str) -> Result<Option<String>> {
-        if data.len() > 4096 {
-            return Err(bad("the widget sent too much data"));
-        }
-        let peer = self.peer_ref(chat_id).await?;
-        let call = tl::functions::messages::GetBotWidgetQueryAnswer {
-            peer: peer.into(),
-            msg_id: message_id,
-            query_type: tl::types::WidgetQueryTypeData { with_wallet: false }.into(),
-            data: data.as_bytes().to_vec(),
-        };
-        match self.client.invoke(&call).await {
-            Ok(tl::enums::messages::BotWidgetQueryAnswer::Answer(a)) => Ok(a.result),
-            Err(e) if e.is("BOT_RESPONSE_TIMEOUT") => Err(bad("the bot did not answer")),
-            Err(e) => Err(e.into()),
-        }
-    }
-
-    /// Fresh public data for a widget (`messages.getWidgetPublicData`).
-    pub async fn widget_public_data(&self, chat_id: i64, message_id: i32) -> Result<Option<String>> {
-        let peer = self.peer_ref(chat_id).await?;
-        match self.client.invoke(&tl::functions::messages::GetWidgetPublicData { peer: peer.into(), msg_id: message_id, hash: 0 }).await? {
-            tl::enums::messages::WidgetPublicData::Data(d) => Ok(Some(d.data)),
-            tl::enums::messages::WidgetPublicData::NotModified(_) => Ok(None),
-        }
-    }
-
     // ---- ephemeral messages ----
 
     /// Presses a callback button on an ephemeral message.
