@@ -147,10 +147,16 @@ pub fn window_label(account: &str, chat_id: i64) -> String {
 pub fn parse_label(label: &str) -> Option<(String, i64)> {
     let rest = label.strip_prefix("chat-")?;
     let (account, id) = rest.split_once('-')?;
-    let chat_id = match id.strip_prefix('m') {
-        Some(n) => -n.parse::<i64>().ok()?,
-        None => id.parse().ok()?,
+    let digits = |t: &str| !t.is_empty() && t.len() <= 20 && t.bytes().all(|b| b.is_ascii_digit());
+    let (negative, n) = match id.strip_prefix('m') {
+        Some(n) => (true, n),
+        None => (false, id),
     };
+    if !digits(account) || !digits(n) {
+        return None;
+    }
+    let n: i64 = n.parse().ok()?;
+    let chat_id = if negative { -n } else { n };
     Some((account.to_owned(), chat_id))
 }
 
@@ -228,6 +234,10 @@ fn create_chat_window(app: &tauri::AppHandle, dir: std::path::PathBuf, account: 
     }
     let url = WebviewUrl::App(format!("index.html?chat={chat_id}").into());
     let mut builder = WebviewWindowBuilder::new(app, &label, url)
+        // This window may call MelloGram's commands (bots::main_window_only),
+        // so it must never show anything but MelloGram's own pages. Links
+        // open in the browser through the interface, never in here.
+        .on_navigation(|url| app_page(url))
         .title(if title.is_empty() { "MelloGram".to_owned() } else { format!("{title} — MelloGram") })
         .inner_size(480.0, 720.0)
         .min_inner_size(360.0, 420.0)
@@ -277,6 +287,16 @@ fn track_geometry(win: &tauri::WebviewWindow, dir: std::path::PathBuf, account: 
         }
         _ => {}
     });
+}
+
+/// MelloGram's own bundled pages (`tauri://localhost`, or
+/// `http(s)://tauri.localhost` on Windows and Android).
+pub fn app_page(url: &tauri::Url) -> bool {
+    match url.scheme() {
+        "tauri" => url.host_str() == Some("localhost"),
+        "http" | "https" => url.host_str() == Some("tauri.localhost"),
+        _ => false,
+    }
 }
 
 /// The main window closed for good: chat windows close with it (they are
@@ -397,6 +417,16 @@ mod tests {
     }
 
     #[test]
+    fn chat_windows_stay_on_app_pages() {
+        for ok in ["tauri://localhost/index.html?chat=5", "http://tauri.localhost/index.html?chat=-1", "https://tauri.localhost/"] {
+            assert!(app_page(&tauri::Url::parse(ok).unwrap()), "{ok}");
+        }
+        for bad in ["https://example.com/", "http://tauri.localhost.evil.com/", "file:///etc/passwd", "tauri://evil/"] {
+            assert!(!app_page(&tauri::Url::parse(bad).unwrap()), "{bad}");
+        }
+    }
+
+    #[test]
     fn labels_round_trip() {
         for (account, id) in [("12345", -1_000_000_000_021i64), ("1", 11), ("99", -5)] {
             let label = window_label(account, id);
@@ -405,5 +435,8 @@ mod tests {
         }
         assert_eq!(parse_label("main"), None);
         assert_eq!(parse_label("chat-1-x"), None);
+        assert_eq!(parse_label("chat--5"), None);
+        assert_eq!(parse_label("chat-1-+5"), None);
+        assert_eq!(parse_label("miniapp-1"), None);
     }
 }

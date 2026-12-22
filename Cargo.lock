@@ -3110,6 +3110,7 @@ dependencies = [
  "aes",
  "base64 0.23.1",
  "ctr",
+ "flate2",
  "getrandom 0.4.4",
  "grammers-client",
  "grammers-crypto",

@@ -81,6 +81,8 @@ pub enum UiEvent {
     Reactions { chat_id: i64, id: i32, reactions: Vec<mellogram_core::model::ReactionCount>, partial: bool },
     /// A call event (see `mellogram_telegram::calls::CallEvent`).
     Call { call: mellogram_telegram::calls::CallEvent },
+    /// Ephemeral bot messages, mini app results, menu changes.
+    Bot { event: mellogram_telegram::bots::BotEvent },
     /// Nothing for the UI (internal bookkeeping only).
     Quiet,
 }
@@ -656,6 +658,7 @@ impl AppState {
             }
             // Handled by `secret_chats`, which emits its own events.
             TgEvent::Secret(_) => UiEvent::Quiet,
+            TgEvent::Bot { event } => UiEvent::Bot { event },
         }
     }
 

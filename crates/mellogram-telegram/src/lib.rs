@@ -17,6 +17,9 @@ pub mod calls;
 pub mod secret;
 pub mod account_security;
 pub mod money;
+pub mod richtext;
+pub mod communities;
+pub mod bots;
 pub mod proxy;
 pub mod dictation;
 use std::path::PathBuf;
@@ -451,6 +454,12 @@ pub struct ChatSummary {
     /// `None` when the chat has no photo; changes when the photo changes, so
     /// it doubles as a cache key.
     pub photo: Option<String>,
+    /// The community this chat is linked to (its chat id), if any.
+    #[serde(default)]
+    pub community_id: Option<i64>,
+    /// For a community row: its chats are folded into it in the chat list.
+    #[serde(default)]
+    pub collapsed: bool,
 }
 
 /// A user's online status as precisely as their privacy settings allow.
@@ -581,6 +590,8 @@ pub enum TgEvent {
     Draft { chat_id: i64, text: Option<String> },
     /// New reaction counts. `partial`: which ones are yours is not included.
     Reactions { chat_id: i64, id: i32, reactions: Vec<mellogram_core::model::ReactionCount>, partial: bool },
+    /// Ephemeral bot messages, mini app results, menu changes (see `bots`).
+    Bot { event: bots::BotEvent },
     Disconnected { reason: String },
     /// A voice/video call or group call event (see [`calls::CallEvent`]).
     Call { call: calls::CallEvent },
@@ -1332,6 +1343,11 @@ impl Telegram {
                         d.unread_mentions_count,
                     )
                 }
+                tl::enums::Dialog::Community(d) => {
+                    let tl::enums::PeerNotifySettings::Settings(n) = &d.notify_settings;
+                    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|t| t.as_secs() as i64).unwrap_or(0);
+                    (0, d.pinned, 0, n.mute_until.is_some_and(|u| i64::from(u) > now), false, None, 0)
+                }
                 _ => (0, false, 0, false, false, None, 0),
             };
             let last_out = dialog.last_message.as_ref().is_some_and(|m| m.outgoing());
@@ -1361,6 +1377,16 @@ impl Telegram {
                     self.photo_dcs.lock().unwrap().insert(id, dc);
                     id.to_string()
                 }),
+                community_id: match peer {
+                    Peer::Channel(c) => c.raw.linked_community_id.map(|id| -1_000_000_000_000 - id),
+                    Peer::Group(g) => communities::linked_community_of_chat(&g.raw),
+                    Peer::User(u) => match &u.raw {
+                        tl::enums::User::User(u) => u.linked_community_id.map(|id| -1_000_000_000_000 - id),
+                        _ => None,
+                    },
+                    Peer::Community(_) => None,
+                },
+                collapsed: matches!(peer, Peer::Community(c) if c.raw.collapsed_in_dialogs),
             });
         }
         Ok(out)
@@ -1737,7 +1763,7 @@ impl Telegram {
                     Ok(Update::Raw(raw)) => {
                         crate::dictation::observe_raw(&raw.raw);
                         let self_id = me.self_id.load(std::sync::atomic::Ordering::Relaxed);
-                        match membership_from_raw(&raw.raw, self_id).or_else(|| sync_from_raw(&raw.raw)).or_else(|| secret::event_from_raw(&raw.raw)) {
+                        match membership_from_raw(&raw.raw, self_id).or_else(|| sync_from_raw(&raw.raw)).or_else(|| secret::event_from_raw(&raw.raw)).or_else(|| bots::event_from_raw(&raw.raw).map(|event| TgEvent::Bot { event })) {
                             Some(ev) => ev,
                             None => continue,
                         }
@@ -1823,6 +1849,9 @@ pub fn convert(m: &grammers_client::message::Message) -> IncomingMessage {
     actions::decorate(m, &mut out);
     media_parity::decorate(m, &mut out);
     channels::decorate(m, &mut out);
+    richtext::decorate(m, &mut out);
+    communities::decorate(m, &mut out);
+    bots::decorate(m, &mut out);
     out
 }
 
