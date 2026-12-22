@@ -24,6 +24,9 @@ mod accounts;
 mod mellorpc;
 mod state;
 mod wallpapers;
+mod proxy;
+mod restore;
+mod dictation;
 
 use std::sync::Arc;
 
@@ -75,6 +78,8 @@ pub fn run() {
         .setup(|app| {
             create_main_window(app)?;
             let dir = app.path().app_config_dir()?;
+            #[cfg(desktop)]
+            restore::attach(app.handle(), dir.clone());
             let state = Arc::new(state::AppState::open(app.handle().clone(), dir)?);
             app.manage(Arc::clone(&state));
             uploads::clean_stale(app.handle());
@@ -332,6 +337,26 @@ pub fn run() {
             accounts::add_account,
             accounts::switch_account,
             accounts::remove_account,
+            proxy::proxy_settings,
+            proxy::proxy_parse_link,
+            proxy::proxy_save,
+            proxy::proxy_remove,
+            proxy::proxy_select,
+            proxy::proxy_set_options,
+            proxy::proxy_check,
+            proxy::proxy_share_link,
+            proxy::proxy_reconnect,
+            proxy::proxy_for_calls,
+            proxy::proxy_promo,
+            proxy::proxy_hide_promo,
+            proxy::connection_status,
+            proxy::get_data_prefs,
+            proxy::set_data_prefs,
+            proxy::auto_download_limit,
+            restore::restore_get,
+            restore::restore_save,
+            restore::restore_set_enabled,
+            dictation::dictation_transcribe,
         ])
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
