@@ -219,8 +219,8 @@ export function installActions({ client, sdk, signal, selected, refreshSoon, rel
       posting && { label: "Send later…", run: sendLater },
       posting && { label: "Scheduled messages", run: scheduled },
       { label: "Mark as unread", run: async () => { try { await client.markChatUnread(chat.inputPeer); deselect(); await reloadChats(); } catch (x) { fail(x, "Not marked."); } } },
-      chat.kind === "user" && { label: "Clear history…", danger: true, run: () => confirm("Clear history?", `This deletes the messages with ${chat.displayName} from your account on every device. They keep their copy. It can't be undone.`, "Clear", async () => { await client.deleteHistory(chat.inputPeer, { mode: "clear" }); say("History cleared."); refreshSoon(); }) },
       ...moreItems(chat),
+      chat.kind === "user" && { label: "Clear history…", danger: true, run: () => confirm("Clear history?", `This deletes the messages with ${chat.displayName} from your account on every device. They keep their copy. It can't be undone.`, "Clear", async () => { await client.deleteHistory(chat.inputPeer, { mode: "clear" }); say("History cleared."); refreshSoon(); }) },
       chat.kind !== "user" && { label: chat.kind === "channel" ? "Leave channel…" : "Leave group…", danger: true, run: () => confirm(`Leave ${chat.displayName}?`, "You will stop getting its messages. A private chat needs a new invite to come back.", "Leave", async () => { await client.leaveChat(chat.inputPeer); await gone("You left the chat."); }) },
     ].filter(Boolean));
   } });

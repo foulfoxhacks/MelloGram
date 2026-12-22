@@ -93,6 +93,7 @@ const RAW = {
   "messages.getScheduledHistory": () => ({ messages: [{ _: "message", id: 900, date: now + 3600, message: "Scheduled hello" }] }),
   "messages.getInlineBotResults": () => ({ queryId: 1n, results: [{ id: "a", type: "article", title: "Result one", description: "From the preview" }] }),
   "messages.getDiscussionMessage": () => ({ messages: [{ _: "message", id: 55, peerId: { channelId: 999 } }], chats: [{ id: 999, accessHash: 9n }] }),
+  "messages.getHistory": () => ({ messages: [{ _: "message", id: 10 }] }),
   "account.getPrivacy": () => ({ rules: [{ _: "privacyValueAllowAll" }] }),
   "contacts.getBlocked": () => ({ blocked: [], users: [] }),
   "messages.getSponsoredMessages": () => ({ _: "messages.sponsoredMessagesEmpty" }),

@@ -147,3 +147,11 @@ test("/api/status lists every parity feature group, honestly marked as beta", as
   }
   assert.doesNotMatch(on.find((c) => c.id === "messaging").detail, /4 MiB/);
 });
+
+test("go to date starts at local midnight and refuses impossible dates", async () => {
+  const { dayStart } = await import("../public/web-messages.js");
+  assert.equal(dayStart("2026-03-04"), new Date(2026, 2, 4).getTime() / 1000);
+  assert.equal(dayStart("2026-02-30"), null);
+  assert.equal(dayStart(""), null);
+  assert.equal(dayStart("04/03/2026"), null);
+});

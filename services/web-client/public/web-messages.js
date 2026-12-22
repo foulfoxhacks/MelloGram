@@ -3,6 +3,7 @@
 //   • who read a message in a group, and when your message was read in a
 //     private chat (Telegram shows read times only where both sides allow it)
 //   • translation of a message into your language, shown under the original
+//   • go to date: jump to the first message of a day
 import { el } from "./web-actions.js";
 import { showDialog, renderEntities } from "./message-tools.js";
 import { reactionRows, readLabel, sortReaders } from "./thread-tools.js";
@@ -14,6 +15,14 @@ export function translationTarget(languages = globalThis.navigator?.languages ||
     if (/^[a-z]{2}$/.test(code)) return code;
   }
   return "en";
+}
+
+/** Unix time of local midnight for a yyyy-mm-dd date input value, or null. */
+export function dayStart(value) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(value || ""));
+  if (!m) return null;
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  return Number.isNaN(d.getTime()) || d.getMonth() !== Number(m[2]) - 1 ? null : Math.floor(d.getTime() / 1000);
 }
 
 const READ_ERRORS = {
@@ -104,7 +113,34 @@ export function installMessages(ctx) {
     if (time) time.before(box); else bubble.append(box);
   }
 
+  function goToDate(chat) {
+    showDialog("Go to date", (body, close) => {
+      const day = el("input", { type: "date", "aria-label": "Date" });
+      const today = new Date();
+      day.max = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+      day.value = day.max;
+      const note = el("p", { class: "mw-muted", role: "status" });
+      const go = async () => {
+        const at = dayStart(day.value);
+        if (at == null) { note.textContent = "Pick a date."; return; }
+        note.textContent = "Looking…";
+        try {
+          // add_offset -1 with limit 1 asks for the first message at or after the date.
+          const res = await client.call({ _: "messages.getHistory", peer: chat.inputPeer, offsetId: 0, offsetDate: at, addOffset: -1, limit: 1, maxId: 0, minId: 0, hash: sdk.longZero });
+          const first = (res.messages || []).find((m) => m._ !== "messageEmpty");
+          if (!first) { note.textContent = "No messages from that day on."; return; }
+          close();
+          await ctx.jumpTo(first.id);
+        } catch (e) { note.textContent = sdk.telegramError(e, "That date could not be opened."); }
+      };
+      day.addEventListener("keydown", (e) => { if (e.key === "Enter") void go(); });
+      body.append(day, note, el("button", { type: "button", class: "mw-btn mw-primary", text: "Go", onclick: go }));
+      day.focus();
+    });
+  }
+
   return {
+    chatMenu(chat, thread) { return thread ? [] : [{ label: "Go to date…", run: () => goToDate(chat) }]; },
     messageMenu(message, chat) {
       const items = [];
       if (message.text && !message.isOutgoing) items.push({ label: translations.get(key(message))?.shown ? "Hide translation" : "Translate", run: () => translate(message) });

@@ -4,7 +4,8 @@
 //     member promote / edit admin rights, restrict, ban, remove, unban
 //   • permissions: what every member may do, and slow mode
 //   • recent actions (the admin log)
-//   • invite links: create, copy, revoke, delete; join requests: approve or decline
+//   • invite links: create, edit, copy, revoke, delete, who joined; join
+//     requests: approve or decline
 // Every removal, ban and revocation asks first.
 import { el } from "./web-actions.js";
 import { showDialog } from "./message-tools.js";
@@ -245,6 +246,8 @@ export function installAdmin(ctx) {
             el("small", { class: "mw-muted", text: [inv.permanent ? "primary link" : "", inv.usage ? `${inv.usage} joined` : "", inv.requested ? `${inv.requested} pending` : "", inv.usageLimit ? `limit ${inv.usageLimit}` : "", inv.expireDate ? `expires ${new Date(inv.expireDate * 1000).toLocaleDateString()}` : "", inv.requestNeeded ? "approval needed" : ""].filter(Boolean).join(" · ") })),
           el("span", { class: "mw-row" },
             isRevoked ? null : btn("Copy", () => navigator.clipboard?.writeText(inv.link).then(() => ctx.say("Link copied."), () => {})),
+            inv.usage ? btn(`Joined (${inv.usage})`, () => joinedBy(chat, inv)) : null,
+            isRevoked || inv.permanent ? null : btn("Edit", () => inviteForm(chat, load, inv)),
             isRevoked ? btn("Delete", () => confirmThen("Delete this link?", "The revoked link is removed from the list.", "Delete", async () => {
               await client.call({ _: "messages.deleteExportedChatInvite", peer: chat.inputPeer, link: inv.link }); await load();
             })) : btn("Revoke", () => confirmThen("Revoke this link?", "Nobody will be able to join with it any more.", "Revoke", async () => {
@@ -258,26 +261,57 @@ export function installAdmin(ctx) {
     await load();
   }
 
-  function createInvite(chat, reload) {
-    showDialog("New invite link", (body, close) => {
+  const createInvite = (chat, reload) => inviteForm(chat, reload, null);
+
+  /** Creates a link, or edits one (name, expiry, uses, approval) when `inv` is given. */
+  function inviteForm(chat, reload, inv) {
+    showDialog(inv ? "Edit invite link" : "New invite link", (body, close) => {
       const title = el("input", { maxlength: "32", placeholder: "Name (optional)", "aria-label": "Link name" });
-      const expire = el("select", { "aria-label": "Expires" }, [["0", "Never expires"], ["3600", "In 1 hour"], ["86400", "In 1 day"], ["604800", "In 1 week"]].map(([v, t]) => el("option", { value: v, text: t })));
-      const limit = el("input", { type: "number", min: "0", max: "99999", value: "0", "aria-label": "Number of uses (0 = unlimited)" });
+      title.value = inv?.title || "";
+      const choices = [["0", "Never expires"], ["3600", "In 1 hour"], ["86400", "In 1 day"], ["604800", "In 1 week"]];
+      if (inv?.expireDate) choices.unshift(["keep", `Keep: ${new Date(inv.expireDate * 1000).toLocaleString()}`]);
+      const expire = el("select", { "aria-label": "Expires" }, choices.map(([v, t]) => el("option", { value: v, text: t })));
+      const limit = el("input", { type: "number", min: "0", max: "99999", value: String(inv?.usageLimit || 0), "aria-label": "Number of uses (0 = unlimited)" });
       const approve = el("input", { type: "checkbox" });
+      approve.checked = Boolean(inv?.requestNeeded);
       const note = muted("");
       body.append(title, expire, el("label", { class: "mw-field" }, "Uses (0 = unlimited)", limit), el("label", { class: "tg-check" }, approve, " Admins must approve new members"), note,
-        btn("Create link", async () => {
-          const secs = Number(expire.value);
+        btn(inv ? "Save link" : "Create link", async () => {
           const uses = Math.max(0, Math.min(99999, Math.floor(Number(limit.value) || 0)));
+          const expireDate = expire.value === "keep" ? inv.expireDate : Number(expire.value) ? Math.floor(Date.now() / 1000) + Number(expire.value) : 0;
           try {
-            const inv = await client.call({ _: "messages.exportChatInvite", peer: chat.inputPeer, ...(title.value.trim() ? { title: title.value.trim() } : {}),
-              ...(secs ? { expireDate: Math.floor(Date.now() / 1000) + secs } : {}), ...(uses && !approve.checked ? { usageLimit: uses } : {}), ...(approve.checked ? { requestNeeded: true } : {}) });
-            close();
-            navigator.clipboard?.writeText(inv.link).catch(() => {});
-            ctx.say("Link created and copied.");
+            if (inv) {
+              // Editing sends every field, so clearing one (no expiry, no limit) takes effect.
+              await client.call({ _: "messages.editExportedChatInvite", peer: chat.inputPeer, link: inv.link, title: title.value.trim(), expireDate,
+                usageLimit: approve.checked ? 0 : uses, requestNeeded: approve.checked });
+              close();
+              ctx.say("Link saved.");
+            } else {
+              const made = await client.call({ _: "messages.exportChatInvite", peer: chat.inputPeer, ...(title.value.trim() ? { title: title.value.trim() } : {}),
+                ...(expireDate ? { expireDate } : {}), ...(uses && !approve.checked ? { usageLimit: uses } : {}), ...(approve.checked ? { requestNeeded: true } : {}) });
+              close();
+              navigator.clipboard?.writeText(made.link).catch(() => {});
+              ctx.say("Link created and copied.");
+            }
             await reload();
-          } catch (e) { note.textContent = sdk.telegramError(e, "Link not created."); }
+          } catch (e) { note.textContent = sdk.telegramError(e, inv ? "Link not saved." : "Link not created."); }
         }, "mw-primary"));
+    });
+  }
+
+  /** Who joined with a link. */
+  function joinedBy(chat, inv) {
+    showDialog("Joined with this link", async (body) => {
+      body.append(muted("Loading…"));
+      try {
+        const res = await client.call({ _: "messages.getChatInviteImporters", peer: chat.inputPeer, link: inv.link, offsetDate: 0, offsetUser: { _: "inputUserEmpty" }, limit: 100 });
+        const idx = entityIndex(res);
+        const rows = (res.importers || []).map((imp) => {
+          const user = idx.user(imp.userId);
+          return el("div", { class: "mw-privacy-row" }, el("span", { text: user ? rawName(user) : `User ${imp.userId}` }), el("small", { class: "mw-muted", text: new Date(imp.date * 1000).toLocaleString() }));
+        });
+        body.replaceChildren(...(rows.length ? rows : [muted("Nobody has joined with it yet.")]));
+      } catch (e) { body.replaceChildren(muted(sdk.telegramError(e, "Not available."))); }
     });
   }
 
