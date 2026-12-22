@@ -34,6 +34,7 @@
     refreshChats,
     rerenderMessages: () => renderMessages(false),
     currentChat: () => state.current,
+    replyTarget: () => state.replyTo,
     loadedMessages: () => (state.current ? [...(state.messages.get(state.current.id)?.values() || [])].sort((a, b) => a.id - b.id) : []),
     jumpTo: (id) => jumpTo(id),
     reply: (m) => setReply(m),
@@ -1041,6 +1042,7 @@
   $("reply-cancel").addEventListener("click", () => { state.replyTo = null; $("reply-bar").hidden = true; });
 
   function editMessage(m) {
+    if (m.rich && window.MelloGram.RichText) return window.MelloGram.RichText.editRich(m);
     const ta = h("textarea", { rows: 4 });
     // Show formatting as the markers the composer understands, so saving keeps it.
     ta.value = window.MelloGram.Actions?.toMarkup(m.text, m.entities) ?? m.text;
@@ -1051,6 +1053,7 @@
         catch (e) { UI.toast(String(e), "error"); }
       },
     }))]);
+    window.MelloGram.RichText?.attach(ta, { forward: false });
     ta.focus();
   }
 

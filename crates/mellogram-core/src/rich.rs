@@ -402,6 +402,17 @@ mod tests {
     }
 
     #[test]
+    fn accepts_what_the_editor_sends() {
+        // Captured from the rich message editor (app/ui/richtext.js).
+        let doc: RichDoc = serde_json::from_str(
+            r#"{"blocks":[{"type":"paragraph","text":{"text":"First para bold","entities":[{"kind":"bold","offset":11,"length":4}]}},{"type":"list","ordered":false,"items":[{"text":{"text":"Milk","entities":[]},"checkbox":false,"checked":false,"blocks":[]}]},{"type":"table","bordered":true,"striped":false,"rows":[[{"text":{"text":"Name","entities":[]},"header":true,"align":"","colspan":1,"rowspan":1}]]},{"type":"buttons","align":"","buttons":[{"text":"Site","kind":"url","value":"https://example.com","style":""}]},{"type":"file","document_id":"","name":"a.pdf","size":3,"caption":null,"upload":"C:/staged/a.pdf"},{"type":"details","title":{"text":"More","entities":[]},"open":false,"blocks":[{"type":"paragraph","text":{"text":"x","entities":[]}}]},{"type":"pre","language":"rust","text":"fn a() {}"},{"type":"quote","text":{"text":"q","entities":[]},"collapsed":true},{"type":"heading","level":2,"text":{"text":"H","entities":[]}},{"type":"divider"}],"rtl":false}"#,
+        )
+        .unwrap();
+        assert_eq!(doc.blocks.len(), 10);
+        assert!(doc.validate_outgoing().is_ok());
+    }
+
+    #[test]
     fn outgoing_checks() {
         assert!(sample().validate_outgoing().is_ok());
         let mut d = sample();
