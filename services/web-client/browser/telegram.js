@@ -128,6 +128,8 @@ export function sessionExpired(error) {
 // Removes this browser's session database. Call it after the client has been
 // destroyed; a deletion blocked by an open connection completes once it closes.
 export function forgetDevice(name = SESSION_DB) {
+  // Only this client's own session databases can be deleted from here.
+  if (!SESSION_DB_NAME.test(String(name))) return Promise.reject(new Error("Unsupported session storage"));
   if (typeof indexedDB === "undefined") return Promise.resolve();
   return new Promise((resolve) => {
     const request = indexedDB.deleteDatabase(name);

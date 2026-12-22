@@ -5,7 +5,7 @@
 //   • join by link, leave, clear, mark as unread
 //   • sponsored messages in channels, which Telegram's API terms require
 import { showDialog, showMenu } from "./message-tools.js";
-import { MAX_FILE, formatBytes, progressLabel } from "./media-paging.js";
+import { MAX_FILE, fileLimit, formatBytes, planUpload, progressLabel } from "./media-paging.js";
 
 /**
  * Telegram's own limit (2000 MiB). Uploads go through the media relay in
@@ -29,10 +29,13 @@ export function el(tag, props = {}, ...children) {
 }
 
 /** Splits chosen files into messages: pictures and other files cannot share an album. */
-export function planUploads(files, asFiles = false) {
-  const tooLarge = files.filter((f) => f.size > MAX_UPLOAD);
+export function planUploads(files, asFiles = false, { premium = false } = {}) {
+  // planUpload applies Telegram's part rules (size and part count); a file it
+  // refuses is reported instead of failing half-way through the upload.
+  const fits = (f) => { try { return Boolean(f.size) && Boolean(planUpload(f.size, { premium })); } catch { return false; } };
+  const tooLarge = files.filter((f) => f.size > fileLimit(premium) || (f.size && !fits(f)));
   const groups = [[], []];
-  for (const file of files) if (file.size && file.size <= MAX_UPLOAD) groups[!asFiles && /^image\/(jpeg|png)$/.test(file.type) ? 0 : 1].push(file);
+  for (const file of files) if (fits(file)) groups[!asFiles && /^image\/(jpeg|png)$/.test(file.type) ? 0 : 1].push(file);
   const albums = groups.flatMap((list, i) => Array.from({ length: Math.ceil(list.length / ALBUM) }, (_, n) =>
     list.slice(n * ALBUM, (n + 1) * ALBUM).map((file) => ({ type: i ? "document" : "photo", file, fileName: file.name, fileMime: file.type || "application/octet-stream" }))));
   return { albums, tooLarge };
@@ -60,7 +63,7 @@ export function inlineRows(message) {
   return markup?._ === "replyInlineMarkup" ? markup.rows.map((r) => r.buttons) : [];
 }
 
-export function installActions({ client, sdk, signal, selected, refreshSoon, reloadChats, deselect, status, parseFormatting, target = () => selected()?.inputPeer, sendTarget = () => ({}), moreItems = () => [] }) {
+export function installActions({ client, sdk, signal, selected, refreshSoon, reloadChats, deselect, status, parseFormatting, target = () => selected()?.inputPeer, sendTarget = () => ({}), moreItems = () => [], me = null }) {
   const say = (text) => { status.textContent = text; };
   const fail = (e, fallback) => say(sdk.telegramError(e, fallback));
   const composer = document.getElementById("compose");
@@ -73,8 +76,9 @@ export function installActions({ client, sdk, signal, selected, refreshSoon, rel
   async function sendFiles(files, { scheduleDate } = {}) {
     const chat = selected();
     if (!chat || uploading || !files.length) return;
-    const { albums, tooLarge } = planUploads(files);
-    if (tooLarge.length) say(`${tooLarge[0].name} is over Telegram's ${formatBytes(MAX_UPLOAD)} limit.`);
+    const { albums, tooLarge } = planUploads(files, false, { premium: Boolean(me?.isPremium) });
+    const limit = formatBytes(fileLimit(Boolean(me?.isPremium)));
+    if (tooLarge.length) say(`${tooLarge[0].name} is over Telegram's ${limit} limit.`);
     if (!albums.length) return;
     uploading = true;
     const caption = draft.value.trim() ? parseFormatting(draft.value) : undefined;
@@ -87,7 +91,7 @@ export function installActions({ client, sdk, signal, selected, refreshSoon, rel
         else await client.sendMediaGroup(target(), withCaption, params);
       }
       if (caption) draft.value = "";
-      say(tooLarge.length ? `Sent, except ${tooLarge.length} file${tooLarge.length === 1 ? "" : "s"} over ${formatBytes(MAX_UPLOAD)}.` : "Sent.");
+      say(tooLarge.length ? `Sent, except ${tooLarge.length} file${tooLarge.length === 1 ? "" : "s"} over ${limit}.` : "Sent.");
       refreshSoon();
     } catch (e) { fail(e, "The upload was not confirmed. Refresh messages before trying again."); }
     finally { uploading = false; }

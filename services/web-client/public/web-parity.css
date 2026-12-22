@@ -103,6 +103,11 @@
 
 /* ---- narrow screens ---- */
 @media (max-width: 760px) {
+  /* Folder tabs scroll sideways instead of widening the whole page. */
+  .mw-app { grid-template-columns: minmax(0, 1fr); }
+  .mw-sidebar, .mw-conversation { min-width: 0; }
+  .mw-filters { overflow-x: auto; scrollbar-width: none; }
+  .mw-filters::-webkit-scrollbar { display: none; }
   /* Dialogs become bottom sheets, menus stay on screen. */
   .tg-dialog-back { place-items: end stretch; padding: 0; }
   .tg-dialog { width: 100%; max-height: 88vh; border-radius: 18px 18px 0 0; padding-bottom: calc(16px + env(safe-area-inset-bottom)); }

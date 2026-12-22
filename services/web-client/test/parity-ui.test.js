@@ -114,3 +114,36 @@ test("every feature module is registered", () => {
   for (const install of MODULES) assert.equal(typeof install, "function");
   assert.equal(MODULES[0].name, "installAccount", "the account module provides addSetting to the rest");
 });
+
+test("uploads follow Telegram's per-account file limit", async () => {
+  const { MAX_FILE, MAX_FILE_PREMIUM } = await import("../public/media-paging.js");
+  const { planUploads } = await import("../public/web-actions.js");
+  const big = { name: "big.mkv", type: "video/x-matroska", size: MAX_FILE + 1 };
+  const ok = { name: "ok.zip", type: "", size: 50 * 1024 * 1024 };
+  const free = planUploads([big, ok]);
+  assert.deepEqual(free.tooLarge.map((f) => f.name), ["big.mkv"]);
+  assert.equal(free.albums.flat().length, 1);
+  const premium = planUploads([big, ok], false, { premium: true });
+  assert.equal(premium.tooLarge.length, 0);
+  assert.equal(premium.albums.flat().length, 2);
+  assert.equal(planUploads([{ name: "huge", type: "", size: MAX_FILE_PREMIUM + 1 }], false, { premium: true }).tooLarge.length, 1);
+});
+
+test("/api/status lists every parity feature group, honestly marked as beta", async () => {
+  const { capabilities } = await import("../src/capabilities.js");
+  const ids = ["accounts", "chat-list", "message-details", "groups", "threads", "bots", "stories", "links", "media-relay"];
+  const off = capabilities(false);
+  const on = capabilities(true);
+  for (const id of ids) {
+    const a = off.find((c) => c.id === id);
+    const b = on.find((c) => c.id === id);
+    assert.ok(a && b, id);
+    assert.ok(b.detail.length > 20, id);
+    if (id !== "media-relay") {
+      assert.equal(a.ready, false, `${id} is not claimed as finished`);
+      assert.equal(b.beta, true, id);
+      assert.match(a.detail, /beta/, `${id} says it needs the beta when sign-in is off`);
+    }
+  }
+  assert.doesNotMatch(on.find((c) => c.id === "messaging").detail, /4 MiB/);
+});

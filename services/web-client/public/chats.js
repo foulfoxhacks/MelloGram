@@ -1120,7 +1120,7 @@ export function openChats(client, sdk, user, onExit, { db } = {}) {
   const actions = installActions({
     client, sdk, signal, selected, refreshSoon, reloadChats: loadChats, deselect: () => choose(), status, parseFormatting,
     target: () => (thread ? thread.peer : selected()?.inputPeer), sendTarget,
-    moreItems: (chat) => modules.flatMap((m) => m.chatMenu?.(chat, thread) || []),
+    moreItems: (chat) => modules.flatMap((m) => m.chatMenu?.(chat, thread) || []), me: user,
   });
 
   // The context the feature modules (web-modules.js) work with. A later
