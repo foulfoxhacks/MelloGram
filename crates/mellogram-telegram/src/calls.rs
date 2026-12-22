@@ -556,7 +556,7 @@ impl Telegram {
         let (params, random) = self.dh_params().await?;
         let (secret, g_b) = params.new_secret(&random).map_err(|e| bad(e.to_string()))?;
         if let Some(c) = self.calls.calls.lock().unwrap().get_mut(&id) {
-            c.secret = Box::new(secret);
+            *c.secret = secret;
             c.stage = Stage::Accepting;
         }
         self.calls.emit(CallEvent::State { call_id: call_id.to_owned(), state: "exchanging-keys" });
@@ -824,26 +824,23 @@ impl Telegram {
             let calls = self.calls.calls.lock().unwrap();
             calls.get(&c.id).map(|x| (x.outgoing, x.stage, x.g_a_hash.clone(), *x.secret))
         };
-        match pending {
-            Some((false, Stage::Accepting, hash, secret)) => {
-                let params = self.calls.dh.lock().await.clone();
-                let result = params.ok_or(dh::DhError::BadPrime).and_then(|p| dh::finish_callee(&p, &c.g_a_or_b, &hash, &secret, c.key_fingerprint));
-                match result {
-                    Ok(key) => {
-                        if let Some(x) = self.calls.calls.lock().unwrap().get_mut(&c.id) {
-                            x.g_a = c.g_a_or_b.clone();
-                        }
-                        self.finish_ready(c, key);
+        if let Some((false, Stage::Accepting, hash, secret)) = pending {
+            let params = self.calls.dh.lock().await.clone();
+            let result = params.ok_or(dh::DhError::BadPrime).and_then(|p| dh::finish_callee(&p, &c.g_a_or_b, &hash, &secret, c.key_fingerprint));
+            match result {
+                Ok(key) => {
+                    if let Some(x) = self.calls.calls.lock().unwrap().get_mut(&c.id) {
+                        x.g_a = c.g_a_or_b.clone();
                     }
-                    Err(e) => {
-                        self.calls.emit(CallEvent::Error { call_id: c.id.to_string(), message: e.to_string() });
-                        if let Some(x) = self.calls.calls.lock().unwrap().remove(&c.id) {
-                            self.calls.emit(CallEvent::Ended { call_id: c.id.to_string(), access_hash: x.access_hash.to_string(), reason: "disconnect", duration: 0, need_rating: false, need_debug: false, video: x.video });
-                        }
+                    self.finish_ready(c, key);
+                }
+                Err(e) => {
+                    self.calls.emit(CallEvent::Error { call_id: c.id.to_string(), message: e.to_string() });
+                    if let Some(x) = self.calls.calls.lock().unwrap().remove(&c.id) {
+                        self.calls.emit(CallEvent::Ended { call_id: c.id.to_string(), access_hash: x.access_hash.to_string(), reason: "disconnect", duration: 0, need_rating: false, need_debug: false, video: x.video });
                     }
                 }
             }
-            _ => {}
         }
     }
 
@@ -1140,7 +1137,7 @@ impl Telegram {
     }
 
     pub async fn group_call_subscribe(&self, call: &GroupRef, subscribed: bool) -> Result<()> {
-        self.apply(&tl::functions::phone::ToggleGroupCallStartSubscription { call: call.input()?, subscribed: subscribed }).await?;
+        self.apply(&tl::functions::phone::ToggleGroupCallStartSubscription { call: call.input()?, subscribed }).await?;
         Ok(())
     }
 
@@ -1168,7 +1165,7 @@ impl Telegram {
         let peer = self.peer_ref(chat_id).await?;
         let tl::enums::phone::GroupCallStreamRtmpUrl::Url(r) = self
             .client
-            .invoke(&tl::functions::phone::GetGroupCallStreamRtmpUrl { live_story: false, peer: peer.into(), revoke: revoke })
+            .invoke(&tl::functions::phone::GetGroupCallStreamRtmpUrl { live_story: false, peer: peer.into(), revoke })
             .await?;
         Ok((r.url, r.key))
     }

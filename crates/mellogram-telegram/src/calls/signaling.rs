@@ -34,7 +34,7 @@ use super::dh::KEY_LEN;
 
 const SINGLE_MESSAGE_BIT: u32 = 1 << 31;
 const NEEDS_ACK_BIT: u32 = 1 << 30;
-const MAX_COUNTER: u32 = u32::MAX & !SINGLE_MESSAGE_BIT & !NEEDS_ACK_BIT;
+const MAX_COUNTER: u32 = !(SINGLE_MESSAGE_BIT | NEEDS_ACK_BIT);
 const MAX_PACKET: usize = 16 * 1024;
 const MAX_INCOMING: usize = 128 * 1024;
 const KEEP_COUNTERS: u32 = 64;
