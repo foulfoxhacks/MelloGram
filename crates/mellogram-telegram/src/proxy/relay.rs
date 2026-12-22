@@ -268,7 +268,7 @@ fn record(shared: &Shared, id: &str, result: &Result<u32, String>) {
 /// others that work, fastest first, then the ones that failed or were never
 /// checked. WEB proxies are skipped (not carried yet).
 pub fn candidates(cfg: &RelayConfig, health: &HashMap<String, Health>) -> Vec<Upstream> {
-    let usable = |u: &&Upstream| u.spec.as_ref().map_or(true, ProxySpec::connectable);
+    let usable = |u: &&Upstream| u.spec.as_ref().is_none_or(ProxySpec::connectable);
     let mut it = cfg.upstreams.iter().filter(usable);
     let Some(first) = it.next() else { return Vec::new() };
     let mut out = vec![first.clone()];
