@@ -109,9 +109,30 @@ pub struct DhReply {
     pub random: Vec<u8>,
 }
 
+/// A cloud sticker usable in a secret chat.
+#[derive(Debug, Clone)]
+pub struct StickerRef {
+    pub id: i64,
+    pub access_hash: i64,
+    pub date: i32,
+    pub mime: String,
+    pub size: i32,
+    pub dc_id: i32,
+    pub alt: String,
+    pub w: i32,
+    pub h: i32,
+}
+
 /// A file being sent: where it was uploaded (already encrypted).
 pub struct UploadedEnc {
     pub file: tl::enums::InputEncryptedFile,
+}
+
+impl UploadedEnc {
+    /// A file already on Telegram (resending a message that carried it).
+    pub fn existing(file: &EncFile) -> Self {
+        Self { file: tl::types::InputEncryptedFile { id: file.id, access_hash: file.access_hash }.into() }
+    }
 }
 
 struct Location(EncFile);
@@ -135,7 +156,7 @@ fn input_chat(chat_id: i32, access_hash: i64) -> tl::enums::InputEncryptedChat {
 fn sent_date(r: tl::enums::messages::SentEncryptedMessage) -> (i32, Option<EncFile>) {
     match r {
         tl::enums::messages::SentEncryptedMessage::Message(m) => (m.date, None),
-        tl::enums::messages::SentEncryptedMessage::File(f) => (f.date, enc_file(&f.file)),
+        tl::enums::messages::SentEncryptedMessage::SentEncryptedFile(f) => (f.date, enc_file(&f.file)),
     }
 }
 
@@ -228,6 +249,22 @@ impl Telegram {
     pub async fn secret_received_queue(&self, max_qts: i32) -> Result<()> {
         self.client.invoke(&tl::functions::messages::ReceivedQueue { max_qts }).await?;
         Ok(())
+    }
+
+    /// A sticker from the picker, as a reference for
+    /// `decryptedMessageMediaExternalDocument` (stickers are not re-uploaded).
+    pub fn secret_sticker(&self, doc_id: i64) -> Result<StickerRef> {
+        let doc = self.docs.lock().unwrap().get(&doc_id).cloned().ok_or_else(|| bad("open the sticker picker again to refresh stickers"))?;
+        let mut alt = String::new();
+        let (mut w, mut h) = (512, 512);
+        for a in &doc.attributes {
+            match a {
+                tl::enums::DocumentAttribute::Sticker(s) => alt = s.alt.clone(),
+                tl::enums::DocumentAttribute::ImageSize(s) => (w, h) = (s.w, s.h),
+                _ => {}
+            }
+        }
+        Ok(StickerRef { id: doc.id, access_hash: doc.access_hash, date: doc.date, mime: doc.mime_type, size: i32::try_from(doc.size).unwrap_or(i32::MAX), dc_id: doc.dc_id, alt, w, h })
     }
 
     pub async fn secret_report_spam(&self, chat_id: i32, access_hash: i64) -> Result<()> {
