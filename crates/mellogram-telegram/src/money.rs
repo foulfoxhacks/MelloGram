@@ -75,6 +75,7 @@ pub enum InvoiceRef {
     /// Sending a gift to a person or channel.
     StarGift {
         peer: i64,
+        #[serde(with = "id_text")]
         gift_id: i64,
         #[serde(default)]
         hide_name: bool,
@@ -92,6 +93,29 @@ pub enum InvoiceRef {
     },
     /// Joining a paid channel through its invite link.
     ChatInvite { hash: String },
+}
+
+/// Telegram ids above 2^53 do not survive a JavaScript number, so the page
+/// sends them as text; plain numbers are accepted too.
+mod id_text {
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    pub fn serialize<S: Serializer>(v: &i64, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(&v.to_string())
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<i64, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Id {
+            Text(String),
+            Number(i64),
+        }
+        match Id::deserialize(d)? {
+            Id::Number(n) => Ok(n),
+            Id::Text(t) => t.parse().map_err(serde::de::Error::custom),
+        }
+    }
 }
 
 fn slug_ok(s: &str) -> bool {
@@ -326,6 +350,8 @@ struct CachedForm {
     info_id: Option<String>,
     needs_info: bool,
     needs_shipping: bool,
+    /// The provider's page, then any other payment pages it offers.
+    urls: Vec<String>,
     at: Instant,
 }
 
@@ -366,6 +392,20 @@ fn forget_form(id: i64) {
     if let Some(m) = FORMS.lock().unwrap().as_mut() {
         m.remove(&id);
     }
+}
+
+/// The provider page to open for a card form: `method` 0 is the main page,
+/// higher numbers the other ways it offers. Only pages Telegram named.
+pub fn provider_page(form_id: &str, method: usize) -> Result<String> {
+    let form = cached_form(parse_form_id(form_id)?)?;
+    form.urls.get(method).cloned().ok_or_else(|| bad("this seller's payment page cannot be opened here; use an official Telegram app"))
+}
+
+/// Total of a remembered form with the given shipping option and tip, for
+/// showing before the provider page opens.
+pub fn form_total(form_id: &str, shipping_id: Option<&str>, tip: i64) -> Result<(i64, String)> {
+    let form = cached_form(parse_form_id(form_id)?)?;
+    Ok((payable_total(&form, shipping_id, tip)?, form.currency))
 }
 
 fn parse_form_id(id: &str) -> Result<i64> {
@@ -1066,6 +1106,10 @@ impl Telegram {
                 info_id: None,
                 needs_info: needs.name || needs.phone || needs.email || needs.shipping,
                 needs_shipping: needs.flexible,
+                urls: if out.native_provider.is_some() { Vec::new() } else { out.provider_url.iter().cloned().collect::<Vec<_>>() }
+                    .into_iter()
+                    .chain(out.other_methods.iter().map(|m| m.url.clone()))
+                    .collect(),
                 at: Instant::now(),
             },
         );
@@ -1156,7 +1200,6 @@ impl Telegram {
             .await
             .map_err(money_err)?;
         forget_form(id);
-        let _ = &form.currency;
         self.payment_result(r).await
     }
 
@@ -1580,6 +1623,7 @@ mod tests {
             info_id: None,
             needs_info: false,
             needs_shipping,
+            urls: Vec::new(),
             at: Instant::now(),
         }
     }
@@ -1615,6 +1659,8 @@ mod tests {
         let m: InvoiceRef = serde_json::from_value(serde_json::json!({ "kind": "message", "chat_id": -100, "message_id": 3 })).unwrap();
         assert_eq!(m, InvoiceRef::Message { chat_id: -100, message_id: 3 });
         assert!(serde_json::from_value::<InvoiceRef>(serde_json::json!({ "kind": "free-money" })).is_err());
+        let big: InvoiceRef = serde_json::from_value(serde_json::json!({ "kind": "star-gift", "peer": 5, "gift_id": "5170145012310081615" })).unwrap();
+        assert!(matches!(big, InvoiceRef::StarGift { gift_id: 5_170_145_012_310_081_615, .. }));
     }
 
     #[test]
