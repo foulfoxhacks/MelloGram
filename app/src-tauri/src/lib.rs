@@ -34,6 +34,9 @@ mod state;
 mod wallpapers;
 mod richtext;
 mod communities;
+mod proxy;
+mod restore;
+mod dictation;
 
 use std::sync::Arc;
 
@@ -90,6 +93,8 @@ pub fn run() {
         .setup(|app| {
             create_main_window(app)?;
             let dir = app.path().app_config_dir()?;
+            #[cfg(desktop)]
+            restore::attach(app.handle(), dir.clone());
             let state = Arc::new(state::AppState::open(app.handle().clone(), dir)?);
             app.manage(Arc::clone(&state));
             app.manage(secret_chats::SecretChats::new(app.handle().clone())?);
@@ -537,9 +542,32 @@ pub fn run() {
             bots::decline_url_auth,
             bots::press_ephemeral_button,
             bots::bot_welcome_messages,
+            proxy::proxy_settings,
+            proxy::proxy_parse_link,
+            proxy::proxy_save,
+            proxy::proxy_remove,
+            proxy::proxy_select,
+            proxy::proxy_set_options,
+            proxy::proxy_check,
+            proxy::proxy_share_link,
+            proxy::proxy_reconnect,
+            proxy::proxy_for_calls,
+            proxy::proxy_promo,
+            proxy::proxy_hide_promo,
+            proxy::connection_status,
+            proxy::get_data_prefs,
+            proxy::set_data_prefs,
+            proxy::auto_download_limit,
+            restore::restore_get,
+            restore::restore_save,
+            restore::restore_set_enabled,
+            restore::open_chat_window,
+            dictation::dictation_transcribe,
         ]))
         .on_window_event(|window, event| {
-            // Mini app windows handle their own events (see `bots`).
+            // Mini app, chat and payment windows handle their own events (see
+            // `bots`, `restore`): closing one must neither go to the tray nor
+            // shut MelloGram down.
             if window.label() != "main" {
                 return;
             }
@@ -555,6 +583,8 @@ pub fn run() {
                 }
             }
             if let tauri::WindowEvent::Destroyed = event {
+                #[cfg(desktop)]
+                restore::close_chat_windows(window.app_handle());
                 if let Some(state) = window.app_handle().try_state::<Arc<state::AppState>>() {
                     state.shutdown();
                 }

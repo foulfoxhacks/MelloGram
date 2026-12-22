@@ -22,6 +22,8 @@
   };
   let caps = { platform: "unknown", relay_only: false, library_versions: [] };
   call("call_capabilities").then((c) => { caps = c || caps; support.screen &&= caps.platform !== "android" && caps.platform !== "ios"; }).catch(() => {});
+  // "Use proxy for calls" or the proxy changed (connectivity.js).
+  window.addEventListener("mg:proxy-changed", () => call("call_capabilities").then((c) => { if (c) caps = c; }).catch(() => {}));
 
   function unsupportedReason() {
     if (!support.webrtc) {

@@ -20,6 +20,8 @@ pub mod money;
 pub mod richtext;
 pub mod communities;
 pub mod bots;
+pub mod proxy;
+pub mod dictation;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
@@ -193,6 +195,9 @@ pub struct TelegramConfig {
     pub obfuscated: bool,
     /// Optional SOCKS5 proxy URL (already validated).
     pub proxy_url: Option<String>,
+    /// `proxy_url` is MelloGram's local proxy relay ([`proxy::relay`]): use
+    /// the plain intermediate transport, the relay obfuscates per upstream.
+    pub via_relay: bool,
     /// Shown in Telegram's active-sessions list, e.g. "0.1.0".
     pub app_version: String,
     /// `future_auth_token`s from earlier sign-ins / sign-outs on this device.
@@ -219,7 +224,8 @@ fn remember_token(tokens: &mut Vec<Vec<u8>>, token: Vec<u8>) {
 /// no hardware identifiers.
 fn connection_params(config: &TelegramConfig) -> grammers_client::sender::ConnectionParams {
     let os = match std::env::consts::OS { "windows" => "Windows", "macos" => "macOS", "linux" => "Linux", "android" => "Android", "ios" => "iOS", other => other };
-    let obfuscated = config.obfuscated;
+    let obfuscated = config.obfuscated && !config.via_relay;
+    let via_relay = config.via_relay;
     grammers_client::sender::ConnectionParams {
         device_model: format!("MelloGram on {os}"),
         system_version: format!("{os} {}", std::env::consts::ARCH),
@@ -228,7 +234,9 @@ fn connection_params(config: &TelegramConfig) -> grammers_client::sender::Connec
         lang_code: "en".into(),
         proxy_url: config.proxy_url.clone(),
         transport: Box::new(move || -> Box<dyn grammers_mtproto::transport::Transport + Send> {
-            if obfuscated {
+            if via_relay {
+                Box::new(grammers_mtproto::transport::Intermediate::new())
+            } else if obfuscated {
                 Box::new(grammers_mtproto::transport::Obfuscated::new(grammers_mtproto::transport::Intermediate::new()))
             } else {
                 Box::new(grammers_mtproto::transport::Full::new())
@@ -1753,6 +1761,7 @@ impl Telegram {
                         continue;
                     }
                     Ok(Update::Raw(raw)) => {
+                        crate::dictation::observe_raw(&raw.raw);
                         let self_id = me.self_id.load(std::sync::atomic::Ordering::Relaxed);
                         match membership_from_raw(&raw.raw, self_id).or_else(|| sync_from_raw(&raw.raw)).or_else(|| secret::event_from_raw(&raw.raw)).or_else(|| bots::event_from_raw(&raw.raw).map(|event| TgEvent::Bot { event })) {
                             Some(ev) => ev,

@@ -82,11 +82,14 @@ const PLATFORM: &str = "tdesktop";
 #[cfg(mobile)]
 const PLATFORM: &str = "android";
 
-/// Only the main window may call MelloGram's commands. Mini app windows (and
+/// Only the main window may call MelloGram's commands, plus chat windows
+/// ("Open in new window", `chat-<account>-<id>`, see `restore`), which show
+/// MelloGram's own interface and may not leave it. Mini app windows (and
 /// anything else) are refused before any command runs.
 pub fn main_window_only<Rt: Runtime>(handler: impl Fn(tauri::ipc::Invoke<Rt>) -> bool + Send + Sync + 'static) -> impl Fn(tauri::ipc::Invoke<Rt>) -> bool + Send + Sync + 'static {
     move |invoke| {
-        if invoke.message.webview_ref().label() != "main" {
+        let label = invoke.message.webview_ref().label().to_owned();
+        if label != "main" && crate::restore::parse_label(&label).is_none() {
             invoke.resolver.reject("this window may not use MelloGram's commands");
             return true;
         }

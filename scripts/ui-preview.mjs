@@ -164,7 +164,60 @@ function mock() {
     premium_gift_options: () => [{ users: 1, months: 3, currency: "XTR", amount: 1000 }], check_gift_code: () => ({ from: { kind: "chat", id: -1000000000022, name: "News" }, to: null, date: now - 100, days: 90, used: null, via_giveaway: true }),
     wallet_state: () => null, wallet_transactions: () => ({ balance: 0, items: [], next_offset: null }),
     ...callAnswers(),
+    ...connectivityAnswers(),
   };
+  // ---- connectivity (connectivity.js, restore.js, dictation.js): stateful proxy list ----
+  function connectivityAnswers() {
+    const net = { proxies: [
+      { id: "p1", kind: "mtproto", host: "proxy.example.org", port: 443, address: "proxy.example.org:443", username: null, has_secret: true, connectable: true, mode: "faketls", tls_domain: "example.com", health: { ok: true, latency_ms: 84, error: null, checked_at: now }, active: false },
+      { id: "p2", kind: "socks5", host: "127.0.0.1", port: 9050, address: "127.0.0.1:9050", username: "alice", has_secret: true, connectable: true, mode: null, tls_domain: null, health: { ok: false, latency_ms: null, error: "connection refused", checked_at: now }, active: false },
+      { id: "p3", kind: "web", host: "web.example.net", port: 443, address: "web.example.net:443", username: null, has_secret: true, connectable: false, mode: null, tls_domain: null, health: null, active: false },
+    ], enabled: false, selected: "p1", auto_switch: false, use_for_calls: false, live: false };
+    let data = { data_saver: false, wifi_mb: 15, cellular_mb: 1, autoplay_on_cellular: false, follow_system_saver: true, customized: false };
+    // Kept in localStorage so a reload shows the restore working.
+    let restore = (() => { try { return JSON.parse(localStorage.getItem("mg-preview-restore")) || null; } catch { return null; } })() || { enabled: true, views: {}, detached: [] };
+    const keep = () => { try { localStorage.setItem("mg-preview-restore", JSON.stringify(restore)); } catch { /* private mode */ } };
+    let seq = 4;
+    const parse = (link) => {
+      const u = new URL(link.replace(/^tg:(\/\/)?/, "https://t.me/").replace(/^(?!\w+:)/, "https://"));
+      const q = Object.fromEntries(u.searchParams);
+      const kind = /socks/.test(u.pathname) || /^socks/.test(u.protocol) ? "socks5" : /webproxy/.test(u.pathname) ? "web" : u.protocol === "http:" ? "http" : "mtproto";
+      const host = q.server || u.hostname;
+      if (!host || (kind !== "web" && !(Number(q.port || u.port) > 0))) throw "the link has no server or port";
+      const secret = q.secret || "";
+      const mode = kind !== "mtproto" ? null : /^ee/i.test(secret) ? "faketls" : /^dd/i.test(secret) ? "dd" : "plain";
+      return { id: "", kind, host, port: kind === "web" ? 443 : Number(q.port || u.port), address: `${host}:${kind === "web" ? 443 : q.port || u.port}`, username: q.user || null, has_secret: !!(secret || q.pass), connectable: kind !== "web", mode, tls_domain: mode === "faketls" ? "example.com" : null, health: null, active: false };
+    };
+    const view = () => ({ ...net, obfuscated_transport: true, legacy_proxy: null, proxies: net.proxies.map((p) => ({ ...p, active: net.enabled && net.live && p.id === net.selected })) });
+    return {
+      proxy_settings: view,
+      proxy_parse_link: ({ link }) => parse(link),
+      proxy_save: ({ id, proxy }) => {
+        const p = proxy.link ? parse(proxy.link) : { kind: proxy.kind, host: proxy.host, port: proxy.port, address: `${proxy.host}:${proxy.port}`, username: proxy.username, has_secret: !!proxy.secret, connectable: proxy.kind !== "web", mode: proxy.kind === "mtproto" ? "plain" : null, tls_domain: null, health: null };
+        if (!p.host) throw "“” is not a valid proxy host";
+        const old = net.proxies.find((x) => x.id === id || (x.host === p.host && x.port === p.port && x.kind === p.kind));
+        if (old) { Object.assign(old, p, { id: old.id }); return old.id; }
+        const nid = `p${seq++}`; net.proxies.push({ ...p, id: nid }); return nid;
+      },
+      proxy_remove: ({ id }) => { net.proxies = net.proxies.filter((p) => p.id !== id); if (!net.proxies.length) net.enabled = false; return false; },
+      proxy_select: ({ id }) => { if (id) { net.selected = id; net.enabled = true; } else net.enabled = false; const first = !net.live && net.enabled; net.live = net.live || net.enabled; return { reconnect_needed: first }; },
+      proxy_set_options: ({ options }) => { Object.assign(net, Object.fromEntries(Object.entries(options).filter(([, v]) => v != null))); return { reconnect_needed: false }; },
+      proxy_check: ({ id }) => { for (const p of net.proxies) if (!id || p.id === id) p.health = p.connectable ? (p.kind === "socks5" ? { ok: false, latency_ms: null, error: "connection refused", checked_at: now } : { ok: true, latency_ms: 40 + Math.floor(Math.random() * 200), error: null, checked_at: now }) : null; return Object.fromEntries(net.proxies.filter((p) => p.health).map((p) => [p.id, p.health])); },
+      proxy_share_link: ({ id }) => { const p = net.proxies.find((x) => x.id === id); return p.kind === "socks5" ? `https://t.me/socks?server=${p.host}&port=${p.port}` : `https://t.me/proxy?server=${p.host}&port=${p.port}&secret=ee00112233445566778899aabbccddeeff6578616d706c652e636f6d`; },
+      proxy_reconnect: () => null,
+      proxy_for_calls: () => ({ enabled: net.enabled && net.use_for_calls, kind: "mtproto", address: "proxy.example.org:443" }),
+      proxy_promo: () => (net.enabled && net.selected === "p1" ? { proxy: true, chat_id: -1000000000099, title: "Proxy Sponsor Channel", username: "sponsorchannel", psa_type: null, psa_message: null, expires: now + 3600 } : { proxy: false, chat_id: null, title: null, username: null, psa_type: null, psa_message: null, expires: now + 3600 }),
+      proxy_hide_promo: () => null,
+      connection_status: () => ({ state: "connected", proxy: net.enabled ? net.proxies.find((p) => p.id === net.selected) || null : null, relay_connections: net.enabled ? 2 : 0 }),
+      get_data_prefs: () => data, set_data_prefs: ({ prefs }) => { data = { ...prefs, customized: true }; return null; },
+      auto_download_limit: ({ network, saveData }) => (data.data_saver || (data.follow_system_saver && saveData) ? 0 : /cellular|2g|3g/.test(network) ? data.cellular_mb : data.wifi_mb),
+      restore_get: ({ account }) => ({ enabled: restore.enabled, view: restore.enabled ? restore.views[account] || null : null, detached: restore.enabled ? restore.detached : [] }),
+      restore_save: ({ account, view }) => { if (restore.enabled) restore.views[account] = view; keep(); return null; },
+      restore_set_enabled: ({ enabled }) => { restore = { enabled, views: enabled ? restore.views : {}, detached: enabled ? restore.detached : [] }; keep(); return null; },
+      open_chat_window: ({ chatId, title }) => { if (!restore.detached.some((d) => d.chat_id === chatId)) restore.detached.push({ chat_id: chatId, title }); window.open(`index.html?chat=${chatId}`, "_blank"); keep(); return null; },
+      dictation_transcribe: () => ({ text: "This text came from Telegram's speech recognition", trial_remaining: null, trial_until: null }),
+    };
+  }
   // ---- calls: a loopback "other side" so the call UI and WebRTC can be tried without an account ----
   function callAnswers() {
     const emit = (c) => window.MG_EMIT("mg://event", { type: "call", call: c });

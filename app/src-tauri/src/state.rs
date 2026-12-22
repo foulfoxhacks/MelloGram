@@ -371,7 +371,9 @@ impl AppState {
     /// `login_state`'s fast path hand out a client that never delivers updates.
     async fn connect_locked(self: &Arc<Self>, api_id: i32, api_hash: String) -> Result<(), String> {
         let net = self.store.lock().unwrap().settings.network.clone();
-        let proxy_url = crate::network::proxy_for_connect(self, net.proxy_url).filter(|u| mellogram_core::settings::validate_proxy_url(u).is_ok());
+        // Every proxy (and the older single SOCKS5 setting) goes through the
+        // local relay, which grammers reaches as a SOCKS5 proxy.
+        let (proxy_url, via_relay) = crate::proxy::route_for_connect(self).await;
         let session_path = self.session_path();
         if let Some(parent) = session_path.parent() {
             std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
@@ -382,6 +384,7 @@ impl AppState {
             session_path,
             obfuscated: net.obfuscated_transport,
             proxy_url,
+            via_relay,
             app_version: env!("CARGO_PKG_VERSION").into(),
             logout_tokens: self.load_logout_tokens(),
         })
@@ -414,6 +417,7 @@ impl AppState {
         }
         // Last step: only a client whose update loop is already running is
         // published, so every caller that sees it can rely on it.
+        crate::proxy::learn_dcs(Arc::clone(&tg));
         *published = Some(tg);
         self.connection_stale.store(false, Ordering::Relaxed);
         Ok(())

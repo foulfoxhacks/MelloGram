@@ -1,0 +1,59 @@
+/* Connectivity (connectivity.js), chat windows and restore (restore.js), dictation (dictation.js). */
+
+/* Proxy list */
+.mg-proxy-item { display: flex; align-items: center; gap: 10px; }
+.mg-proxy-item .mg-list-main { flex: 1; min-width: 0; }
+.mg-proxy-item b { overflow-wrap: anywhere; }
+.mg-proxy-item.mg-current { border-color: var(--mg-accent); }
+.mg-proxy-unsupported { opacity: .75; }
+.mg-proxy-actions { display: flex; gap: 2px; flex-shrink: 0; }
+.mg-proxy-state { font-size: .85em; color: var(--mg-muted); }
+.mg-proxy-state.mg-ok { color: #3aa55d; }
+.mg-proxy-state.mg-bad { color: var(--mg-danger); }
+.mg-proxy-link { width: 100%; box-sizing: border-box; font-family: ui-monospace, monospace; font-size: .85em; }
+.mg-proxy-qr { display: block; margin: 10px auto; max-width: 240px; width: 100%; height: auto; image-rendering: pixelated; border-radius: 8px; }
+.mg-proxy-details { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
+.mg-proxy-details .mg-info-row span:last-child { overflow-wrap: anywhere; text-align: right; }
+
+/* Connection status above the chat list, and the proxy shield */
+.mg-sidebar-head { position: relative; }
+.mg-proxy-shield { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); font-size: 14px; }
+.mg-proxy-shield-off { opacity: .45; }
+.mg-conn-status { padding: 4px 12px; font-size: .85em; color: var(--mg-muted); display: flex; align-items: center; gap: 6px; }
+.mg-conn-status::before { content: ""; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--mg-accent); border-top-color: transparent; animation: mg-conn-spin 1s linear infinite; flex-shrink: 0; }
+.mg-conn-status[data-state="offline"]::before { animation: none; border-color: var(--mg-muted); }
+@keyframes mg-conn-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .mg-conn-status::before { animation: none; } }
+
+/* Sponsored channel / PSA row */
+.mg-promo-item { order: -1; }
+.mg-promo-label { font-size: .72em; padding: 1px 6px; border-radius: 8px; background: color-mix(in srgb, var(--mg-accent) 18%, transparent); color: var(--mg-accent); white-space: nowrap; margin-left: 4px; }
+.mg-promo-banner { padding: 6px 12px; font-size: .85em; color: var(--mg-muted); border-bottom: 1px solid var(--mg-border); }
+.mg-link-btn { background: none; border: 0; padding: 0; color: var(--mg-accent); cursor: pointer; font: inherit; text-decoration: underline; }
+
+/* A chat in its own window: only the chat */
+body.mg-chat-window .mg-sidebar,
+body.mg-chat-window .mg-titlebar,
+body.mg-chat-window .mg-back,
+body.mg-chat-window .mg-rail,
+body.mg-chat-window .mg-community-column,
+body.mg-chat-window .mg-account-panel,
+body.mg-chat-window .mg-ph-appbar,
+body.mg-chat-window #workspace-chip { display: none !important; }
+body.mg-chat-window .mg-app { grid-template: "main" 1fr / 1fr !important; }
+body.mg-chat-window .mg-main { grid-area: main !important; }
+
+/* Dictation */
+.mg-dictate-btn[data-state="listening"], .mg-dictate-btn[data-state="recording"] { color: var(--mg-danger); }
+.mg-dictate-btn[data-state="working"] { opacity: .6; }
+.mg-dictation-bar { display: flex; align-items: center; gap: 8px; padding: 4px 8px; font-size: .85em; color: var(--mg-muted); }
+.mg-dictation-bar .mg-dictation-live { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-style: italic; }
+.mg-dictation-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--mg-danger); animation: mg-dictation-pulse 1.2s ease-in-out infinite; flex-shrink: 0; }
+@keyframes mg-dictation-pulse { 50% { opacity: .3; } }
+@media (prefers-reduced-motion: reduce) { .mg-dictation-dot { animation: none; } }
+
+/* Phone layout */
+body.mg-phone .mg-proxy-item { flex-wrap: wrap; }
+body.mg-phone .mg-proxy-actions { width: 100%; justify-content: flex-end; }
+body.mg-phone .mg-proxy-actions .mg-icon-btn { min-width: 40px; min-height: 40px; }
+body.mg-phone .mg-conn-status { padding: 6px 16px; }

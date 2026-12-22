@@ -24,7 +24,10 @@
     return cache.get(key);
   }
 
-  const autoOk = (m) => settings.auto_download_mb > 0 && (m.media.size || 0) <= settings.auto_download_mb * 1048576;
+  // The limit follows the network type and data saver (connectivity.js).
+  const autoMb = () => window.MelloGram.Connectivity?.autoDownloadMb?.(settings.auto_download_mb) ?? settings.auto_download_mb;
+  const autoplay = (on) => on && (window.MelloGram.Connectivity?.autoplayOk?.() ?? true);
+  const autoOk = (m) => autoMb() > 0 && (m.media.size || 0) <= autoMb() * 1048576;
 
   // Load when visible.
   const io = new IntersectionObserver((entries) => {
@@ -78,7 +81,7 @@
         if (url) box.replaceChildren(h("img", { src: url, alt: m.text ? m.text.slice(0, 80) : "Photo", onclick: () => viewer(url, "img") }));
       } catch (e) { box.replaceChildren(errorBox(e)); }
     };
-    if (autoOk(m) || (settings.full_photos && settings.auto_download_mb > 0)) whenVisible(box, () => load(true));
+    if (autoOk(m) || (settings.full_photos && autoMb() > 0)) whenVisible(box, () => load(true));
     else { whenVisible(box, () => load(false)); box.append(h("button", { class: "mg-media-load", text: `Load photo ${fmtSize(md.size)}`, onclick: (e) => { e.stopPropagation(); e.target.remove(); load(true); } })); }
     return box;
   }
@@ -92,7 +95,7 @@
         const url = await fileUrl(m, "full");
         if (!url) return;
         const v = h("video", { src: url, controls: !loop, playsInline: true, preload: "metadata" });
-        if (loop) { v.loop = true; v.muted = true; v.autoplay = settings.autoplay_gifs; v.addEventListener("click", () => (v.paused ? v.play() : v.pause())); }
+        if (loop) { v.loop = true; v.muted = true; v.autoplay = autoplay(settings.autoplay_gifs); v.addEventListener("click", () => (v.paused ? v.play() : v.pause())); }
         box.replaceChildren(v);
         if (!loop) v.play().catch(() => {});
       } catch (e) { box.replaceChildren(errorBox(e)); } finally { box.classList.remove("mg-loading"); }
@@ -118,7 +121,7 @@
     const box = h("div", { class: "mg-sticker", title: md.emoji ? `Sticker ${md.emoji}` : "Sticker" }, h("span", { class: "mg-sticker-emoji", text: md.emoji || "🙂" }));
     if (md.kind === "animated-sticker") whenVisible(box, () => lottie(m, box));
     else if (md.kind === "video-sticker") whenVisible(box, async () => {
-      try { const url = await fileUrl(m, "full"); if (url) { const v = h("video", { src: url, playsInline: true }); v.loop = true; v.muted = true; v.autoplay = settings.autoplay_video_stickers; box.replaceChildren(v); } } catch { /* keep emoji */ }
+      try { const url = await fileUrl(m, "full"); if (url) { const v = h("video", { src: url, playsInline: true }); v.loop = true; v.muted = true; v.autoplay = autoplay(settings.autoplay_video_stickers); box.replaceChildren(v); } } catch { /* keep emoji */ }
     });
     else whenVisible(box, async () => { try { const url = await fileUrl(m, "full"); if (url) box.replaceChildren(h("img", { src: url, alt: `Sticker ${md.emoji || ""}` })); } catch { /* keep emoji */ } });
     return box;
