@@ -654,7 +654,7 @@ impl Telegram {
     /// Whether the bot may already message you (`web_app_request_write_access`).
     pub async fn bot_can_write(&self, bot_id: i64) -> Result<bool> {
         let bot = self.input_user(bot_id).await?;
-        Ok(matches!(self.client.invoke(&tl::functions::bots::CanSendMessage { bot }).await?, tl::enums::Bool::BoolTrue))
+        Ok(self.client.invoke(&tl::functions::bots::CanSendMessage { bot }).await?)
     }
 
     /// Lets the bot message you. Only call after the user agreed.
