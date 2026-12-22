@@ -271,18 +271,34 @@ pub fn candidates(cfg: &RelayConfig, health: &HashMap<String, Health>) -> Vec<Up
     let usable = |u: &&Upstream| u.spec.as_ref().is_none_or(ProxySpec::connectable);
     let mut it = cfg.upstreams.iter().filter(usable);
     let Some(first) = it.next() else { return Vec::new() };
-    let mut out = vec![first.clone()];
-    if cfg.auto_switch {
-        let mut rest: Vec<&Upstream> = it.collect();
-        rest.sort_by_key(|u| match health.get(&u.id) {
-            Some(Health { ok: true, latency_ms: Some(ms), .. }) => (0, *ms),
-            None => (1, 0),
-            Some(_) => (2, 0),
-        });
+    if !cfg.auto_switch {
+        return vec![first.clone()];
+    }
+    let mut rest: Vec<&Upstream> = it.collect();
+    rest.sort_by_key(|u| match health.get(&u.id) {
+        Some(Health { ok: true, latency_ms: Some(ms), .. }) => (0, *ms),
+        None => (1, 0),
+        Some(_) => (2, 0),
+    });
+    // The selected route failed a moment ago: try the working ones first
+    // instead of waiting for it to time out again on every reconnect.
+    let failed_recently = health.get(&first.id).is_some_and(|h| !h.ok && now_secs().saturating_sub(h.checked_at) < RETRY_FAILED_AFTER);
+    let mut out = Vec::with_capacity(rest.len() + 1);
+    if failed_recently {
+        let working = rest.iter().take_while(|u| matches!(health.get(&u.id), Some(Health { ok: true, .. }))).count();
+        out.extend(rest[..working].iter().map(|u| (*u).clone()));
+        out.push(first.clone());
+        out.extend(rest[working..].iter().map(|u| (*u).clone()));
+    } else {
+        out.push(first.clone());
         out.extend(rest.into_iter().cloned());
     }
     out
 }
+
+/// With auto-switch, a selected route that failed is tried after the working
+/// ones for this long (seconds).
+pub const RETRY_FAILED_AFTER: u64 = 120;
 
 /// DC id for a Telegram address: learned table, then the well-known
 /// production ranges, then DC 2.
@@ -743,6 +759,14 @@ mod tests {
         let auto = RelayConfig { auto_switch: true, ..cfg.clone() };
         assert_eq!(ids(candidates(&auto, &health)), ["a", "c", "b", "d"]);
         assert!(candidates(&RelayConfig::default(), &health).is_empty());
+        // The selected route just failed: working routes go first.
+        let mut health = health;
+        health.insert("a".into(), Health { ok: false, latency_ms: None, error: Some("timed out".into()), checked_at: now_secs() });
+        assert_eq!(ids(candidates(&auto, &health)), ["c", "b", "a", "d"]);
+        assert_eq!(ids(candidates(&cfg, &health)), ["a"], "without auto-switch the choice is kept");
+        // An old failure no longer demotes it.
+        health.get_mut("a").unwrap().checked_at = now_secs() - RETRY_FAILED_AFTER - 1;
+        assert_eq!(ids(candidates(&auto, &health)), ["a", "c", "b", "d"]);
     }
 
     #[test]

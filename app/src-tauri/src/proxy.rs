@@ -56,6 +56,10 @@ pub struct DataPrefs {
     /// Follow the system "reduce data usage" hint (Save-Data).
     #[serde(default = "yes")]
     pub follow_system_saver: bool,
+    /// Saved at least once. Until then the Wi-Fi limit follows the single
+    /// limit from Media & Storage, so an older install keeps its choice.
+    #[serde(default)]
+    pub customized: bool,
 }
 
 fn wifi_mb() -> u32 {
@@ -70,7 +74,7 @@ fn yes() -> bool {
 
 impl Default for DataPrefs {
     fn default() -> Self {
-        Self { data_saver: false, wifi_mb: wifi_mb(), cellular_mb: cellular_mb(), autoplay_on_cellular: false, follow_system_saver: true }
+        Self { data_saver: false, wifi_mb: wifi_mb(), cellular_mb: cellular_mb(), autoplay_on_cellular: false, follow_system_saver: true, customized: false }
     }
 }
 
@@ -643,14 +647,29 @@ pub async fn connection_status(state: S<'_>) -> R<ConnectionStatus> {
     Ok(ConnectionStatus { state: st, proxy, relay_connections })
 }
 
+/// The saved data prefs, with the Wi-Fi limit taken from Media & Storage
+/// until the user saves this page once.
+fn effective_prefs(state: &AppState) -> DataPrefs {
+    let media_mb = state.store.lock().unwrap().settings.media.auto_download_mb;
+    seeded(load(&state.dir).data, media_mb)
+}
+
+pub fn seeded(prefs: DataPrefs, media_mb: u32) -> DataPrefs {
+    if prefs.customized {
+        prefs
+    } else {
+        DataPrefs { wifi_mb: media_mb.min(200), ..prefs }
+    }
+}
+
 #[tauri::command]
 pub fn get_data_prefs(state: S<'_>) -> DataPrefs {
-    load(&state.dir).data
+    effective_prefs(&state)
 }
 
 #[tauri::command]
 pub fn set_data_prefs(state: S<'_>, prefs: DataPrefs) -> R<()> {
-    let prefs = DataPrefs { wifi_mb: prefs.wifi_mb.min(200), cellular_mb: prefs.cellular_mb.min(200), ..prefs };
+    let prefs = DataPrefs { wifi_mb: prefs.wifi_mb.min(200), cellular_mb: prefs.cellular_mb.min(200), customized: true, ..prefs };
     update(&state, |c| {
         c.data = prefs;
         Ok(())
@@ -661,7 +680,7 @@ pub fn set_data_prefs(state: S<'_>, prefs: DataPrefs) -> R<()> {
 /// (`navigator.connection.type` / `effectiveType`) and its Save-Data hint.
 #[tauri::command]
 pub fn auto_download_limit(state: S<'_>, network: String, save_data: bool) -> u32 {
-    auto_download_for(&load(&state.dir).data, &network, save_data)
+    auto_download_for(&effective_prefs(&state), &network, save_data)
 }
 
 /// The auto-download limit (MB) for a network type and the saver flags.
@@ -738,7 +757,9 @@ mod tests {
         assert_eq!(auto_download_for(&p, "wifi", true), 0, "system saver followed");
         let off = DataPrefs { follow_system_saver: false, ..p.clone() };
         assert_eq!(auto_download_for(&off, "wifi", true), 15);
-        assert_eq!(auto_download_for(&DataPrefs { data_saver: true, ..p }, "wifi", false), 0);
+        assert_eq!(auto_download_for(&DataPrefs { data_saver: true, ..p.clone() }, "wifi", false), 0);
+        assert_eq!(seeded(p.clone(), 8).wifi_mb, 8, "older installs keep their Media & Storage limit");
+        assert_eq!(seeded(DataPrefs { customized: true, ..p }, 8).wifi_mb, 15);
     }
 
     #[test]

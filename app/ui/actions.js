@@ -121,6 +121,7 @@
 
   /** Opens a Telegram link inside the app. False when it is some other link. */
   async function openLink(url) {
+    if (window.MelloGram.Connectivity?.isProxyLink(url)) { await window.MelloGram.Connectivity.openProxyLink(url); return true; }
     const t = await call("open_link", { link: url });
     if (t.kind === "other") return false;
     if (t.kind === "invite") { await openInvite(t.hash); return true; }
