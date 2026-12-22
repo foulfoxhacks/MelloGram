@@ -11,6 +11,7 @@ pub mod stories;
 pub mod features;
 pub mod actions;
 pub mod admin;
+pub mod secret;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
@@ -568,6 +569,8 @@ pub enum TgEvent {
     /// New reaction counts. `partial`: which ones are yours is not included.
     Reactions { chat_id: i64, id: i32, reactions: Vec<mellogram_core::model::ReactionCount>, partial: bool },
     Disconnected { reason: String },
+    /// A Telegram secret-chat update, still encrypted (see `secret`).
+    Secret(secret::SecretUpdate),
 }
 
 /// False when the session itself is gone (signed out elsewhere, banned) or the
@@ -1710,7 +1713,7 @@ impl Telegram {
                     }
                     Ok(Update::Raw(raw)) => {
                         let self_id = me.self_id.load(std::sync::atomic::Ordering::Relaxed);
-                        match membership_from_raw(&raw.raw, self_id).or_else(|| sync_from_raw(&raw.raw)) {
+                        match membership_from_raw(&raw.raw, self_id).or_else(|| sync_from_raw(&raw.raw)).or_else(|| secret::event_from_raw(&raw.raw)) {
                             Some(ev) => ev,
                             None => continue,
                         }

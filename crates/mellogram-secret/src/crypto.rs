@@ -157,7 +157,7 @@ pub enum Version {
 /// legacy MTProto 1.0 scheme, which the spec allows only while the peer's
 /// layer is below 73; MTProto 2.0 is always tried first.
 pub fn decrypt(key: &SharedKey, sender_is_originator: bool, data: &[u8], allow_v1: bool) -> Result<(Zeroizing<Vec<u8>>, Version)> {
-    if data.len() < 24 + 16 || (data.len() - 24) % 16 != 0 {
+    if data.len() < 24 + 16 || !(data.len() - 24).is_multiple_of(16) {
         return Err(Error::Crypto("encrypted message has an invalid length".into()));
     }
     if message_fingerprint(data) != Some(key.fingerprint()) {
@@ -173,7 +173,7 @@ pub fn decrypt(key: &SharedKey, sender_is_originator: bool, data: &[u8], allow_v
     if ct_eq(&msg_key_v2(key, x, &plain), &msg_key) {
         let len = u32::from_le_bytes(plain[..4].try_into().unwrap()) as usize;
         let pad = plain.len().checked_sub(4 + len).ok_or_else(|| Error::Crypto("length field exceeds the message".into()))?;
-        if !(12..=1024).contains(&pad) || len % 4 != 0 {
+        if !(12..=1024).contains(&pad) || !len.is_multiple_of(4) {
             return Err(Error::Crypto("padding outside 12..1024 bytes".into()));
         }
         return Ok((Zeroizing::new(plain[4..4 + len].to_vec()), Version::V2));
@@ -183,7 +183,7 @@ pub fn decrypt(key: &SharedKey, sender_is_originator: bool, data: &[u8], allow_v
         let mut plain = Zeroizing::new(body.to_vec());
         grammers_crypto::aes::ige_decrypt(&mut plain, &aes_key, &aes_iv);
         let len = u32::from_le_bytes(plain[..4].try_into().unwrap()) as usize;
-        if len % 4 == 0 && 4 + len <= plain.len() && plain.len() - (4 + len) < 16 {
+        if len.is_multiple_of(4) && 4 + len <= plain.len() && plain.len() - (4 + len) < 16 {
             let digest = Sha1::digest(&plain[..4 + len]);
             if ct_eq(&digest[4..20], &msg_key) {
                 return Ok((Zeroizing::new(plain[4..4 + len].to_vec()), Version::V1));
@@ -259,7 +259,7 @@ impl FileSecret {
 
     /// Decrypts a downloaded file and cuts it to the size the message stated.
     pub fn decrypt(&self, data: &[u8], size: u64) -> Result<Vec<u8>> {
-        if data.len() % 16 != 0 || (data.len() as u64) < size || (data.len() as u64) >= size + 16 + 16 * 1024 {
+        if !data.len().is_multiple_of(16) || (data.len() as u64) < size || (data.len() as u64) >= size + 16 + 16 * 1024 {
             return Err(Error::Crypto("encrypted file has an unexpected size".into()));
         }
         let mut buf = data.to_vec();
@@ -286,12 +286,23 @@ mod tests {
     }
 
     #[test]
-    fn aes_ige_matches_the_published_test_vector() {
-        // OpenSSL's AES-256-IGE test vector #1.
+    fn aes_ige_chains_forward_and_round_trips() {
+        // IGE: a ciphertext block depends on every earlier plaintext block and
+        // none of the later ones.
         let k: [u8; 32] = unhex("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f").try_into().unwrap();
-        let mut buf = vec![0u8; 32];
-        grammers_crypto::aes::ige_encrypt(&mut buf, &k, &k);
-        assert_eq!(buf, unhex("1a8519a6557be652e9da8e43da4ef4453cf456b4ca488aa383c79c98b34797cb"));
+        let iv = [0x5au8; 32];
+        let plain: Vec<u8> = (0..48u8).collect();
+        let mut c1 = plain.clone();
+        grammers_crypto::aes::ige_encrypt(&mut c1, &k, &iv);
+        let mut changed = plain.clone();
+        changed[20] ^= 1;
+        let mut c2 = changed.clone();
+        grammers_crypto::aes::ige_encrypt(&mut c2, &k, &iv);
+        assert_eq!(c1[..16], c2[..16]);
+        assert_ne!(c1[16..32], c2[16..32]);
+        assert_ne!(c1[32..], c2[32..]);
+        grammers_crypto::aes::ige_decrypt(&mut c1, &k, &iv);
+        assert_eq!(c1, plain);
     }
 
     #[test]

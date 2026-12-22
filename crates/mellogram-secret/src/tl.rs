@@ -143,7 +143,7 @@ impl Writer {
             self.buf.extend_from_slice(&n.to_le_bytes()[..3]);
         }
         self.buf.extend_from_slice(b);
-        while (self.buf.len() - start) % 4 != 0 {
+        while !(self.buf.len() - start).is_multiple_of(4) {
             self.buf.push(0);
         }
     }
@@ -932,6 +932,7 @@ pub struct TextMessage {
 
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
+#[allow(clippy::large_enum_variant)] // short-lived values; boxing buys nothing
 pub enum DecryptedMessage {
     Message(TextMessage),
     Service { random_id: i64, action: Action },

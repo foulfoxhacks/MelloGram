@@ -90,15 +90,20 @@ impl SeqState {
             return Err(Error::Protocol("too many messages missing".into()));
         }
         self.pending.entry(out_seq_no).or_insert_with(|| payload.to_vec());
-        let resend = if self.resend_requested.is_none() {
-            // start: the out_seq_no expected next; end: the one before this.
-            let range = (self.current_in_seq_no(), out_seq_no - 2);
-            self.resend_requested = Some(range);
-            Some(range)
-        } else {
-            None
-        };
-        Ok(Verdict::Queued { resend })
+        Ok(Verdict::Queued { resend: self.next_hole() })
+    }
+
+    /// The hole to ask the peer to resend, if messages are waiting behind one
+    /// and it has not been asked for yet: from the out_seq_no expected next to
+    /// the one before the first queued message.
+    pub fn next_hole(&mut self) -> Option<(i32, i32)> {
+        if self.resend_requested.is_some() {
+            return None;
+        }
+        let first = *self.pending.keys().next()?;
+        let range = (self.current_in_seq_no(), first - 2);
+        self.resend_requested = Some(range);
+        Some(range)
     }
 
     /// The next queued payload that is now in order, if any; advances.
@@ -216,8 +221,9 @@ mod tests {
         assert_eq!(s.take_ready().as_deref(), Some(&b"5"[..]));
         assert!(s.take_ready().is_none());
         assert_eq!(s.resend_requested, None);
-        // Next out-of-order message asks for the 7..9 hole.
-        assert_eq!(s.classify(0, 13, b"13").unwrap(), Verdict::Queued { resend: Some((7, 9)) });
+        // The remaining 7..9 hole is asked for right away, once.
+        assert_eq!(s.next_hole(), Some((7, 9)));
+        assert_eq!(s.classify(0, 13, b"13").unwrap(), Verdict::Queued { resend: None });
     }
 
     #[test]

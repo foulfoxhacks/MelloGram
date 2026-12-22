@@ -74,7 +74,7 @@ pub struct SecretChat {
     #[serde(default)]
     drop_prev_on_new_key: bool,
     /// Key visualisation (fixed at creation; key changes do not alter it).
-    visualization: Option<[u8; 36]>,
+    visualization: Option<Vec<u8>>,
     pub peer_layer: i32,
     /// The layer we advertise in every wrapper (MY_LAYER; settable in tests).
     #[serde(default = "my_layer")]
@@ -109,6 +109,7 @@ pub struct Outgoing {
 
 /// Something the app should show or act on after a receive.
 #[derive(Debug, Clone, PartialEq)]
+#[allow(clippy::large_enum_variant)] // short-lived values; boxing buys nothing
 pub enum Event {
     Message(tl::TextMessage),
     /// A message whose body this client could not read (newer layer).
@@ -197,7 +198,7 @@ impl SecretChat {
     }
 
     pub fn visualization(&self) -> Option<[u8; 36]> {
-        self.visualization
+        self.visualization.as_deref().and_then(|v| v.try_into().ok())
     }
 
     /// The layer messages are written in: what both sides understand.
@@ -208,7 +209,7 @@ impl SecretChat {
     fn install_first_key(&mut self, key: SharedKey, now: i64) {
         // New chats start on the current layer, so the "layer 46" key and the
         // initial key are the same one.
-        self.visualization = Some(dh::visualization(&key, &key));
+        self.visualization = Some(dh::visualization(&key, &key).to_vec());
         self.key = Some(key);
         self.key_since = now;
         self.key_uses = 0;
@@ -435,6 +436,11 @@ impl SecretChat {
                     if let Payload::Layered { header, message } = tl::read_payload(&next)? {
                         self.process(header, message, now, out, false)?;
                     }
+                }
+                // A later hole that was waiting behind the filled one.
+                if let Some((start, end)) = self.seq.next_hole() {
+                    let req = self.encrypt(DecryptedMessage::Service { random_id: random_i64()?, action: Action::Resend { start_seq_no: start, end_seq_no: end } })?;
+                    out.replies.push(req);
                 }
                 // The re-key acceptor drops the old key once nothing is missing.
                 if self.seq.gapless() && matches!(self.rekey, Rekey::None) && !self.drop_prev_on_new_key {
