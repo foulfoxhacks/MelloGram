@@ -5,9 +5,14 @@
 //   • join by link, leave, clear, mark as unread
 //   • sponsored messages in channels, which Telegram's API terms require
 import { showDialog, showMenu } from "./message-tools.js";
+import { MAX_FILE, formatBytes, progressLabel } from "./media-paging.js";
 
-/** The relay passes 8 MiB per connection, so larger files cannot get through. */
-export const MAX_UPLOAD = 4 * 1024 * 1024;
+/**
+ * Telegram's own limit (2000 MiB). Uploads go through the media relay in
+ * parts (saveBigFilePart above 10 MiB), so the relay's per-connection budget
+ * no longer caps file size.
+ */
+export const MAX_UPLOAD = MAX_FILE;
 const ALBUM = 10;
 
 export function el(tag, props = {}, ...children) {
@@ -43,12 +48,19 @@ export function buttonAction(button) {
   return { kind: "unsupported" };
 }
 
+/** A unix time as the value of a datetime-local input, in local time. */
+export function scheduleInput(unix) {
+  const d = new Date(unix * 1000);
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 export function inlineRows(message) {
   const markup = message.raw?.replyMarkup;
   return markup?._ === "replyInlineMarkup" ? markup.rows.map((r) => r.buttons) : [];
 }
 
-export function installActions({ client, sdk, signal, selected, refreshSoon, reloadChats, deselect, status, parseFormatting }) {
+export function installActions({ client, sdk, signal, selected, refreshSoon, reloadChats, deselect, status, parseFormatting, target = () => selected()?.inputPeer, sendTarget = () => ({}), moreItems = () => [] }) {
   const say = (text) => { status.textContent = text; };
   const fail = (e, fallback) => say(sdk.telegramError(e, fallback));
   const composer = document.getElementById("compose");
@@ -62,26 +74,26 @@ export function installActions({ client, sdk, signal, selected, refreshSoon, rel
     const chat = selected();
     if (!chat || uploading || !files.length) return;
     const { albums, tooLarge } = planUploads(files);
-    if (tooLarge.length) say(`${tooLarge[0].name} is over the browser's 4 MiB limit. Send it from the MelloGram app.`);
+    if (tooLarge.length) say(`${tooLarge[0].name} is over Telegram's ${formatBytes(MAX_UPLOAD)} limit.`);
     if (!albums.length) return;
     uploading = true;
     const caption = draft.value.trim() ? parseFormatting(draft.value) : undefined;
     try {
       for (const [i, items] of albums.entries()) {
         const withCaption = items.map((item, n) => (i === 0 && n === 0 && caption ? { ...item, caption } : item));
-        const progressCallback = items.length === 1 ? (sent, total) => say(`Uploading… ${Math.round((sent / total) * 100)}%`) : (n) => say(`Uploading ${n + 1} of ${items.length}…`);
-        const params = { progressCallback, schedule: scheduleDate, abortSignal: signal };
-        if (items.length === 1) await client.sendMedia(chat.inputPeer, withCaption[0], params);
-        else await client.sendMediaGroup(chat.inputPeer, withCaption, params);
+        const progressCallback = items.length === 1 ? (sent, total) => say(`Uploading… ${progressLabel(sent, total)}`) : (n) => say(`Uploading ${n + 1} of ${items.length}…`);
+        const params = { ...sendTarget(), progressCallback, schedule: scheduleDate, abortSignal: signal };
+        if (items.length === 1) await client.sendMedia(target(), withCaption[0], params);
+        else await client.sendMediaGroup(target(), withCaption, params);
       }
       if (caption) draft.value = "";
-      say(tooLarge.length ? `Sent, except ${tooLarge.length} file${tooLarge.length === 1 ? "" : "s"} over 4 MiB.` : "Sent.");
+      say(tooLarge.length ? `Sent, except ${tooLarge.length} file${tooLarge.length === 1 ? "" : "s"} over ${formatBytes(MAX_UPLOAD)}.` : "Sent.");
       refreshSoon();
     } catch (e) { fail(e, "The upload was not confirmed. Refresh messages before trying again."); }
     finally { uploading = false; }
   }
   const picker = el("input", { type: "file", multiple: true, hidden: true, onchange: () => { const files = [...picker.files]; picker.value = ""; void sendFiles(files); } });
-  const attach = el("button", { type: "button", class: "mw-icon-btn", title: "Send photos or files (up to 4 MiB each)", "aria-label": "Send photos or files", text: "📎", onclick: () => picker.click() });
+  const attach = el("button", { type: "button", class: "mw-icon-btn", title: "Send photos or files (up to 2 GB each)", "aria-label": "Send photos or files", text: "📎", onclick: () => picker.click() });
   (composer.querySelector(".mw-compose-tools") || composer).prepend(attach, picker);
   composer.addEventListener("paste", (e) => {
     const files = [...(e.clipboardData?.files || [])];
@@ -103,7 +115,7 @@ export function installActions({ client, sdk, signal, selected, refreshSoon, rel
         if (!(date.getTime() > Date.now() + 10e3)) return say("Pick a time in the future.");
         close();
         try {
-          await client.sendText(chat.inputPeer, parseFormatting(draft.value), { schedule: date });
+          await client.sendText(target(), parseFormatting(draft.value), { ...sendTarget(), schedule: date });
           draft.value = "";
           say(`Scheduled for ${date.toLocaleString()}.`);
         } catch (e) { fail(e, "Not scheduled."); }
@@ -121,11 +133,37 @@ export function installActions({ client, sdk, signal, selected, refreshSoon, rel
           const act = (fn) => async () => { try { await fn(); await load(); } catch (e) { fail(e, "That didn't work."); } };
           body.replaceChildren(...(list.length ? list.map((m) => el("div", { class: "mw-privacy-row" },
             el("span", { text: `${new Date(m.date * 1000).toLocaleString()} · ${(m.message || "Attachment").slice(0, 120)}` }),
+            button("Edit", () => editScheduled(chat, m, load), "mw-ghost"),
             button("Send now", act(() => client.sendScheduled(chat.inputPeer, [m.id])), "mw-ghost"),
             button("Delete", act(() => client.deleteScheduledMessages(chat.inputPeer, [m.id])), "mw-ghost"))) : [el("p", { class: "mw-muted", text: "Nothing is scheduled in this chat." })]));
         } catch (e) { body.replaceChildren(el("p", { class: "mw-muted", text: sdk.telegramError(e, "Scheduled messages are unavailable.") })); }
       };
       await load();
+    });
+  }
+
+  /** Changes a scheduled message's text and/or time (messages.editMessage with schedule_date). */
+  function editScheduled(chat, m, reload) {
+    showDialog("Edit scheduled message", (body, close) => {
+      const area = el("textarea", { rows: "4", "aria-label": "Message" });
+      area.value = m.message || "";
+      area.disabled = !m.message && Boolean(m.media);
+      const at = el("input", { type: "datetime-local", "aria-label": "Send at" });
+      at.value = scheduleInput(m.date);
+      const note = el("p", { class: "mw-muted", role: "status" });
+      body.append(area, at, note, button("Save", async () => {
+        const date = new Date(at.value);
+        if (!(date.getTime() > Date.now() + 10e3)) { note.textContent = "Pick a time in the future."; return; }
+        const formatted = area.disabled ? null : parseFormatting(area.value);
+        if (formatted && !formatted.text.trim()) { note.textContent = "The message can't be empty."; return; }
+        try {
+          await client.call({ _: "messages.editMessage", peer: chat.inputPeer, id: m.id, scheduleDate: Math.floor(date.getTime() / 1000),
+            ...(formatted ? { message: formatted.text, entities: formatted.entities } : {}) });
+          close();
+          say(`Rescheduled for ${date.toLocaleString()}.`);
+          await reload();
+        } catch (e) { note.textContent = sdk.telegramError(e, "Not saved."); }
+      }, "mw-primary"));
     });
   }
 
@@ -178,6 +216,7 @@ export function installActions({ client, sdk, signal, selected, refreshSoon, rel
       posting && { label: "Scheduled messages", run: scheduled },
       { label: "Mark as unread", run: async () => { try { await client.markChatUnread(chat.inputPeer); deselect(); await reloadChats(); } catch (x) { fail(x, "Not marked."); } } },
       chat.kind === "user" && { label: "Clear history…", danger: true, run: () => confirm("Clear history?", `This deletes the messages with ${chat.displayName} from your account on every device. They keep their copy. It can't be undone.`, "Clear", async () => { await client.deleteHistory(chat.inputPeer, { mode: "clear" }); say("History cleared."); refreshSoon(); }) },
+      ...moreItems(chat),
       chat.kind !== "user" && { label: chat.kind === "channel" ? "Leave channel…" : "Leave group…", danger: true, run: () => confirm(`Leave ${chat.displayName}?`, "You will stop getting its messages. A private chat needs a new invite to come back.", "Leave", async () => { await client.leaveChat(chat.inputPeer); await gone("You left the chat."); }) },
     ].filter(Boolean));
   } });
