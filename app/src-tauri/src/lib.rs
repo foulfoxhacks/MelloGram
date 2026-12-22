@@ -21,6 +21,7 @@ mod parity;
 mod extras;
 mod features;
 mod admin;
+mod calls;
 mod accounts;
 mod mellorpc;
 mod state;
@@ -43,9 +44,9 @@ fn create_main_window(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>
         let config = app.config().app.windows.iter().find(|w| w.label == "main").cloned().ok_or("the main window is missing from tauri.conf.json")?;
         tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?
             .on_permission_request(|_, kind| match kind {
-                PermissionKind::Microphone => PermissionResponse::Allow,
-                // Round video messages; the camera only starts when you press record.
-                PermissionKind::Camera => PermissionResponse::Allow,
+                // Microphone: voice notes and calls. Camera and screen capture:
+                // video calls and screen sharing, only ever started by the user.
+                PermissionKind::Microphone | PermissionKind::Camera | PermissionKind::DisplayCapture => PermissionResponse::Allow,
                 _ => PermissionResponse::Default,
             })
             .build()?;
@@ -142,6 +143,41 @@ pub fn run() {
             commands::check_for_update,
             network::get_network_settings,
             network::set_network_settings,
+            calls::call_capabilities,
+            calls::call_config,
+            calls::call_request,
+            calls::call_accept,
+            calls::call_discard,
+            calls::call_signal,
+            calls::call_rate,
+            calls::call_save_debug,
+            calls::call_active,
+            calls::call_history,
+            calls::call_history_delete,
+            calls::group_call_for_chat,
+            calls::group_call_create,
+            calls::group_call_get,
+            calls::group_call_join,
+            calls::group_call_leave,
+            calls::group_call_end,
+            calls::group_call_participants,
+            calls::group_call_edit_participant,
+            calls::group_call_record,
+            calls::group_call_set_title,
+            calls::group_call_settings,
+            calls::group_call_invite_link,
+            calls::group_call_invite,
+            calls::group_call_start_scheduled,
+            calls::group_call_subscribe,
+            calls::group_call_present,
+            calls::group_call_stop_presenting,
+            calls::group_call_check,
+            calls::group_call_rtmp,
+            calls::group_call_join_as,
+            calls::call_sdp_munge,
+            calls::call_sdp_local,
+            calls::call_sdp_answer,
+            calls::call_video_constraints,
             parity::react_message,
             parity::forward_messages,
             parity::pin_message,

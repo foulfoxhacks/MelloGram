@@ -79,6 +79,8 @@ pub enum UiEvent {
     Draft { chat_id: i64, text: Option<String> },
     /// New reaction counts; `partial` ones do not say which are yours.
     Reactions { chat_id: i64, id: i32, reactions: Vec<mellogram_core::model::ReactionCount>, partial: bool },
+    /// A call event (see `mellogram_telegram::calls::CallEvent`).
+    Call { call: mellogram_telegram::calls::CallEvent },
     /// Nothing for the UI (internal bookkeeping only).
     Quiet,
 }
@@ -643,6 +645,10 @@ impl AppState {
             TgEvent::ReadByYou { chat_id, unread } => UiEvent::ReadByYou { chat_id, unread },
             TgEvent::Draft { chat_id, text } => UiEvent::Draft { chat_id, text },
             TgEvent::Reactions { chat_id, id, reactions, partial } => UiEvent::Reactions { chat_id, id, reactions, partial },
+            TgEvent::Call { call } => {
+                crate::calls::on_event(self, &call);
+                UiEvent::Call { call }
+            }
         }
     }
 

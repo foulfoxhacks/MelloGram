@@ -12,6 +12,7 @@ pub mod features;
 pub mod actions;
 pub mod admin;
 pub mod media_parity;
+pub mod calls;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
@@ -569,6 +570,8 @@ pub enum TgEvent {
     /// New reaction counts. `partial`: which ones are yours is not included.
     Reactions { chat_id: i64, id: i32, reactions: Vec<mellogram_core::model::ReactionCount>, partial: bool },
     Disconnected { reason: String },
+    /// A voice/video call or group call event (see [`calls::CallEvent`]).
+    Call { call: calls::CallEvent },
 }
 
 /// False when the session itself is gone (signed out elsewhere, banned) or the
@@ -771,6 +774,8 @@ pub struct Telegram {
     /// Stickers and GIFs offered in the picker, by document id, so one can be
     /// sent or previewed without fetching the set again (bounded).
     pub(crate) docs: std::sync::Mutex<std::collections::HashMap<i64, tl::types::Document>>,
+    /// One-to-one and group call state (see [`calls`]).
+    pub(crate) calls: calls::CallManager,
 }
 
 impl Telegram {
@@ -796,6 +801,7 @@ impl Telegram {
             photo_dcs: std::sync::Mutex::new(std::collections::HashMap::new()),
             logout_tokens: std::sync::Mutex::new(config.logout_tokens),
             docs: std::sync::Mutex::new(std::collections::HashMap::new()),
+            calls: calls::CallManager::default(),
         }))
     }
 
@@ -1693,6 +1699,7 @@ impl Telegram {
         if self.self_id.load(std::sync::atomic::Ordering::Relaxed) == 0 {
             let _ = self.me().await;
         }
+        self.start_calls(tx.clone());
         let me = Arc::clone(self);
         tokio::spawn(async move {
             let mut failures = 0u32;
@@ -1708,6 +1715,10 @@ impl Telegram {
                             let _ = tx.send(TgEvent::Membership(ev));
                         }
                         TgEvent::NewMessage(convert(&m))
+                    }
+                    Ok(Update::Raw(raw)) if calls::is_call_update(&raw.raw) => {
+                        me.queue_call_update(raw.raw);
+                        continue;
                     }
                     Ok(Update::Raw(raw)) => {
                         let self_id = me.self_id.load(std::sync::atomic::Ordering::Relaxed);

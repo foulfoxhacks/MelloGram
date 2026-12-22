@@ -17,3 +17,10 @@ serde.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 tokio = { workspace = true, features = ["fs"] }
+# Calls: DH key exchange, key fingerprints and the signaling encryption.
+num-bigint = "0.5"
+sha1 = "0.11"
+sha2 = "0.11"
+aes = "0.9"
+ctr = "0.10"
+serde_json.workspace = true

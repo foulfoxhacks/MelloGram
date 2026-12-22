@@ -68,7 +68,75 @@ function mock() {
     media_file: () => ({ url: "logo.png" }), open_ttl_media: () => null, purge_message_media: () => 1, chat_photo_video: () => null,
     send_rich_media: ({ request }) => ({ status: "sent", latency_ms: 5, more: [], message: msg(request.chat_id, Math.floor(Math.random() * 1e6) + 1000, request.text, { outgoing: true, has_media: true, media: { kind: { photo: "photo", video: "video", round: "round-video", audio: "audio", file: "document" }[request.media.kind], ttl_seconds: request.media.ttl_seconds, view_once: request.media.ttl_seconds === 2147483647, title: request.media.audio?.title, performer: request.media.audio?.performer, duration: request.media.video?.duration ?? request.media.audio?.duration, file_name: request.media.file_name } }) }),
     sticker_set_of: () => ({ short_name: "s", title: "Set", installed: false }), get_message: () => null, create_invite: () => ({ link: "https://t.me/+new" }), add_members: () => 1,
+    ...callAnswers(),
   };
+  // ---- calls: a loopback "other side" so the call UI and WebRTC can be tried without an account ----
+  function callAnswers() {
+    const emit = (c) => window.MG_EMIT("mg://event", { type: "call", call: c });
+    const emojis = ["😉", "🐼", "🍕", "🚀"];
+    let remote = null, callId = null;
+    const ready = (outgoing, video) => emit({ kind: "ready", call_id: callId, user_id: 11, outgoing, video, emojis, ice_servers: [], p2p_allowed: true, version: "10.0.0", custom_parameters: null });
+    function ensureRemote() {
+      if (!remote) {
+        remote = new RTCPeerConnection();
+        try { const ctx = new AudioContext(); const o = ctx.createOscillator(); const d = ctx.createMediaStreamDestination(); o.frequency.value = 330; o.connect(d); o.start(); remote.addTrack(d.stream.getAudioTracks()[0], d.stream); } catch {}
+        remote.onicecandidate = (e) => e.candidate && emit({ kind: "signaling", call_id: callId, data: JSON.stringify({ "@type": "candidate", sdp: e.candidate.candidate, mid: e.candidate.sdpMid, mline: e.candidate.sdpMLineIndex }) });
+      }
+    }
+    async function remoteOffer() {
+      ensureRemote();
+      remote.addTransceiver("video", { direction: "recvonly" });
+      await remote.setLocalDescription();
+      emit({ kind: "signaling", call_id: callId, data: JSON.stringify({ "@type": "offer", sdp: remote.localDescription.sdp }) });
+    }
+    async function remoteSignal(data) {
+      const m = JSON.parse(data);
+      ensureRemote();
+      if (m["@type"] === "answer") await remote.setRemoteDescription({ type: "answer", sdp: m.sdp });
+      else if (m["@type"] === "offer") {
+        await remote.setRemoteDescription({ type: "offer", sdp: m.sdp });
+        await remote.setLocalDescription();
+        emit({ kind: "signaling", call_id: callId, data: JSON.stringify({ "@type": "answer", sdp: remote.localDescription.sdp }) });
+        emit({ kind: "signaling", call_id: callId, data: JSON.stringify({ "@type": "MediaState", muted: false, lowBattery: false, videoState: "inactive", videoRotation: 0, screencastState: "inactive" }) });
+      } else if (m["@type"] === "candidate") await remote.addIceCandidate({ candidate: m.sdp, sdpMid: m.mid, sdpMLineIndex: m.mline }).catch(() => {});
+    }
+    const end = (reason) => { remote?.close(); remote = null; const id = callId; callId = null; if (id) emit({ kind: "ended", call_id: id, access_hash: "1", reason, duration: 12, need_rating: reason === "hangup", need_debug: false, video: false }); };
+    window.MG_FAKE_INCOMING = (video = false) => { callId = String(Date.now()); emit({ kind: "incoming", call_id: callId, user_id: 11, name: "Ada", photo: null, video }); };
+    const gcall = { id: "77", access_hash: "88", chat_id: -1000000000021, title: "Weekly sync", participants_count: 3, join_muted: false, can_change_join_muted: true, can_start_video: true, rtmp_stream: false, record_start_date: null, record_video_active: false, schedule_date: null, schedule_start_subscribed: false, unmuted_video_limit: 30, creator: true, conference: false, listeners_hidden: false, invite_link: null, version: 1, discarded: false, duration: null };
+    const member = (peer_id, name, o) => ({ peer_id, name, photo: null, is_self: false, muted: true, can_self_unmute: true, muted_by_you: false, left: false, just_joined: false, raise_hand: false, volume: null, volume_by_admin: false, source: 1000 + peer_id, about: null, date: now - 100, active_date: now - peer_id, video: null, presentation: null, ...o });
+    const members = [member(1, "Me", { is_self: true }), member(11, "Ada", { muted: false }), member(31, "Lin", { raise_hand: true, can_self_unmute: false })];
+    const flip = (sdp) => sdp.split("\r\n").filter((l) => !/^a=(ssrc|candidate|ice-options|msid)/.test(l)).map((l) => l.replace("a=setup:actpass", "a=setup:active").replace(/^a=(sendonly|recvonly)$/, (_, d) => (d === "sendonly" ? "a=recvonly" : "a=sendonly"))).join("\r\n");
+    return {
+      chat_admin: () => ({ kind: "supergroup", creator: true, rights: null, defaults: {}, slow_mode: 0, slow_mode_supported: true }),
+      call_capabilities: () => ({ platform: "windows", relay_only: false, library_versions: ["10.0.0"] }),
+      call_config: () => "{}",
+      call_request: ({ video }) => { callId = String(Date.now()); setTimeout(() => emit({ kind: "state", call_id: callId, state: "ringing" }), 600); setTimeout(() => emit({ kind: "state", call_id: callId, state: "exchanging-keys" }), 1800); setTimeout(() => ready(true, video), 2200); return callId; },
+      call_accept: () => { setTimeout(() => ready(false, false), 400); setTimeout(() => remoteOffer().catch((e) => console.warn("fake remote", e)), 900); return null; },
+      call_discard: ({ reason }) => { setTimeout(() => end(reason || "hangup"), 100); return null; },
+      call_signal: ({ data }) => { remoteSignal(data).catch((e) => console.warn("fake remote", e)); return null; },
+      call_rate: () => null, call_save_debug: () => null, call_active: () => null,
+      call_history: ({ missed }) => [
+        { chat_id: 11, message_id: 50, date: now - 3600, outgoing: false, video: false, reason: "missed", duration: null, name: "Ada", photo: null },
+        { chat_id: 31, message_id: 49, date: now - 7200, outgoing: true, video: true, reason: "hangup", duration: 754, name: "Lin", photo: null },
+        { chat_id: -1000000000021, message_id: 48, date: now - 86400, outgoing: false, video: false, reason: "group", duration: 3000, name: "Workshop", photo: null },
+      ].filter((c) => !missed || c.reason === "missed"),
+      call_history_delete: () => null,
+      group_call_for_chat: ({ chatId }) => (chatId === -1000000000021 ? gcall : null),
+      group_call_create: ({ chatId, title }) => ({ ...gcall, chat_id: chatId, title }),
+      group_call_get: () => ({ call: gcall, participants: members, next_offset: "" }),
+      group_call_participants: () => ({ participants: members, next_offset: "", version: 1 }),
+      group_call_join: () => JSON.stringify({ transport: { ufrag: "fake", pwd: "fakepasswordfakepassword", fingerprints: [{ hash: "sha-256", fingerprint: "00", setup: "active" }], candidates: [] } }),
+      group_call_present: () => JSON.stringify({ transport: { ufrag: "fake", pwd: "fakepasswordfakepassword", fingerprints: [{ hash: "sha-256", fingerprint: "00", setup: "active" }], candidates: [] } }),
+      group_call_leave: () => null, group_call_end: () => null, group_call_edit_participant: () => null, group_call_record: () => null, group_call_set_title: () => null, group_call_settings: () => null,
+      group_call_invite_link: () => "https://t.me/workshop?videochat=abc", group_call_invite: () => null, group_call_start_scheduled: () => null, group_call_subscribe: () => null, group_call_stop_presenting: () => null,
+      group_call_check: ({ sources }) => sources, group_call_rtmp: () => ({ url: "rtmps://dc4-1.rtmp.t.me/s/", key: "1234:secret-key" }),
+      group_call_join_as: () => [person(1, "Me"), { ...person(-1000000000022, "News"), kind: "channel" }],
+      call_sdp_munge: ({ offer }) => offer,
+      call_sdp_local: ({ offer }) => ({ payload: "{}", audio_ssrc: Number((offer.match(/a=ssrc:(\d+)/) || [0, 1])[1]), video_ssrcs: [] }),
+      call_sdp_answer: ({ offer }) => ({ sdp: flip(offer), stream: false }),
+      call_video_constraints: () => "{}",
+    };
+  }
   const quiet = /^(mark_read|typing|save_draft|set_|edit_|delete_|send_|leave_|clear_|read_|react_|pin_|unpin_|start_|sponsored_event|order_|terminate_|answer_|revoke_|create_|end_|add_contact|mark_unread|install_|join_chat|discard_)/;
   window.MG_MOCK = {
     async invoke(cmd, args = {}) {
