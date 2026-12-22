@@ -3022,6 +3022,7 @@ dependencies = [
  "mellogram-core",
  "mellogram-e2e",
  "mellogram-plugins",
+ "mellogram-secret",
  "mellogram-telegram",
  "mellogram-voice",
  "melloid-core",
@@ -3084,6 +3085,22 @@ dependencies = [
  "regex",
  "serde_json",
  "url",
+]
+
+[[package]]
+name = "mellogram-secret"
+version = "0.1.0"
+dependencies = [
+ "getrandom 0.4.4",
+ "grammers-crypto",
+ "md5",
+ "num-bigint",
+ "serde",
+ "serde_json",
+ "sha1",
+ "sha2 0.11.3",
+ "thiserror 2.0.21",
+ "zeroize",
 ]
 
 [[package]]

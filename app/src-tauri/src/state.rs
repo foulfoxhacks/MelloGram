@@ -566,6 +566,7 @@ impl AppState {
                     }
                     TgEvent::Edited(m) => state.traffic.record("in", "telegram", "updates.editMessage", m.text.len() as u64, "edit"),
                     TgEvent::Disconnected { .. } => Counters::bump(&state.counters.disconnects),
+                    TgEvent::Secret(u) => crate::secret_chats::on_update(&state.app, u.clone()),
                     _ => {}
                 }
                 let changed = matches!(event, TgEvent::ChatChanged { .. });
@@ -649,6 +650,8 @@ impl AppState {
                 crate::calls::on_event(self, &call);
                 UiEvent::Call { call }
             }
+            // Handled by `secret_chats`, which emits its own events.
+            TgEvent::Secret(_) => UiEvent::Quiet,
         }
     }
 

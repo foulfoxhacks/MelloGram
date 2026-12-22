@@ -13,6 +13,7 @@ pub mod actions;
 pub mod admin;
 pub mod media_parity;
 pub mod calls;
+pub mod secret;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
@@ -572,6 +573,8 @@ pub enum TgEvent {
     Disconnected { reason: String },
     /// A voice/video call or group call event (see [`calls::CallEvent`]).
     Call { call: calls::CallEvent },
+    /// A Telegram secret-chat update, still encrypted (see `secret`).
+    Secret(secret::SecretUpdate),
 }
 
 /// False when the session itself is gone (signed out elsewhere, banned) or the
@@ -1722,7 +1725,7 @@ impl Telegram {
                     }
                     Ok(Update::Raw(raw)) => {
                         let self_id = me.self_id.load(std::sync::atomic::Ordering::Relaxed);
-                        match membership_from_raw(&raw.raw, self_id).or_else(|| sync_from_raw(&raw.raw)) {
+                        match membership_from_raw(&raw.raw, self_id).or_else(|| sync_from_raw(&raw.raw)).or_else(|| secret::event_from_raw(&raw.raw)) {
                             Some(ev) => ev,
                             None => continue,
                         }

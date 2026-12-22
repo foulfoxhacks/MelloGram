@@ -137,6 +137,41 @@ function mock() {
       call_video_constraints: () => "{}",
     };
   }
+  // Secret chats (secret.js): a small stateful fake; off until enabled in Settings.
+  const sc = { enabled: false, chats: [
+    { id: 501, peer_user_id: 11, peer_name: "Ada", status: "ready", originator: true, ttl: 0, unread: 1, last_text: "Only on this device", last_date: now - 30, close_reason: null, peer_layer: 144, created: now - 900 },
+    { id: 502, peer_user_id: 31, peer_name: "Lin", status: "incoming", originator: false, ttl: 0, unread: 1, last_text: "", last_date: now - 10, close_reason: null, peer_layer: 46, created: now - 10 },
+  ], history: {
+    501: [
+      { random_id: "1", out: true, date: now - 900, text: "", entities: [], media: null, reply_to: null, ttl: 0, expires_at: null, read: true, service: "Secret chat started. Messages are end-to-end encrypted and exist only on this device." },
+      { random_id: "2", out: false, date: now - 60, text: "Only on this device", entities: [{ kind: "bold", offset: 0, length: 4 }], media: null, reply_to: null, ttl: 0, expires_at: null, read: false, service: null },
+      { random_id: "3", out: false, date: now - 50, text: "", entities: [], media: { kind: "photo", mime: "image/jpeg", size: 120000, name: null, duration: null, w: 800, h: 600, caption: "A photo", thumb: null, downloadable: true, label: null, lat: null, long: null }, reply_to: null, ttl: 30, expires_at: null, read: false, service: null },
+    ],
+    502: [{ random_id: "4", out: false, date: now - 10, text: "", entities: [], media: null, reply_to: null, ttl: 0, expires_at: null, read: true, service: "Lin wants to start a secret chat" }],
+  } };
+  const scChat = (id) => sc.chats.find((c) => c.id === id);
+  const scMsg = (chatId, o) => { const m = { random_id: String(Math.floor(Math.random() * 1e12)), out: true, date: Math.floor(Date.now() / 1000), text: "", entities: [], media: null, reply_to: null, ttl: scChat(chatId)?.ttl || 0, expires_at: null, read: false, service: null, ...o }; (sc.history[chatId] ||= []).push(m); return m; };
+  Object.assign(answers, {
+    secret_status: () => ({ enabled: sc.enabled, warning: "Experimental. No external security review yet (preview).", chats: sc.enabled ? sc.chats : [] }),
+    secret_set_enabled: ({ enabled }) => { sc.enabled = enabled; return null; },
+    secret_wipe: () => { const n = sc.chats.length; sc.chats = []; return n; },
+    secret_start: ({ userId, name }) => { const id = 600 + sc.chats.length; sc.chats.unshift({ id, peer_user_id: userId, peer_name: name || "Someone", status: "waiting", originator: true, ttl: 0, unread: 0, last_text: "", last_date: now, close_reason: null, peer_layer: 46, created: now }); sc.history[id] = []; return id; },
+    secret_accept: ({ chatId }) => { scChat(chatId).status = "ready"; scChat(chatId).unread = 0; return null; },
+    secret_close: ({ chatId, forget }) => { if (forget) sc.chats = sc.chats.filter((c) => c.id !== chatId); else scChat(chatId).status = "closed"; return null; },
+    secret_history: ({ chatId }) => sc.history[chatId] || [],
+    secret_send_text: ({ chatId, text, replyTo }) => scMsg(chatId, { text, reply_to: replyTo }),
+    secret_send_file: ({ chatId, file }) => scMsg(chatId, { media: { kind: file.kind, mime: file.mime, size: Math.floor(file.data.length * 0.75), name: file.name, duration: file.duration || null, w: file.w || null, h: file.h || null, caption: "", thumb: file.thumb ? `data:image/jpeg;base64,${file.thumb}` : null, downloadable: true, label: null, lat: null, long: null } }),
+    secret_send_sticker: ({ chatId }) => scMsg(chatId, { media: { kind: "sticker", mime: "image/webp", size: 1000, name: null, duration: null, w: 512, h: 512, caption: null, thumb: null, downloadable: false, label: "😀", lat: null, long: null } }),
+    secret_open_media: () => ({ mime: "image/png", name: "photo.png", data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==" }),
+    secret_set_ttl: ({ chatId, seconds }) => { scChat(chatId).ttl = seconds; scMsg(chatId, { service: seconds ? `Self-destruct timer set to ${seconds} s` : "Self-destruct timer turned off", read: true }); return null; },
+    secret_delete: ({ chatId, randomIds }) => { sc.history[chatId] = (sc.history[chatId] || []).filter((m) => !randomIds.includes(m.random_id)); return null; },
+    secret_clear: ({ chatId }) => { sc.history[chatId] = []; return null; },
+    secret_typing: () => null,
+    secret_mark_read: ({ chatId }) => { scChat(chatId).unread = 0; return null; },
+    secret_key: () => ({ grid: Array.from({ length: 144 }, (_, i) => (i * 7) % 4), hex: "1a2b3c4d 5e6f7081 92a3b4c5 d6e7f809 1a2b3c4d 5e6f7081 92a3b4c5 d6e7f809 aabbccdd", fingerprint: "00112233aabbccdd", peer_layer: 144, my_layer: 144, rekeying: false }),
+    secret_rekey: () => null,
+    picker_stickers: () => ({ recent: [{ id: "77", kind: "sticker", emoji: "😀", width: 512, height: 512, mime: "image/webp" }], sets: [] }),
+  });
   const quiet = /^(mark_read|typing|save_draft|set_|edit_|delete_|send_|leave_|clear_|read_|react_|pin_|unpin_|start_|sponsored_event|order_|terminate_|answer_|revoke_|create_|end_|add_contact|mark_unread|install_|join_chat|discard_)/;
   window.MG_MOCK = {
     async invoke(cmd, args = {}) {

@@ -7,6 +7,7 @@ mod actions;
 mod activity;
 mod background;
 mod secrets;
+mod secret_chats;
 mod traffic;
 mod uploads;
 mod commands;
@@ -81,6 +82,7 @@ pub fn run() {
             let dir = app.path().app_config_dir()?;
             let state = Arc::new(state::AppState::open(app.handle().clone(), dir)?);
             app.manage(Arc::clone(&state));
+            app.manage(secret_chats::SecretChats::new(app.handle().clone())?);
             uploads::clean_stale(app.handle());
             media_vault::purge_plaintext(app.handle());
             // Clear any presence left by an interrupted previous session.
@@ -106,6 +108,24 @@ pub fn run() {
             wallpapers::import_wallpaper_image,
             wallpapers::delete_wallpaper_image,
             commands::app_info,
+            secret_chats::secret_status,
+            secret_chats::secret_set_enabled,
+            secret_chats::secret_wipe,
+            secret_chats::secret_start,
+            secret_chats::secret_accept,
+            secret_chats::secret_close,
+            secret_chats::secret_history,
+            secret_chats::secret_send_text,
+            secret_chats::secret_send_file,
+            secret_chats::secret_send_sticker,
+            secret_chats::secret_open_media,
+            secret_chats::secret_set_ttl,
+            secret_chats::secret_delete,
+            secret_chats::secret_clear,
+            secret_chats::secret_typing,
+            secret_chats::secret_mark_read,
+            secret_chats::secret_key,
+            secret_chats::secret_rekey,
             e2e::e2e_status,
             e2e::e2e_identity,
             e2e::e2e_reset_identity,

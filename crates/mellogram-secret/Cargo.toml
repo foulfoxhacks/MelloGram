@@ -1,0 +1,22 @@
+[package]
+name = "mellogram-secret"
+description = "Telegram secret chats (end-to-end, MTProto 2.0) protocol engine for MelloGram: DH key exchange, message encryption, seq_no, layers and re-keying. Network-free."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+grammers-crypto = "0.12"
+num-bigint = "0.5"
+sha1 = "0.11"
+sha2 = "0.11"
+md5 = "0.8"
+zeroize = "1"
+getrandom = "0.4"
+serde.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

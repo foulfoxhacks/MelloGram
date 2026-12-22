@@ -23,6 +23,7 @@ mellogram-e2e.workspace = true
 mellogram-voice.workspace = true
 mellogram-plugins.workspace = true
 mellogram-telegram.workspace = true
+mellogram-secret.workspace = true
 melloid-core.workspace = true
 mellorpc-core.workspace = true
 tauri = { version = "2", features = ["protocol-asset", "tray-icon"] }
