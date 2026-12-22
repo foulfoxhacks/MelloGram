@@ -56,6 +56,7 @@ function historyFor(chat, threadId) {
     list.push(message(chat, 21, { text: "Pick an option", markup: { _: "replyKeyboardMarkup", resize: true, rows: [{ buttons: [{ _: "keyboardButton", text: "Weather" }, { _: "keyboardButton", text: "News" }] }, { buttons: [{ _: "keyboardButtonRequestPhone", text: "Share phone" }] }] } }));
   } else if (chat.kind === "channel") {
     list.push(message(chat, 30, { text: "Release notes: web parity.", views: 1234, replies: { _: "messageReplies", comments: true, replies: 5, channelId: 999 } }));
+    list.push(message(chat, 31, { media: { type: "giveaway" }, rawMedia: { _: "messageMediaGiveaway", channels: [202], quantity: 3, months: 3, untilDate: now + 86400 }, views: 88 }));
   } else {
     const ann = { id: 104, displayName: "Ann" };
     list.push(message(chat, 40 + (threadId || 0), { text: threadId ? `Message in topic ${threadId}` : "Saturday?", sender: ann }));
@@ -120,6 +121,27 @@ const RAW = {
   "account.getPrivacy": () => ({ rules: [{ _: "privacyValueAllowAll" }] }),
   "contacts.getBlocked": () => ({ blocked: [], users: [] }),
   "messages.getSponsoredMessages": () => ({ _: "messages.sponsoredMessagesEmpty" }),
+  // Stories, statistics, boosts, giveaways, welcome messages (pass 2).
+  "stories.getChatsToSend": () => ({ chats: [{ _: "channel", id: 202, accessHash: 2n, title: "MelloGram News" }] }),
+  "stories.exportStoryLink": () => ({ link: "https://t.me/preview/s/1" }),
+  "stats.getBroadcastStats": () => ({
+    period: { minDate: now - 30 * 86400, maxDate: now },
+    followers: { _: "statsAbsValueAndPrev", current: 1520, previous: 1400 },
+    viewsPerPost: { _: "statsAbsValueAndPrev", current: 830, previous: 900 },
+    sharesPerPost: { _: "statsAbsValueAndPrev", current: 12, previous: 10 },
+    enabledNotifications: { part: 600, total: 1520 },
+    growthGraph: { _: "statsGraph", json: { data: JSON.stringify({ columns: [["x", ...Array.from({ length: 10 }, (_, i) => (now - (10 - i) * 86400) * 1000)], ["y0", 1400, 1410, 1430, 1425, 1450, 1470, 1480, 1500, 1510, 1520]], types: { x: "x", y0: "line" }, names: { y0: "Followers" }, colors: { y0: "#3497ED" } }) } },
+    followersGraph: { _: "statsGraph", json: { data: JSON.stringify({ columns: [["x", 1, 2, 3, 4], ["y0", 5, 9, 4, 12], ["y1", 1, 2, 1, 3]], types: { x: "x", y0: "bar", y1: "bar" }, names: { y0: "Joined", y1: "Left" }, colors: { y0: "#5fd38d", y1: "#ff7a7a" } }) } },
+    interactionsGraph: { _: "statsGraphAsync", token: "t1" },
+  }),
+  "stats.loadAsyncGraph": () => ({ _: "statsGraph", json: { data: JSON.stringify({ columns: [["x", 1, 2, 3], ["y0", 30, 50, 40]], types: { x: "x", y0: "line" }, names: { y0: "Views" }, colors: { y0: "#a78bfa" } }) } }),
+  "stats.getMessageStats": () => ({ viewsGraph: { _: "statsGraph", json: { data: JSON.stringify({ columns: [["x", 1, 2, 3], ["y0", 100, 400, 734]], types: { x: "x", y0: "line" }, names: { y0: "Views" } }) } }, reactionsByEmotionGraph: { _: "statsGraphError", error: "Not enough data" } }),
+  "premium.getBoostsStatus": () => ({ level: 1, currentLevelBoosts: 1, boosts: 3, nextLevelBoosts: 5, boostUrl: "https://t.me/boost/mellonews" }),
+  "premium.getMyBoosts": () => ({ myBoosts: [{ slot: 1, date: now, expires: now + 86400 * 30 }], chats: [], users: [] }),
+  "premium.getBoostsList": () => ({ count: 1, boosts: [{ id: "b1", userId: 104, date: now, expires: now + 86400 * 20 }], users: [user(104, "Ann")] }),
+  "payments.getGiveawayInfo": () => ({ _: "payments.giveawayInfo", participating: true, startDate: now - 100 }),
+  "ephemeral.getWelcomeMessages": () => ({ messages: [{ id: 1, message: "Welcome to MelloGram News!" }] }),
+  "channels.getChannelRecommendations": () => ({ chats: [{ _: "channel", id: 777, accessHash: 7n, title: "Open Source Weekly", username: "osweekly", participantsCount: 12500 }] }),
 };
 
 const client = new Proxy({
@@ -128,7 +150,9 @@ const client = new Proxy({
   async getHistory(peer) { return historyFor(byPeer(peer)); },
   async searchMessages({ chatId, threadId, query }) { const chat = byPeer(chatId); return query ? historyFor(chat).filter((m) => m.text.toLowerCase().includes(query.toLowerCase())) : historyFor(chat, threadId); },
   async getAllStories() { return { peerStories: [{ peer: { id: 101, displayName: "Ada Lovelace", inputPeer: peerUser(101) }, maxReadId: 0, stories: [{ id: 1, date: new Date(), caption: "A preview story", media: null }] }] }; },
-  async getPeerStories() { return { peer: { id: 101, displayName: "Ada Lovelace" }, maxReadId: 0, stories: [] }; },
+  async getPeerStories() { return { peer: { id: 101, displayName: "Ada Lovelace" }, maxReadId: 0, stories: [{ id: 3, date: new Date(), caption: "Mine", media: { type: "photo" }, raw: { public: true }, interactions: { viewsCount: 4 } }] }; },
+  async getProfileStories(peer, { kind }) { return [{ id: kind === "archived" ? 2 : 1, date: new Date(Date.now() - 86400e3), media: { type: "video" }, isPinned: kind !== "archived", raw: { contacts: true } }]; },
+  async getStoryViewers() { return { total: 2, reactionsCount: 1, viewers: [{ peer: { displayName: "Ann" }, date: new Date(), reaction: { emoji: "❤" } }, { peer: { displayName: "Bob" }, date: new Date() }] }; },
   async getUsers(ids) { return ids.map((id) => ({ id, displayName: id === 104 ? "Ann" : `User ${id}` })); },
   async getContacts() { return []; },
   async getInstalledStickers() { return []; },

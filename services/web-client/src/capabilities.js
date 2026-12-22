@@ -95,10 +95,17 @@ export function capabilities(beta = false) {
     },
     {
       id: "stories",
-      label: "Stories (viewing)",
+      label: "Stories",
       ready: false,
       beta,
-      detail: beta ? "The stories strip and viewer; watching marks stories as seen. Posting stories needs the desktop or Android app." : "Available with the messaging beta.",
+      detail: beta ? "The stories strip and viewer (watching marks stories as seen); posting photo and video stories as yourself or a channel with an audience, lifetime and protection; active, archived and profile stories; viewers with reactions; keep on profile, pin, copy link, delete." : "Available with the messaging beta.",
+    },
+    {
+      id: "channels",
+      label: "Statistics, boosts, giveaways, welcome messages, news feed",
+      ready: false,
+      beta,
+      detail: beta ? "Channel and group statistics with charts and post statistics, boost status and boosting, giveaway cards and your giveaway status, welcome messages for new members, a news feed of your channels and similar channels." : "Available with the messaging beta.",
     },
     {
       id: "links",
